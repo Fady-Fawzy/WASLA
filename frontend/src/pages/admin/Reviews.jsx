@@ -1,0 +1,192 @@
+// This panel brings the different approval queues into one review list.
+import { useSearchParams } from "react-router";
+import { useId, useState } from "react";
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  BriefcaseBusiness,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  CreditCard,
+  Layers,
+  MessageSquareWarning,
+  PackageSearch,
+  Truck,
+  Flag,
+  SlidersHorizontal,
+} from "lucide-react";
+import { day, kinds } from "./demoData";
+import { dateText, pending, reviewOrder } from "./operations";
+import { Badge, Select } from "../../components/DashboardUI";
+
+const icons = {
+  work: Building2,
+  payment: CreditCard,
+  transfer: ArrowLeftRight,
+  job: BriefcaseBusiness,
+  registration: Truck,
+  surplus: Layers,
+  offer: PackageSearch,
+  complaint: MessageSquareWarning,
+};
+export function ReviewQueue({ records, open }) {
+  const [params, setParams] = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterId = useId();
+  const status = params.get("status") || "Awaiting decision";
+  const type = params.get("type") || "All request types";
+  const urgent = params.get("priority") === "high";
+  const activeFilters =
+    Number(urgent) + Number(type !== "All request types") + Number(status !== "Awaiting decision");
+  const page = Math.max(0, parseInt(params.get("page") || "1", 10) - 1) || 0;
+  function changeFilter(key, value) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { preventScrollReset: true });
+  }
+  const rows = records.filter(
+    (r) =>
+      (status === "All statuses" || (status === "Awaiting decision" ? pending(r) : r.status === status)) &&
+      (type === "All request types" || kinds[r.kind][0] === type) &&
+      (!urgent || r.priority === "High"),
+  );
+  rows.sort(reviewOrder);
+  const limit = 4;
+  const last = Math.max(0, Math.ceil(rows.length / limit) - 1);
+  const current = Math.min(page, last);
+  const start = current * limit;
+  return (
+    <section className="ad-panel ad-queue" id="decisions" tabIndex={-1}>
+      <header className="ad-panel-head">
+        <div className="ad-head-label">
+          <span className="ad-section-icon">
+            <ClipboardCheck size={22} />
+          </span>
+          <div>
+            <h2>Needs your decision</h2>
+            <p>Highest priority first, then longest waiting.</p>
+          </div>
+        </div>
+        <span className="ad-count">{records.filter(pending).length} pending</span>
+      </header>
+      <button
+        className="ad-filter-disclosure"
+        aria-controls={filterId}
+        aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen(!filtersOpen)}
+      >
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        Filter requests{activeFilters > 0 && <b>{activeFilters} active</b>}
+      </button>
+      <div className="ad-filters" id={filterId} data-expanded={filtersOpen}>
+        <Select
+          label="Decision status"
+          value={status}
+          onChange={(s) => changeFilter("status", s === "Awaiting decision" ? null : s)}
+          options={["Awaiting decision", "All statuses", ...new Set(records.map((r) => r.status))]}
+        />
+        <Select
+          label="Request type"
+          value={type}
+          onChange={(v) => changeFilter("type", v === "All request types" ? null : v)}
+          options={["All request types", ...new Set(records.map((r) => kinds[r.kind][0]))]}
+        />
+        <button
+          className="ad-priority-toggle"
+          aria-pressed={urgent}
+          onClick={() => changeFilter("priority", urgent ? null : "high")}
+        >
+          <Flag size={14} aria-hidden="true" /> High priority
+        </button>
+      </div>
+      {!!rows.length && (
+        <div className="ad-queue-labels">
+          <span>Request / Reference</span>
+          <span>Requester or project</span>
+          <span>Submitted</span>
+          <span>{status === "Awaiting decision" ? "Priority" : "Priority / status"}</span>
+          <span />
+        </div>
+      )}
+      {rows.slice(start, start + limit).map((r) => {
+        const Icon = icons[r.kind];
+        const days = Math.round((Date.parse(day()) - Date.parse(r.date)) / 86400000);
+        return (
+          <div key={r.id} className="ad-review-row" data-urgent={pending(r) && r.priority === "High"}>
+            <div className="ad-request">
+              <span className={"ad-request-icon " + r.kind}>
+                <Icon size={18} />
+              </span>
+              <div>
+                <strong>{r.title}</strong>
+                <small>
+                  {r.id} · {kinds[r.kind][0]}
+                </small>
+              </div>
+            </div>
+            <span>{r.who}</span>
+            <span>
+              {dateText(r.date)}
+              <small>{days ? days + "d ago" : "Today"}</small>
+            </span>
+            <span>
+              <Badge>{pending(r) ? r.priority : r.status}</Badge>
+            </span>
+            <button
+              className="ad-review-btn"
+              onClick={() =>
+                open(
+                  "record",
+                  r.id,
+                  rows.map((row) => row.id),
+                )
+              }
+              aria-label={"Review details for " + r.id}
+            >
+              Review <ArrowRight size={14} />
+            </button>
+          </div>
+        );
+      })}
+      {!rows.length && (
+        <div className="ad-empty">
+          <p>No requests match these filters.</p>
+          {params.size > 0 && (
+            <button className="ad-link" onClick={() => setParams({})}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+      <footer className="ad-queue-foot">
+        <span>
+          {rows.length
+            ? start + 1 + "–" + Math.min(start + limit, rows.length) + " of " + rows.length + " requests"
+            : "0 requests"}
+        </span>
+        <div>
+          <button
+            className="ad-pager"
+            aria-label="Previous requests"
+            disabled={!current}
+            onClick={() => changeFilter("page", current > 1 ? String(current) : null)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            className="ad-pager"
+            aria-label="Next requests"
+            disabled={current >= last}
+            onClick={() => changeFilter("page", String(current + 2))}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </footer>
+    </section>
+  );
+}

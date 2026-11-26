@@ -1,9 +1,12 @@
-import { useCallback, useLayoutEffect, useState } from "react";
-import { useLocation } from "react-router";
+import { lazy, Suspense, useCallback, useLayoutEffect, useState } from "react";
+import { Link, useLocation, useMatch } from "react-router";
+import { plannedAreas } from "./routes/plannedAreas";
 import LogoIntro from "./components/auth/LogoIntro";
 import AuthLayout from "./pages/auth/AuthLayout";
 
 const INTRO_LAST_SHOWN = "wasla.intro.lastShown";
+const AdminPage = lazy(() => import("./pages/admin/AdminPage"));
+const ClientPage = lazy(() => import("./pages/client/ClientPage"));
 const INTRO_INTERVAL = 3 * 60 * 60 * 1000;
 
 function isIntroDue() {
@@ -24,7 +27,7 @@ function isIntroDue() {
   }
 }
 
-function App() {
+function AuthEntry() {
   const { pathname } = useLocation();
   const [showIntro, setShowIntro] = useState(false);
   const finishIntro = useCallback(() => setShowIntro(false), []);
@@ -43,4 +46,16 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  const admin = useMatch("/admin/*");
+  const client = useMatch("/client/*");
+  const { pathname } = useLocation();
+  const reserved = plannedAreas.find(area => ["Engineer", "Worker", "Supplier"].includes(area.label) &&
+    (pathname === area.path || pathname.startsWith(area.path + "/")));
+  if (reserved) return <main style={{ padding: "2rem" }}><h1>{reserved.label} workspace</h1>
+    <p>This role is reserved for a future implementation. Authentication and permissions require backend integration.</p>
+    <Link to="/">Return to sign in</Link></main>;
+  if (!admin && !client) return <AuthEntry />;
+  const Workspace = admin ? AdminPage : ClientPage;
+  return <Suspense fallback={<p role="status">Loading workspace…</p>}><Workspace /></Suspense>;
+}

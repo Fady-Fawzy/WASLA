@@ -1,0 +1,21 @@
+/* These styles keep shared message threads readable in either workspace. */
+.cl-conversation { display: grid; min-width: 0; gap: 14px; padding: 0 16px 16px; }
+.cl-app .ad-detail-body > .cl-conversation { padding: 0; }
+.cl-message-list { display: grid; gap: 10px; }
+.cl-message-list li {
+  justify-self: start;
+  max-width: min(90%, 620px);
+  padding: 10px 12px;
+  border-radius: 4px 11px 11px;
+  background: var(--paper);
+}
+.cl-message-list li[data-sent="true"] { justify-self: end; border-radius: 11px 4px 11px 11px; background: var(--sand); }
+.cl-message-list p { margin-top: 3px; white-space: pre-wrap; }
+.cl-compose { display: grid; gap: 8px; }
+
+.cl-message-list { margin: 0; padding: 0; list-style: none; }
+.cl-conversation { overflow-wrap: anywhere; }
+.cl-conversation textarea { width: 100%; min-width: 0; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.cl-conversation label { font-size: 12px; font-weight: 600; }
+.cl-conversation .cl-fit { justify-self: start; }
+@media (max-width: 650px) { .cl-conversation textarea { font-size: 16px; } }
