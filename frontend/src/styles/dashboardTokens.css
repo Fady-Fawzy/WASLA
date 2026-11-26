@@ -1,0 +1,57 @@
+/* This stylesheet defines shared design tokens and base typography for role workspaces. */
+.ws-app {
+  --ink: #253137;
+  --muted: #5d5a52;
+  --line: #d8d1c5;
+  --paper: #f5f2eb;
+  --surface: #fffdf8;
+  --sand: #e9e4da;
+  --accent: #9a4128;
+  --charcoal: #252d30;
+  --copper: #ce8968;
+  --nav-text: #faf5eb;
+  --nav-dim: #d3cabd;
+  --nav-hover: #444a47;
+  --nav-focus: #f1bc9b;
+  --control-border: #aba497;
+  --success-bg: #e6f2e9;
+  --success-text: #285d41;
+  --rail: 232px;
+  font-variant-numeric: tabular-nums;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 14px/1.5 Poppins, "Segoe UI", sans-serif;
+}
+
+.ws-app :is(h1, h2, h3, p) { margin: 0; }
+.ws-app h1 { font-size: clamp(28px, 3vw, 42px); line-height: 1.12; letter-spacing: -0.045em; }
+.ws-app h2 { font-size: 18px; letter-spacing: -0.03em; line-height: 1.25; }
+.ws-app h3 { font-size: 15px; line-height: 1.4; letter-spacing: -0.02em; }
+.ws-app small { display: block; color: var(--muted); font-size: 12px; }
+
+.ws-app button,
+.ws-app select,
+.ws-app input,
+.ws-app textarea { font: inherit; color: inherit; }
+
+.ws-app button,
+.ws-app summary,
+.ws-app select { cursor: pointer; }
+
+.ws-app button { background: none; border: 0; }
+.ws-app a { color: inherit; }
+.ws-app button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ws-app :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.ws-app input,
+.ws-app select,
+.ws-app textarea {
+  max-width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 13px;
+}

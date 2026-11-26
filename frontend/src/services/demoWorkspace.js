@@ -3,17 +3,22 @@ import { initialData, clients, staff, materials, suppliers, warehouse, day } fro
 import { applyAction, can, profiles } from "../pages/admin/operations.js";
 import { accounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
+import { createEngineerDemo } from "../pages/engineer/demoData.js";
+import { engineerView, updateEngineerDemo, notificationTarget } from "../pages/engineer/engineerState.js";
 
 export function createDemoWorkspace(role) {
   if (role === "admin") return initialData();
   if (role === "client") return createClientDemo();
+  if (role === "engineer") return createEngineerDemo();
   throw Error("This workspace is not implemented.");
 }
 
 export const viewClientWorkspace = clientView;
+export const viewEngineerWorkspace = engineerView;
 
 export function executeDemoCommand(role, state, actor, command) {
   if (role === "client") return updateDemo(state, actor, command);
+  if (role === "engineer") return updateEngineerDemo(state, actor, command);
   if (role !== "admin") throw Error("This workspace is not implemented.");
   const { id, action, text, offer } = command;
   if (!["readMessage", "sendMessage"].includes(action)) return applyAction(state, actor, id, action, offer);
@@ -51,7 +56,7 @@ export function filterModuleRows(rows, { query = "", status = "All statuses", so
       (sort === "Oldest first" ? 1 : -1) * String(a.date ?? a.issued).localeCompare(String(b.date ?? b.issued)));
 }
 
-export function auditDemoReferences(admin, client) {
+export function auditDemoReferences(admin, client, engineer = null) {
   const errors = [];
   const check = (valid, label) => { if (!valid) errors.push(label); };
   const adminUsers = [...clients, ...staff, ...suppliers, ...Object.values(profiles)].map(row => row.name);
@@ -75,5 +80,39 @@ export function auditDemoReferences(admin, client) {
   });
   client.payments.forEach(row => check(client.projects.some(p => p.id === row.projectId && p.clientId === row.clientId), row.id + ": payment project"));
   client.conversations.forEach(row => check(clientUsers.includes(row.contact) && row.messages.every(m => clientUsers.includes(m.author)), row.id + ": participants"));
+  if (engineer) {
+    const engineerNames = staff.filter(s => s.role === "Engineer").map(s => s.name);
+    const workerNames = staff.filter(s => s.role === "Worker").map(s => s.name);
+    const engineerUsers = [...adminUsers];
+    engineer.projects.forEach(row => {
+      check(admin.projects.some(p => p.id === row.id && p.name === row.name && p.status === row.status && p.engineer === row.engineer), "engineer " + row.id + ": project");
+      check(engineerNames.includes(row.engineer), "engineer " + row.id + ": engineer");
+    });
+    engineer.tasks.forEach(row => {
+      check(engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": task project");
+      check(engineerNames.includes(row.supervisor) && workerNames.includes(row.worker), "engineer " + row.id + ": task crew");
+    });
+    engineer.stocks.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.site), "engineer " + row.site + ": stock"));
+    engineer.materialRequests.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": material request"));
+    engineer.surplusDeclarations.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": surplus"));
+    engineer.incomingTransfers.forEach(row => {
+      const validSite = site => site === warehouse || engineer.projects.some(p => p.id === site);
+      check(validSite(row.from) && validSite(row.to) && row.from !== row.to &&
+        materials.some(m => m.code === row.code) &&
+        engineer.materialRequests.some(r => r.id === row.request && r.project === row.to && r.code === row.code),
+        "engineer " + row.id + ": transfer source, destination or request");
+    });
+    engineer.inspections.forEach(row => check(engineerNames.includes(row.engineer) && (row.projectId == null || engineer.projects.some(p => p.id === row.projectId)), "engineer " + row.id + ": inspection"));
+    engineer.progressReports.forEach(row => check(engineerNames.includes(row.author) && engineer.projects.some(p => p.id === row.projectId), "engineer " + row.id + ": progress report"));
+    engineer.conversations.forEach(row => check(row.participants.every(name => engineerUsers.includes(name)) && row.messages.every(m => engineerUsers.includes(m.author)), "engineer " + row.id + ": participants"));
+    engineer.notifications.forEach(row => {
+      try {
+        const scoped = engineerView(engineer, row.engineerId);
+        check(Boolean(notificationTarget(scoped, row)), "engineer " + row.id + ": scoped notification target");
+      } catch {
+        check(false, "engineer " + row.id + ": invalid actor or inventory");
+      }
+    });
+  }
   return errors;
 }

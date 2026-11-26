@@ -1,7 +1,7 @@
 // These tests cover local module data, messaging and integration references.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences } from "./demoWorkspace.js";
+import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences, viewEngineerWorkspace } from "./demoWorkspace.js";
 import { dateText, profiles } from "../pages/admin/operations.js";
 
 test("procurement keeps company requests and supplier offers linked and independently searchable", () => {
@@ -44,8 +44,8 @@ test("selection validates offer request and validity and updates only its review
 });
 
 test("both demo workspaces contain valid required references", () => {
-  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client");
-  assert.deepEqual(auditDemoReferences(admin, client), []);
+  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client"), engineer = createDemoWorkspace("engineer");
+  assert.deepEqual(auditDemoReferences(admin, client, engineer), []);
   const broken = { ...admin, quotations: admin.quotations.map(q => ({ ...q, requestId: "missing" })) };
   assert.ok(auditDemoReferences(broken, client).length > 0);
   for (const project of client.projects) {
@@ -56,6 +56,19 @@ test("both demo workspaces contain valid required references", () => {
     assert.equal(project.status, shared.status);
     assert.equal(client.quotes.find(q => q.id === project.quoteId).amount, shared.budget);
   }
+});
+
+test("engineer demo workspace exposes scoped view and routes commands cleanly", () => {
+  const state = createDemoWorkspace("engineer");
+  const view = viewEngineerWorkspace(state, "ENG-01");
+  assert.equal(view.engineer.name, "Omar Sami");
+  assert.equal(view.assignedProjects.length, 2);
+  const next = executeDemoCommand("engineer", state, "ENG-01", {
+    action: "submitProgressReport",
+    values: { projectId: "PR-101", date: "2026-11-27", summary: "Slab check", proposedCompletion: 70, crewCount: 3 },
+  });
+  assert.equal(viewEngineerWorkspace(next, "ENG-01").assignedProjects.find(p => p.id === "PR-101").officialCompletion, 64);
+  assert.equal(viewEngineerWorkspace(next, "ENG-01").progressReports[0].proposedCompletion, 70);
 });
 
 test("message timestamps format in summary views without producing Invalid Date", () => {
