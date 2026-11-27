@@ -8,6 +8,8 @@ const INTRO_LAST_SHOWN = "wasla.intro.lastShown";
 const AdminPage = lazy(() => import("./pages/admin/AdminPage"));
 const ClientPage = lazy(() => import("./pages/client/ClientPage"));
 const EngineerPage = lazy(() => import("./pages/engineer/EngineerPage"));
+const WorkerPage = lazy(() => import("./pages/worker/WorkerPage"));
+const WorkerDemoSession = lazy(() => import("./pages/worker/WorkerDemoSession"));
 const INTRO_INTERVAL = 3 * 60 * 60 * 1000;
 
 function isIntroDue() {
@@ -51,13 +53,16 @@ export default function App() {
   const admin = useMatch("/admin/*");
   const client = useMatch("/client/*");
   const engineer = useMatch("/engineer/*");
+  const worker = useMatch("/worker/*");
   const { pathname } = useLocation();
-  const reserved = plannedAreas.find(area => ["Worker", "Supplier"].includes(area.label) &&
+  const reserved = plannedAreas.find(area => ["Supplier"].includes(area.label) &&
     (pathname === area.path || pathname.startsWith(area.path + "/")));
   if (reserved) return <main style={{ padding: "2rem" }}><h1>{reserved.label} workspace</h1>
     <p>This role is reserved for a future implementation. Authentication and permissions require backend integration.</p>
     <Link to="/">Return to sign in</Link></main>;
-  if (!admin && !client && !engineer) return <AuthEntry />;
-  const Workspace = admin ? AdminPage : client ? ClientPage : EngineerPage;
-  return <Suspense fallback={<p role="status">Loading workspace…</p>}><Workspace /></Suspense>;
+  if (!admin && !client && !engineer && !worker) return <AuthEntry />;
+  const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : WorkerPage;
+  return <Suspense fallback={<p role="status">Loading workspace…</p>}>
+    {engineer || worker ? <WorkerDemoSession><Workspace /></WorkerDemoSession> : <Workspace />}
+  </Suspense>;
 }

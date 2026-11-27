@@ -42,7 +42,8 @@ export function Select({ label, value, onChange, options }) {
     </select>
   );
 }
-export function DataTable({ headers, rows, empty = "No matching records." }) {
+// Consumers can provide durable domain IDs; legacy cell-array consumers retain their existing API.
+export function DataTable({ headers, rows, rowKeys, empty = "No matching records." }) {
   if (!rows.length) return <p className="ad-empty">{empty}</p>;
   return (
     <div className="ad-table-wrap" role="region" aria-label={headers.join(", ")} tabIndex={0}>
@@ -58,7 +59,7 @@ export function DataTable({ headers, rows, empty = "No matching records." }) {
         </thead>
         <tbody role="rowgroup">
           {rows.map((row, i) => (
-            <tr key={i} role="row">
+            <tr key={rowKeys?.[i] ?? i} role="row">
               {row.map((value, j) => (
                 <td key={j} role="cell">
                   <span className="ad-cell-label" aria-hidden="true">{headers[j]}</span>

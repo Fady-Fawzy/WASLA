@@ -15,6 +15,8 @@ import { Account, Inspections, Materials, Messages, Overview, Projects, Reports,
 import { ENABLE_DEMO_ENGINEER_SWITCHER } from "../../services/demoConfig";
 import { notificationTarget } from "./engineerState";
 import EngineerDetails from "./EngineerDetails";
+import WorkerCompletionReviews from "./WorkerCompletionReviews";
+import { useWorkerDemoSession } from "../worker/WorkerDemoSession";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
 import "../../styles/portalShell.css";
@@ -125,8 +127,10 @@ export default function EngineerPage() {
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
   const [notice, setNotice] = useState("");
+  const { state: workerSession } = useWorkerDemoSession();
 
-  const data = viewEngineerWorkspace(state, engineerId);
+  const approvedTasks = new Set(workerSession?.completionRequests.filter(request => request.status === "Approved").map(request => request.taskId));
+  const data = viewEngineerWorkspace({ ...state, tasks: state.tasks.map(task => approvedTasks.has(task.id) ? { ...task, status: "Completed", done: true } : task) }, engineerId);
   const account = data.engineer;
   const destination = destinations.find(([, , suffix]) => "/engineer" + suffix === pathname.replace(/\/$/, ""));
   const [section, title] = destination ?? ["unknown", "Page unavailable"];
@@ -254,7 +258,7 @@ export default function EngineerPage() {
             {section === "overview" ? <Overview {...props} /> :
               section === "projects" ? <Projects {...props} /> :
               section === "inspections" ? <Inspections {...props} /> :
-              section === "tasks" ? <TasksAndCrew {...props} /> :
+              section === "tasks" ? <><TasksAndCrew {...props} /><WorkerCompletionReviews key={engineerId} engineerId={engineerId} /></> :
               section === "materials" ? <Materials {...props} /> :
               section === "reports" ? <Reports {...props} /> :
               section === "messages" ? <Messages {...props} /> :

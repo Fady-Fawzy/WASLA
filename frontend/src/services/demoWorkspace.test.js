@@ -1,7 +1,7 @@
 // These tests cover local module data, messaging and integration references.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences, viewEngineerWorkspace } from "./demoWorkspace.js";
+import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences, viewEngineerWorkspace, viewWorkerWorkspace } from "./demoWorkspace.js";
 import { dateText, profiles } from "../pages/admin/operations.js";
 
 test("procurement keeps company requests and supplier offers linked and independently searchable", () => {
@@ -44,8 +44,8 @@ test("selection validates offer request and validity and updates only its review
 });
 
 test("both demo workspaces contain valid required references", () => {
-  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client"), engineer = createDemoWorkspace("engineer");
-  assert.deepEqual(auditDemoReferences(admin, client, engineer), []);
+  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client"), engineer = createDemoWorkspace("engineer"), worker = createDemoWorkspace("worker");
+  assert.deepEqual(auditDemoReferences(admin, client, engineer, worker), []);
   const broken = { ...admin, quotations: admin.quotations.map(q => ({ ...q, requestId: "missing" })) };
   assert.ok(auditDemoReferences(broken, client).length > 0);
   for (const project of client.projects) {
@@ -69,6 +69,20 @@ test("engineer demo workspace exposes scoped view and routes commands cleanly", 
   });
   assert.equal(viewEngineerWorkspace(next, "ENG-01").assignedProjects.find(p => p.id === "PR-101").officialCompletion, 64);
   assert.equal(viewEngineerWorkspace(next, "ENG-01").progressReports[0].proposedCompletion, 70);
+});
+
+test("worker demo workspace exposes scoped view and routes completion requests cleanly", () => {
+  const state = createDemoWorkspace("worker");
+  const view = viewWorkerWorkspace(state, "WRK-01");
+  assert.equal(view.worker.name, "Tarek Zaki");
+  assert.deepEqual(view.tasks.map((t) => t.id), ["TSK-101", "TSK-102"]);
+  const next = executeDemoCommand("worker", state, "WRK-01", {
+    action: "submitCompletionRequest",
+    id: "TSK-101",
+    values: { summary: "Slab ties checked." },
+  });
+  assert.equal(viewWorkerWorkspace(next, "WRK-01").tasks.find((t) => t.id === "TSK-101").status, "In progress");
+  assert.equal(viewWorkerWorkspace(next, "WRK-01").completionRequests[0].status, "Pending review");
 });
 
 test("message timestamps format in summary views without producing Invalid Date", () => {

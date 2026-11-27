@@ -1,12 +1,13 @@
 // This file seeds isolated Engineer demo records from the shared Admin source.
 import { day, initialData, projects as sharedProjects, staff, tasks as sharedTasks, warehouse } from "../admin/demoData.js";
+import { demoStaffId, demoTaskId } from "../../services/demoIdentities.js";
 
 
 
 export const engineers = staff
   .filter((member) => member.role === "Engineer")
-  .map((member, index) => ({
-    id: "ENG-0" + (index + 1),
+  .map((member) => ({
+    id: demoStaffId(member),
     name: member.name,
     role: member.role,
     specialty: member.specialty,
@@ -39,8 +40,8 @@ export function createEngineerDemo() {
     end: project.end,
   }));
 
-  const tasks = sharedTasks.map((task, index) => ({
-    id: "TSK-" + (101 + index),
+  const tasks = sharedTasks.map((task) => ({
+    id: demoTaskId(task),
     project: task.project,
     name: task.name,
     supervisor: task.supervisor,

@@ -5,20 +5,25 @@ import { accounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
 import { createEngineerDemo } from "../pages/engineer/demoData.js";
 import { engineerView, updateEngineerDemo, notificationTarget } from "../pages/engineer/engineerState.js";
+import { createWorkerDemo } from "../pages/worker/demoData.js";
+import { workerView, updateWorkerDemo, workerNotificationTarget, validWorkerConversation, validCompletionRequest } from "../pages/worker/workerState.js";
 
 export function createDemoWorkspace(role) {
   if (role === "admin") return initialData();
   if (role === "client") return createClientDemo();
   if (role === "engineer") return createEngineerDemo();
+  if (role === "worker") return createWorkerDemo();
   throw Error("This workspace is not implemented.");
 }
 
 export const viewClientWorkspace = clientView;
 export const viewEngineerWorkspace = engineerView;
+export const viewWorkerWorkspace = workerView;
 
 export function executeDemoCommand(role, state, actor, command) {
   if (role === "client") return updateDemo(state, actor, command);
   if (role === "engineer") return updateEngineerDemo(state, actor, command);
+  if (role === "worker") return updateWorkerDemo(state, actor, command);
   if (role !== "admin") throw Error("This workspace is not implemented.");
   const { id, action, text, offer } = command;
   if (!["readMessage", "sendMessage"].includes(action)) return applyAction(state, actor, id, action, offer);
@@ -56,7 +61,7 @@ export function filterModuleRows(rows, { query = "", status = "All statuses", so
       (sort === "Oldest first" ? 1 : -1) * String(a.date ?? a.issued).localeCompare(String(b.date ?? b.issued)));
 }
 
-export function auditDemoReferences(admin, client, engineer = null) {
+export function auditDemoReferences(admin, client, engineer = null, worker = null) {
   const errors = [];
   const check = (valid, label) => { if (!valid) errors.push(label); };
   const adminUsers = [...clients, ...staff, ...suppliers, ...Object.values(profiles)].map(row => row.name);
@@ -111,6 +116,29 @@ export function auditDemoReferences(admin, client, engineer = null) {
         check(Boolean(notificationTarget(scoped, row)), "engineer " + row.id + ": scoped notification target");
       } catch {
         check(false, "engineer " + row.id + ": invalid actor or inventory");
+      }
+    });
+  }
+  if (worker) {
+    const engineerNames = staff.filter(s => s.role === "Engineer").map(s => s.name);
+    const workerNames = staff.filter(s => s.role === "Worker").map(s => s.name);
+    worker.projects.forEach(row => {
+      check(admin.projects.some(p => p.id === row.id && p.name === row.name && p.status === row.status && p.engineer === row.mainEngineer), "worker " + row.id + ": project");
+    });
+    worker.tasks.forEach(row => {
+      check(worker.projects.some(p => p.id === row.project), "worker " + row.id + ": task project");
+      check(engineerNames.includes(row.supervisor) && workerNames.includes(row.worker), "worker " + row.id + ": task crew");
+    });
+    worker.completionRequests.forEach(row => check(validCompletionRequest(worker, row), "worker " + row.id + ": completion request"));
+    worker.workUpdates.forEach(row => check(worker.tasks.some(t => t.id === row.taskId && t.worker === row.worker && t.project === row.projectId), "worker " + row.id + ": work update"));
+    worker.obstacles.forEach(row => check(worker.tasks.some(t => t.id === row.taskId && t.worker === row.worker && t.project === row.projectId), "worker " + row.id + ": obstacle"));
+    worker.conversations.forEach(row => check(workerNames.some(name => validWorkerConversation(worker, row, name)), "worker " + row.id + ": conversation scope or participants"));
+    worker.notifications.forEach(row => {
+      try {
+        const scoped = workerView(worker, row.workerId);
+        check(Boolean(workerNotificationTarget(scoped, row)), "worker " + row.id + ": scoped notification target");
+      } catch {
+        check(false, "worker " + row.id + ": invalid actor");
       }
     });
   }
