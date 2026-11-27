@@ -1,0 +1,106 @@
+// This service manages schema-aligned authentication, registration and health checks.
+import { canAccountAuthenticate, requireEmail, validateClientSignUp, validateSupplierSignUp } from "../schema/waslaSchema.js";
+import { apiClient, PendingBackendError } from "../api/apiClient.js";
+import { mapUserAccountDto } from "../api/mappers.js";
+import { buildDirectoryMap, runDomainOperation } from "./serviceRuntime.js";
+
+export async function signIn({ email, password, rememberMe = false, mode, environment, client = apiClient, customStore, signal } = {}) {
+  const cleanEmail = requireEmail(email);
+  if (typeof password !== "string" || !password) {
+    throw Error("Enter your password.");
+  }
+
+  return runDomainOperation({
+    mode,
+    environment,
+    client,
+    customStore,
+    apiCall: async (http) => {
+      const result = await http.request("/api/v1/auth/sign-in", {
+        method: "POST",
+        body: { email: cleanEmail, password, rememberMe: Boolean(rememberMe) },
+        signal,
+      });
+      return {
+        user: mapUserAccountDto(result?.user ?? result),
+        expiresAt: result?.expiresAt ?? null,
+      };
+    },
+    devCall: (store) => {
+      const snap = store.snapshot();
+      const directory = buildDirectoryMap(snap);
+      const user = [...directory.values()].find((entry) => entry.email.toLowerCase() === cleanEmail.toLowerCase());
+      if (!user) {
+        throw Error("No preview account matched that email address.");
+      }
+      if (!canAccountAuthenticate(user)) {
+        throw Error(`Account status is ${user.accStatus}. Only Active accounts can sign in.`);
+      }
+      return { user, expiresAt: null, meta: store.meta };
+    },
+  });
+}
+
+export async function registerClient(input, options = {}) {
+  const clean = validateClientSignUp(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request("/api/v1/auth/register/client", { method: "POST", body: clean, signal: options.signal }),
+    devCall: (store) => {
+      const res = store.registerClient(clean);
+      return { userId: res.userId, accStatus: res.accStatus, role: res.role, meta: store.meta };
+    },
+  });
+}
+
+export async function registerSupplier(input, options = {}) {
+  const clean = validateSupplierSignUp(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request("/api/v1/auth/register/supplier", { method: "POST", body: clean, signal: options.signal }),
+    devCall: (store) => {
+      const res = store.registerSupplier(clean);
+      return { userId: res.userId, accStatus: res.accStatus, role: res.role, meta: store.meta };
+    },
+  });
+}
+
+export async function getCurrentUser(options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => {
+      const dto = await http.request("/api/v1/auth/me", { method: "GET", signal: options.signal });
+      return mapUserAccountDto(dto);
+    },
+    devCall: (store) => {
+      const userId = options.previewUserId;
+      if (!userId) return null;
+      return buildDirectoryMap(store.snapshot()).get(userId) ?? null;
+    },
+  });
+}
+
+export async function signOut(options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request("/api/v1/auth/sign-out", { method: "POST", signal: options.signal }),
+    devCall: () => ({ ok: true }),
+  });
+}
+
+export async function requestPasswordRecovery(email, options = {}) {
+  requireEmail(email);
+  return runDomainOperation({
+    ...options,
+    apiCall: () => {
+      throw new PendingBackendError("Password recovery requires a Backend reset-token endpoint.");
+    },
+    devCall: () => {
+      throw new PendingBackendError("Password recovery is not supported in the current SQL schema.");
+    },
+  });
+}
+
+export async function checkBackendHealth({ client = apiClient, signal } = {}) {
+  return await client.checkHealth({ signal });
+}

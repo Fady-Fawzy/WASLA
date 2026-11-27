@@ -1,0 +1,46 @@
+/* This stylesheet centers standalone access, status and API-boundary cards cleanly across viewports. */
+.ws-gate {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: clamp(16px, 4vw, 40px);
+}
+
+.ws-gate-card {
+  width: min(560px, 100%);
+  padding: clamp(20px, 3vw, 28px);
+  display: grid;
+  gap: 14px;
+}
+
+.ws-gate-card h1 {
+  font-size: clamp(22px, 2.4vw, 28px);
+}
+
+.ws-gate-card p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.ws-gate-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.ws-gate-detail {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink) !important;
+  font-size: 13px;
+}
+
+.ws-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
