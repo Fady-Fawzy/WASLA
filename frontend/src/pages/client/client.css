@@ -202,15 +202,13 @@
   font-size: 11px;
 }
 .cl-app .cl-status > p { margin-bottom: 14px; }
-.cl-status > p, .cl-feedback, .cl-error {
+.cl-status > p {
   padding: 10px 12px;
   border: 1px solid #c8e0ce;
   border-radius: 7px;
   background: var(--success-bg);
   color: var(--success-text);
 }
-.cl-error { border-color: #efb9b1; background: #fff2ef; color: #872f20; }
-.cl-muted { color: var(--muted); }
 
 .cl-welcome {
   display: grid;
@@ -332,7 +330,7 @@
 .cl-project dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0 0 5px; }
 .cl-project dt { color: var(--muted); font-size: 10px; }
 .cl-project dd { margin: 2px 0 0; font-size: 12px; font-weight: 600; }
-.cl-activity, .cl-threads, .cl-message-list { margin: 0; padding: 0; list-style: none; }
+.cl-activity, .cl-threads { margin: 0; padding: 0; list-style: none; }
 .cl-activity li {
   display: flex;
   align-items: start;

@@ -49,12 +49,11 @@ test("both demo workspaces contain valid required references", () => {
   const broken = { ...admin, quotations: admin.quotations.map(q => ({ ...q, requestId: "missing" })) };
   assert.ok(auditDemoReferences(broken, client).length > 0);
   for (const project of client.projects) {
-    const shared = admin.projects.find(p => p.name === project.title);
+    const shared = admin.projects.find(p => p.name === project.name);
     if (!shared) continue;
-    assert.equal(project.engineer, shared.engineer);
-    assert.equal(project.completion, shared.completion);
+    assert.equal(project.completionPercent, shared.completion);
     assert.equal(project.status, shared.status);
-    assert.equal(client.quotes.find(q => q.id === project.quoteId).amount, shared.budget);
+    assert.equal(client.quotations.find(q => q.id === project.clientQuotationId).proposedTotalAmount, shared.budget);
   }
 });
 

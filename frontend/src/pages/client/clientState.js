@@ -1,149 +1,291 @@
-// This file applies local client actions and filters demo records by account.
-import { day } from "../admin/demoData.js";
-import { requestTypes } from "./demoData.js";
+// This file filters and applies schema-aligned Client operations against SQL-equivalent entities.
+import {
+  groupMessagesIntoThreads,
+  mapClientQuotationDto,
+  mapComplaintDto,
+  mapMessageDto,
+  mapProjectDto,
+  mapSiteInspectionDto,
+  mapWorkRequestDto,
+} from "../../services/api/mappers.js";
+import {
+  validateComplaintInput,
+  validateMessageInput,
+  validateWorkRequestInput,
+} from "../../services/schema/waslaSchema.js";
+import { clientAccounts, staffDirectory } from "./demoData.js";
 
-export const demoPolicy = {
-  requestEditable: (record) => record.status === "Pending" && record.editable,
-  inspectionRequest: (record) => record.status !== "Cancelled",
-  inspectionDateChange: (record) => record.status === "Scheduled" && record.canReschedule,
-  quoteDecision: (record) => record.status === "Pending" && record.canRespond,
+function nextIntId(rows) {
+  return rows.reduce((max, row) => Math.max(max, Number(row.id ?? 0)), 0) + 1;
+}
+
+function buildDirectoryMap() {
+  const map = new Map();
+  for (const c of clientAccounts) map.set(c.userId, c);
+  for (const s of staffDirectory) map.set(s.userId, s);
+  return map;
+}
+
+export const clientPolicy = {
+  requestEditable: (request, quotations = []) =>
+    Boolean(
+      request &&
+        request.status === "Pending" &&
+        !quotations.some((q) => q.workRequestId === request.id),
+    ),
+  quoteDecision: (quote) => Boolean(quote && quote.canRespond),
 };
 
-const collections = ["requests", "inspections", "quotes", "projects", "payments", "conversations", "complaints", "notifications"];
+export function clientView(state, clientId, today = new Date().toISOString().slice(0, 10)) {
+  const account = clientAccounts.find((c) => c.userId === clientId) ?? null;
+  if (!account) {
+    throw Error("Client account is unavailable.");
+  }
 
-export function clientView(state, clientId) {
-  return Object.fromEntries(collections.map((key) => [key, state[key].filter((record) => record.clientId === clientId)]));
-}
+  const directory = buildDirectoryMap();
+  const requests = state.requests
+    .filter((wr) => wr.clientId === clientId)
+    .map((wr) => {
+      const mapped = mapWorkRequestDto(wr, directory);
+      return {
+        ...mapped,
+        editable: clientPolicy.requestEditable(mapped, state.quotations),
+      };
+    });
 
-function required(value, message) {
-  if (typeof value !== "string" || !value.trim()) throw Error(message);
-  return value.trim();
-}
+  const ownWrIds = new Set(requests.map((wr) => wr.id));
+  const rawOwnQuotes = state.quotations.filter((q) => ownWrIds.has(q.workRequestId));
+  const quotations = rawOwnQuotes.map((q) => {
+    const hasAcceptedSibling = rawOwnQuotes.some(
+      (other) => other.id !== q.id && other.workRequestId === q.workRequestId && other.decisionStatus === "Accepted",
+    );
+    const mapped = mapClientQuotationDto(q, { hasAcceptedSibling, today });
+    return {
+      ...mapped,
+      status: mapped.decisionStatus,
+      hasAcceptedSibling,
+    };
+  });
 
-function requireDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))) throw Error("Enter a valid date.");
-  if (new Date(value).toISOString().slice(0, 10) !== value) throw Error("Enter a valid date.");
-  return value;
-}
+  const ownAcceptedQuoteIds = new Set(
+    quotations.filter((q) => q.decisionStatus === "Accepted").map((q) => q.id),
+  );
+  const projects = state.projects
+    .filter((p) => ownAcceptedQuoteIds.has(p.clientQuotationId))
+    .map((p) => {
+      const base = mapProjectDto(p);
+      const leader = directory.get(base.leaderEngId);
+      const tasks = Array.isArray(p.tasks) ? p.tasks : [];
+      const teamSet = new Set([leader?.name ? `${leader.name} · Main engineer` : null].filter(Boolean));
+      for (const task of tasks) {
+        if (task.supervisorName) teamSet.add(`${task.supervisorName} · Task supervisor`);
+        for (const workerName of task.workers ?? []) teamSet.add(`${workerName} · Worker`);
+      }
+      const stocks = (p.stocks ?? []).map((s) => ({
+        ...s,
+        remainingQuantity: Number((s.allocatedQuantity - s.consumedQuantity).toFixed(3)),
+      }));
+      return {
+        ...base,
+        engineerName: leader?.name ?? "—",
+        tasks,
+        team: [...teamSet],
+        stocks,
+      };
+    });
 
-const activityForAction = {
-  saveRequest: ["requests", "Request submitted", "Request updated"],
-  cancelRequest: ["requests", "Request cancelled"],
-  inspection: ["inspections", "Inspection date requested", "Inspection date change requested"],
-  confirmInspection: ["inspections", "Site visit confirmed"],
-  quote: ["quotes", "Quotation updated"],
-  payment: ["payments", "Payment proof submitted"],
-  message: ["messages", "Message sent"],
-  complaint: ["complaints", "Complaint submitted"],
-};
+  const ownProjectIds = new Set(projects.map((p) => p.id));
+  const inspections = state.inspections
+    .filter((si) => ownProjectIds.has(si.projectId) || (si.workRequestIds ?? []).some((id) => ownWrIds.has(id)))
+    .map((si) => ({
+      ...mapSiteInspectionDto(si),
+      engineerName: directory.get(si.condEngineerId)?.name ?? "—",
+    }));
 
-export function updateDemo(state, clientId, command) {
-  const next = applyAction(state, clientId, command);
-  const activity = activityForAction[command.action];
-  if (!activity) return next;
+  const conversations = groupMessagesIntoThreads(state.messages, clientId, directory);
+  const complaints = state.complaints
+    .filter((c) => c.clientId === clientId)
+    .map(mapComplaintDto);
 
-  const [kind, defaultTitle, editTitle] = activity;
-  const collection = kind === "messages" ? "conversations" : kind;
-  const record = command.id ? next[collection].find((item) => item.id === command.id) : next[collection][0];
-  const title = command.id && editTitle ? editTitle : defaultTitle;
+  const recipients = [
+    ...staffDirectory.filter((s) => s.role === "Administrator"),
+    ...projects
+      .map((p) => directory.get(p.leaderEngId))
+      .filter(Boolean)
+      .filter((entry, idx, arr) => arr.findIndex((x) => x.userId === entry.userId) === idx),
+  ];
+
+  // Activity items are derived cleanly from real SQL records (no Notification table exists in schema.txt).
+  const activityItems = [
+    ...quotations
+      .filter((q) => q.canRespond)
+      .map((q) => ({ id: `act-q-${q.id}`, kind: "quotes", recordId: q.id, title: `${q.displayRef} awaiting your decision`, date: q.issueDate })),
+    ...requests
+      .filter((r) => r.status === "Pending")
+      .map((r) => ({ id: `act-r-${r.id}`, kind: "requests", recordId: r.id, title: `${r.displayRef} · ${r.title}`, date: r.submissionDate })),
+    ...inspections
+      .filter((i) => i.status === "Scheduled")
+      .map((i) => ({ id: `act-i-${i.id}`, kind: "inspections", recordId: i.id, title: `${i.displayRef} scheduled inspection`, date: i.date })),
+    ...complaints
+      .filter((c) => c.status === "Open")
+      .map((c) => ({ id: `act-c-${c.id}`, kind: "complaints", recordId: c.id, title: `${c.displayRef} · ${c.subject}`, date: c.sentDate })),
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
   return {
-    ...next,
-    notifications: [
-      { id: "CN-" + (200 + next.notifications.length), clientId, kind, recordId: record.id,
-        title: title + " · " + (record.title ?? record.reference), date: day(), unread: false },
-      ...next.notifications,
-    ],
+    account,
+    requests,
+    quotations,
+    projects,
+    inspections,
+    conversations,
+    complaints,
+    recipients,
+    activityItems,
   };
 }
 
-function applyAction(state, clientId, { action, id, values = {}, decision }) {
-  function find(key, recordId = id) {
-    const record = state[key].find((item) => item.id === recordId && item.clientId === clientId);
-    if (!record) throw Error("This record is unavailable in your demo workspace.");
-    return record;
+function resolveRecipientId(id, values, ownConversations) {
+  if (values?.recipientId != null && values.recipientId !== "") {
+    return Number(values.recipientId);
   }
-  function replace(key, record, changes) {
-    return { ...state, [key]: state[key].map((item) => item === record ? { ...item, ...changes } : item) };
+  if (typeof id === "string" && id.startsWith("THREAD-")) {
+    return Number(id.slice("THREAD-".length));
   }
-  function add(key, prefix, record) {
-    const recordId = prefix + "-" + (200 + state[key].length);
-    return { ...state, [key]: [{ ...record, id: recordId, clientId }, ...state[key]] };
-  }
+  const match = ownConversations.find((t) => t.id === id);
+  return match ? match.counterpartyId : Number(id);
+}
+
+export function updateDemo(state, clientId, { action, id, values = {}, decision }) {
+  const account = clientAccounts.find((c) => c.userId === clientId);
+  if (!account) throw Error("Client account is unavailable.");
 
   switch (action) {
     case "saveRequest": {
-      const { type, area, notes, attachment } = values;
-      if (!requestTypes.includes(type)) throw Error("Choose a request type.");
-      const description = required(values.description, "Describe the work you need.");
-      const location = required(values.location, "Enter the requested location.");
-      const changes = { type, description, location, area, notes, attachment };
-      if (id) {
-        const record = find("requests");
-        if (!demoPolicy.requestEditable(record)) throw Error("This request is no longer editable.");
-        return replace("requests", record, changes);
+      const clean = validateWorkRequestInput({
+        title: values.title,
+        description: values.description,
+        siteAddress: values.siteAddress ?? values.location,
+      });
+
+      if (id != null) {
+        const numericId = Number(id);
+        const existing = state.requests.find((r) => r.id === numericId && r.clientId === clientId);
+        if (!existing) throw Error("This work request is unavailable for your account.");
+        if (!clientPolicy.requestEditable(existing, state.quotations)) {
+          throw Error("This work request is no longer editable.");
+        }
+        return {
+          ...state,
+          requests: state.requests.map((r) =>
+            r.id === numericId
+              ? { ...r, title: clean.title, description: clean.description, siteAddress: clean.siteAddress }
+              : r,
+          ),
+        };
       }
-      const title = description.split("\n")[0];
-      return add("requests", "CR", { ...changes, title: title.length > 56 ? title.slice(0, 53) + "…" : title,
-        status: "Pending", date: day(), editable: true });
+
+      const nextWr = {
+        id: nextIntId(state.requests),
+        clientId,
+        title: clean.title,
+        description: clean.description,
+        siteAddress: clean.siteAddress,
+        submissionDate: new Date().toISOString().slice(0, 19) + "Z",
+        status: "Pending",
+      };
+      return { ...state, requests: [nextWr, ...state.requests] };
     }
+
     case "cancelRequest": {
-      const record = find("requests");
-      if (!demoPolicy.requestEditable(record)) throw Error("This request is no longer eligible for cancellation.");
-      return replace("requests", record, { status: "Cancelled", editable: false });
-    }
-    case "inspection": {
-      const desiredDate = requireDate(values.desiredDate);
-      if (id) {
-        const record = find("inspections");
-        if (!demoPolicy.inspectionDateChange(record)) throw Error("A date change is unavailable for this inspection.");
-        return replace("inspections", record, { desiredDate });
+      const numericId = Number(id);
+      const existing = state.requests.find((r) => r.id === numericId && r.clientId === clientId);
+      if (!existing) throw Error("This work request is unavailable for your account.");
+      if (!clientPolicy.requestEditable(existing, state.quotations)) {
+        throw Error("This work request cannot be cancelled.");
       }
-      const request = find("requests", values.requestId);
-      if (!demoPolicy.inspectionRequest(request)) throw Error("Choose an active work request.");
-      return add("inspections", "CI", { title: request.title, requestId: request.id, status: "Pending", date: day(),
-        desiredDate, location: request.location });
+      return {
+        ...state,
+        requests: state.requests.map((r) => (r.id === numericId ? { ...r, status: "Cancelled" } : r)),
+      };
     }
-    case "confirmInspection": {
-      const inspection = find("inspections");
-      if (!inspection.needsConfirmation || inspection.status !== "Scheduled") throw Error("This visit does not need confirmation.");
-      return replace("inspections", inspection, { needsConfirmation: false, confirmed: true });
-    }
+
     case "quote": {
-      const quote = find("quotes");
-      if (!demoPolicy.quoteDecision(quote) || !["Accepted", "Rejected", "Changes requested"].includes(decision)) {
-        throw Error("This quotation is unavailable for a decision.");
+      const numericId = Number(id);
+      const ownWrIds = new Set(state.requests.filter((r) => r.clientId === clientId).map((r) => r.id));
+      const quote = state.quotations.find((q) => q.id === numericId && ownWrIds.has(q.workRequestId));
+      if (!quote) throw Error("This quotation is unavailable for your account.");
+      if (!["Accepted", "Rejected"].includes(decision)) {
+        throw Error("Quotation decision must be Accepted or Rejected. Use Messages to request changes before deciding.");
       }
-      const revisionNote = decision === "Changes requested" ? required(values.note, "Describe the requested changes.") : undefined;
-      return replace("quotes", quote, { status: decision, canRespond: false, revisionNote });
+      if (quote.decisionStatus !== "Pending") {
+        throw Error("This quotation has already been decided.");
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      if (quote.validUntilDate && quote.validUntilDate < today) {
+        throw Error("This quotation has expired and can no longer be decided.");
+      }
+      const hasAcceptedSibling = state.quotations.some(
+        (q) => q.id !== quote.id && q.workRequestId === quote.workRequestId && q.decisionStatus === "Accepted",
+      );
+      if (hasAcceptedSibling) {
+        throw Error("Another quotation has already been accepted for this work request.");
+      }
+      return {
+        ...state,
+        quotations: state.quotations.map((q) =>
+          q.id === quote.id ? { ...q, decisionStatus: decision } : q,
+        ),
+      };
     }
-    case "payment": {
-      const { projectId, date, attachment } = values;
-      find("projects", projectId);
-      const amount = Number(values.amount);
-      if (!Number.isFinite(amount) || amount <= 0) throw Error("Enter a positive payment amount.");
-      if (!attachment || (typeof attachment !== "string" && !attachment.name)) throw Error("Attach payment proof.");
-      const reference = required(values.reference, "Enter the transaction reference.");
-      return add("payments", "PAY", { projectId, amount, date: requireDate(date), reference, attachment, status: "Pending" });
-    }
+
     case "message": {
-      const thread = find("conversations");
-      const text = required(values.text, "Write a message.");
-      const message = { id: thread.id + "-" + thread.messages.length, author: "You", receive: false, date: new Date().toISOString(), text };
-      return replace("conversations", thread, { messages: [...thread.messages, message] });
+      const directory = buildDirectoryMap();
+      const ownThreads = groupMessagesIntoThreads(state.messages, clientId, directory);
+      const recipientId = resolveRecipientId(id, values, ownThreads);
+      if (!directory.has(recipientId)) {
+        throw Error("Choose a valid WASLA recipient.");
+      }
+      const clean = validateMessageInput({
+        senderId: clientId,
+        recipientId,
+        subject: values.subject,
+        body: values.text ?? values.body,
+      });
+      const nextMsg = {
+        id: nextIntId(state.messages),
+        subject: clean.subject,
+        body: clean.body,
+        sentTime: new Date().toISOString().slice(0, 19) + "Z",
+        senderId: clean.senderId,
+        recipientId: clean.recipientId,
+      };
+      return { ...state, messages: [...state.messages, nextMsg] };
     }
+
     case "complaint": {
-      const title = required(values.title, "Enter a subject.");
-      const description = required(values.description, "Describe your complaint.");
-      return add("complaints", "CC", { title, description, status: "Open", date: day() });
+      const clean = validateComplaintInput({
+        compUserId: clientId,
+        subject: values.subject ?? values.title,
+        body: values.body ?? values.description,
+      });
+      const nextCmp = {
+        id: nextIntId(state.complaints),
+        clientId,
+        subject: clean.subject,
+        body: clean.body,
+        sentDate: new Date().toISOString().slice(0, 19) + "Z",
+        status: "Open",
+      };
+      return { ...state, complaints: [nextCmp, ...state.complaints] };
     }
-    case "notification": {
-      const record = find("notifications");
-      return replace("notifications", record, { unread: false });
-    }
-    case "notifications":
-      return { ...state, notifications: state.notifications.map((notice) => notice.clientId === clientId ? { ...notice, unread: false } : notice) };
-    case "preferences":
-      return { ...state, preferences: { ...state.preferences, [clientId]: values } };
+
+    case "payment":
+      throw Error("Client payments are not supported by the approved database schema.");
+
+    case "inspection":
+    case "confirmInspection":
+      throw Error("Site inspections are scheduled by Administration on existing projects only.");
+
     default:
       throw Error("This action is unavailable.");
   }

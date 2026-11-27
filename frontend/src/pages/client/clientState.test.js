@@ -1,40 +1,75 @@
-// These tests cover the client demo rules that must survive repeated actions and profile switches.
+// These tests enforce schema-aligned Client permissions, work request bounds and quotation rules.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createClientDemo } from "./demoData.js";
+import { clientAccounts, createClientDemo } from "./demoData.js";
 import { clientView, updateDemo } from "./clientState.js";
 
-test("request changes stay with their owner and cancellation ends editing", () => {
+const NORTHLINE = clientAccounts[0].userId; // 5
+const DELTA = clientAccounts[1].userId; // 6
+
+test("client state keeps work request creation, edits and cancellation scoped to the owning client", () => {
   const state = createClientDemo();
-  const action = { action: "saveRequest", values: { type: "Construction", description: "New annex", location: "New Cairo" } };
-  const created = updateDemo(state, "CL-01", action);
-  const record = clientView(created, "CL-01").requests[0];
-  assert.equal(record.description, "New annex");
-  assert.equal(clientView(created, "CL-02").requests.some((r) => r.id === record.id), false);
-  assert.equal(clientView(created, "CL-01").notifications[0].recordId, record.id);
-  assert.equal(clientView(created, "CL-02").notifications.some((item) => item.recordId === record.id), false);
-  assert.throws(() => updateDemo(created, "CL-02", { ...action, id: record.id }));
-  const edited = updateDemo(created, "CL-01", { ...action, id: record.id, values: { ...action.values, location: "Giza" } });
-  assert.equal(clientView(edited, "CL-01").requests[0].location, "Giza");
-  const cancelled = updateDemo(edited, "CL-01", { action: "cancelRequest", id: record.id });
-  assert.throws(() => updateDemo(cancelled, "CL-01", { ...action, id: record.id }));
+  const created = updateDemo(state, NORTHLINE, {
+    action: "saveRequest",
+    values: { title: "West gate house", description: "Build a guard room.", siteAddress: "Giza" },
+  });
+  const newReq = clientView(created, NORTHLINE).requests[0];
+  assert.equal(newReq.status, "Pending");
+  assert.equal(newReq.editable, true);
+
+  assert.throws(() => updateDemo(created, DELTA, { action: "cancelRequest", id: newReq.id }));
+  const edited = updateDemo(created, NORTHLINE, {
+    action: "saveRequest",
+    id: newReq.id,
+    values: { title: "North gate renovation", description: "Updated guard room.", siteAddress: "6th of October" },
+  });
+  assert.equal(clientView(edited, NORTHLINE).requests[0].title, "North gate renovation");
+
+  const cancelled = updateDemo(edited, NORTHLINE, { action: "cancelRequest", id: newReq.id });
+  assert.equal(clientView(cancelled, NORTHLINE).requests[0].status, "Cancelled");
+  assert.throws(() => updateDemo(cancelled, NORTHLINE, {
+    action: "saveRequest",
+    id: newReq.id,
+    values: { title: "Too late", description: "Edit after cancel", siteAddress: "Cairo" },
+  }));
 });
 
-test("quotation decisions require eligibility and acceptance leaves project creation with WASLA", () => {
+test("accepting a quotation disables competing quotations for the same request without creating a project", () => {
   const state = createClientDemo();
-  const accepted = updateDemo(state, "CL-01", { action: "quote", id: "CQ-102", decision: "Accepted" });
-  assert.equal(clientView(accepted, "CL-01").quotes.find((q) => q.id === "CQ-102").status, "Accepted");
-  assert.deepEqual(accepted.projects, state.projects);
-  assert.throws(() => updateDemo(accepted, "CL-01", { action: "quote", id: "CQ-102", decision: "Accepted" }));
-  assert.throws(() => updateDemo(state, "CL-01", { action: "quote", id: "CQ-104", decision: "Accepted" }));
+  const projectsBefore = clientView(state, NORTHLINE).projects.length;
+
+  const rejected = updateDemo(state, NORTHLINE, { action: "quote", id: 5, decision: "Rejected" });
+  const acceptedAfterReject = updateDemo(rejected, NORTHLINE, { action: "quote", id: 6, decision: "Accepted" });
+  assert.equal(clientView(acceptedAfterReject, NORTHLINE).quotations.find((q) => q.id === 6).decisionStatus, "Accepted");
+  assert.equal(clientView(acceptedAfterReject, NORTHLINE).projects.length, projectsBefore);
+
+  const accepted = updateDemo(state, NORTHLINE, { action: "quote", id: 5, decision: "Accepted" });
+  const sibling = clientView(accepted, NORTHLINE).quotations.find((q) => q.id === 6);
+  assert.equal(sibling.decisionStatus, "Pending");
+  assert.equal(sibling.canRespond, false);
+  assert.throws(() => updateDemo(accepted, NORTHLINE, { action: "quote", id: 6, decision: "Accepted" }));
+  assert.throws(() => updateDemo(accepted, NORTHLINE, { action: "quote", id: 6, decision: "Rejected" }));
+  assert.throws(() => updateDemo(state, NORTHLINE, { action: "quote", id: 5, decision: "Changes requested", note: "Lower price" }));
 });
 
-test("payment submissions require project ownership, positive amounts and proof", () => {
+test("unsupported client payment, pre-project inspection creation and invalid message subject reject explicitly", () => {
   const state = createClientDemo();
-  const values = { projectId: "CP-101", amount: 15000, date: "2026-11-25", reference: "DEMO-7", attachment: "receipt.pdf" };
-  const next = updateDemo(state, "CL-01", { action: "payment", values });
-  assert.equal(clientView(next, "CL-01").payments[0].status, "Pending");
-  assert.throws(() => updateDemo(state, "CL-02", { action: "payment", values }));
-  assert.throws(() => updateDemo(state, "CL-01", { action: "payment", values: { ...values, amount: 0 } }));
-  assert.throws(() => updateDemo(state, "CL-01", { action: "payment", values: { ...values, attachment: "" } }));
+  assert.throws(() => updateDemo(state, NORTHLINE, { action: "payment", values: { amount: 100 } }), /not supported/);
+  assert.throws(() => updateDemo(state, NORTHLINE, { action: "inspection", values: { desiredDate: "2026-12-10" } }), /existing projects only/);
+  assert.throws(() => updateDemo(state, NORTHLINE, { action: "confirmInspection", id: 14 }), /existing projects only/);
+
+  assert.throws(
+    () => updateDemo(state, NORTHLINE, { action: "message", id: "THREAD-3", values: { subject: " ", text: "Hello" } }),
+    /subject is required/,
+  );
+  const messaged = updateDemo(state, NORTHLINE, {
+    action: "message",
+    id: "THREAD-3",
+    values: { subject: "Slab check follow-up", text: "Thanks for the update." },
+  });
+  const thread = clientView(messaged, NORTHLINE).conversations.find((t) => t.counterpartyId === 3);
+  assert.equal(thread.messages.at(-1).subject, "Slab check follow-up");
+
+  const cmp = updateDemo(state, NORTHLINE, { action: "complaint", values: { subject: "Access delay", body: "Gate locked." } });
+  assert.equal(clientView(cmp, NORTHLINE).complaints[0].status, "Open");
 });

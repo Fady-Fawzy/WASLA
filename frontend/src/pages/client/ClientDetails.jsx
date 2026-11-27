@@ -1,118 +1,19 @@
-// This file shows client record details and handles actions in dialogs.
-import { useEffect, useState } from "react";
+// This file renders schema-aligned Client detail drawers and submission dialogs.
+import { useState } from "react";
 import { Badge, DataTable, Dialog, Facts, OpenLink, Progress } from "../../components/DashboardUI";
+import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { dateText, money } from "../admin/operations";
 import { Conversation } from "./ClientSections";
-import { demoPolicy } from "./clientState";
-import { requestTypes } from "./demoData";
+import { clientPolicy } from "./clientState";
 
-const dateOf = (date) => date ? dateText(date) : "—";
-const nameOf = (choices, id) => choices.find((item) => item.id === id)?.title ?? "—";
+const dateOf = (date) => (date ? dateText(String(date).slice(0, 10)) : "—");
+const nameOf = (choices, id, key = "title") => choices.find((item) => item.id === id)?.[key] ?? "—";
+
 const forms = {
-  requestForm: { title: "Submit new request", action: "saveRequest", submit: "Review submission", confirm: "Confirm request submission", success: "Request submitted in the demo." },
-  inspectionForm: { title: "Request inspection date", action: "inspection", submit: "Send date request", success: "Preferred date submitted for review." },
-  paymentForm: { title: "Submit payment details", action: "payment", submit: "Submit payment proof", success: "Payment proof recorded for verification in the demo." },
-  complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", success: "Complaint submitted in the demo." },
-  quoteChanges: { title: "Request quotation changes", action: "quote", submit: "Send change request", success: "Quotation changes requested in the demo." },
+  requestForm: { title: "Submit work request", action: "saveRequest", submit: "Review submission", confirm: "Confirm work request submission", success: "Work request recorded." },
+  complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", success: "Complaint submitted." },
+  newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
 };
-
-function Attachment({ file }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!(file instanceof File)) return;
-    const link = URL.createObjectURL(file);
-    setUrl(link);
-    return () => URL.revokeObjectURL(link);
-  }, [file]);
-
-  if (typeof file === "string") return <p>{file} · Sample attachment</p>;
-  return url ? <a className="cl-text-link" href={url} download={file.name}>{file.name}</a> : <p>No attachment provided.</p>;
-}
-
-function RecordForm({ kind, record, data, apply, close }) {
-  const [pending, setPending] = useState(null);
-  const [error, setError] = useState("");
-  const config = forms[kind];
-  const editing = kind === "requestForm" && Boolean(record);
-  const title = editing ? "Edit request" : kind === "inspectionForm" && record ? "Request inspection date change" : config.title;
-
-  function submit(command) {
-    try {
-      apply(command, editing ? "Request updated in the demo." : config.success);
-      close();
-    } catch (problem) {
-      setPending(null);
-      setError(problem.message);
-    }
-  }
-
-  function review(event) {
-    event.preventDefault();
-    setError("");
-    const fields = new FormData(event.currentTarget);
-    const values = Object.fromEntries(fields);
-    if (values.attachment && !values.attachment.name) values.attachment = record?.attachment;
-    if (["description", "location", "title", "reference", "note"].some((key) => key in values && !values[key].trim())) {
-      setError("Complete all required fields before continuing.");
-      return;
-    }
-    const command = { action: config.action, id: record?.id, values, decision: "Changes requested" };
-    if (config.confirm && !editing) setPending(command);
-    else submit(command);
-  }
-
-  return (
-    <Dialog title={title} close={close}>
-      <form className="ad-detail-body cl-form" onSubmit={review}>
-        {kind === "requestForm" && <>
-          <label>Request type<select name="type" required defaultValue={record?.type ?? ""}>
-            <option value="" disabled>Choose a type</option>
-            {requestTypes.map((type) => <option key={type}>{type}</option>)}
-          </select></label>
-          <label>Project description<textarea name="description" rows={3} required maxLength={1200} defaultValue={record?.description} /></label>
-          <label>Requested location<input name="location" required maxLength={160} defaultValue={record?.location} /></label>
-          <label>Area or property information (optional)<input name="area" maxLength={160} defaultValue={record?.area} /></label>
-          <label>Additional notes (optional)<textarea name="notes" rows={2} maxLength={1200} defaultValue={record?.notes} /></label>
-          <label>Supporting attachment (optional)<input name="attachment" type="file" /></label>
-          {record?.attachment && <Attachment file={record.attachment} />}
-        </>}
-        {kind === "inspectionForm" && <>
-          {record ? <p>The current visit on {dateOf(record.date)} stays scheduled while WASLA reviews your request.</p> :
-            <label>Related work request<select name="requestId" required defaultValue="">
-              <option value="" disabled>Choose a work request</option>
-              {data.requests.filter(demoPolicy.inspectionRequest).map((item) => <option key={item.id} value={item.id}>{item.id} · {item.title}</option>)}
-            </select></label>}
-          <label>Preferred date<input name="desiredDate" type="date" required defaultValue={record?.desiredDate} /></label>
-        </>}
-        {kind === "paymentForm" && <>
-          <p>Use the transaction details from a payment you’ve already made. Proof is held in this demo session.</p>
-          <label>Related project<select name="projectId" required defaultValue="">
-            <option value="" disabled>Choose a project</option>
-            {data.projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
-          </select></label>
-          <div className="cl-form-grid">
-            <label>Amount (EGP)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
-            <label>Payment date<input name="date" type="date" required /></label>
-          </div>
-          <label>Transaction reference<input name="reference" required maxLength={160} /></label>
-          <label>Payment proof<input name="attachment" type="file" required /></label>
-        </>}
-        {kind === "complaintForm" && <>
-          <label>Subject<input name="title" required maxLength={100} /></label>
-          <label>Description<textarea name="description" required rows={4} maxLength={2000} /></label>
-        </>}
-        {kind === "quoteChanges" && <label>Requested changes<textarea name="note" required rows={4} maxLength={1200} /></label>}
-        {error && <p className="cl-error" role="alert">{error}</p>}
-        <div className="cl-actions"><button type="submit" className="ad-primary">{editing ? "Save changes" : config.submit}</button></div>
-      </form>
-      {pending && (
-        <Confirmation title={config.confirm} close={() => setPending(null)} submit={() => submit(pending)}>
-          The record will be added to your demo workspace.
-        </Confirmation>
-      )}
-    </Dialog>
-  );
-}
 
 function Confirmation({ title, close, submit, children }) {
   return (
@@ -128,93 +29,273 @@ function Confirmation({ title, close, submit, children }) {
   );
 }
 
-function ProjectDetail({ record, account, data, open }) {
+function RecordForm({ kind, record, data, apply, close }) {
+  const [pending, setPending] = useState(null);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const config = forms[kind];
+  const editing = kind === "requestForm" && Boolean(record);
+  const title = editing ? "Edit work request" : config.title;
+
+  async function submit(command) {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await apply(command, editing ? "Work request updated." : config.success);
+      close();
+    } catch (problem) {
+      setPending(null);
+      setError(problem?.message || "Unable to save changes.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function review(event) {
+    event.preventDefault();
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    const values = Object.fromEntries(fields);
+    if (Object.values(values).some((val) => typeof val === "string" && !val.trim())) {
+      setError("Complete all required fields before continuing.");
+      return;
+    }
+    const command = { action: config.action, id: record?.id, values };
+    if (config.confirm && !editing) setPending(command);
+    else submit(command);
+  }
+
+  return (
+    <Dialog title={title} close={close}>
+      <form className="ad-detail-body cl-form" onSubmit={review}>
+        {kind === "requestForm" && (
+          <>
+            <label>Request title<input name="title" required maxLength={FIELD_LIMITS.WRtitle} defaultValue={record?.title ?? ""} /></label>
+            <label>Description<textarea name="description" rows={4} required maxLength={2000} defaultValue={record?.description ?? ""} /></label>
+            <label>Site address<input name="siteAddress" required maxLength={FIELD_LIMITS.WRsite_address} defaultValue={record?.siteAddress ?? ""} /></label>
+          </>
+        )}
+        {kind === "complaintForm" && (
+          <>
+            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
+            <label>Complaint details<textarea name="body" required rows={4} maxLength={2000} /></label>
+          </>
+        )}
+        {kind === "newMessageForm" && (
+          <>
+            <label>
+              Recipient
+              <select name="recipientId" required defaultValue={data.recipients[0]?.userId ?? ""}>
+                {data.recipients.map((person) => (
+                  <option key={person.userId} value={person.userId}>{person.name} · {person.role}</option>
+                ))}
+              </select>
+            </label>
+            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
+            <label>Message<textarea name="text" required rows={4} maxLength={2000} /></label>
+          </>
+        )}
+        {error && <p className="cl-error" role="alert">{error}</p>}
+        <div className="cl-actions">
+          <button type="submit" className="ad-primary" disabled={submitting}>
+            {submitting ? "Saving…" : editing ? "Save changes" : config.submit}
+          </button>
+        </div>
+      </form>
+      {pending && (
+        <Confirmation title={config.confirm} close={() => setPending(null)} submit={() => submit(pending)}>
+          This action creates a schema-aligned record in your current workspace.
+        </Confirmation>
+      )}
+    </Dialog>
+  );
+}
+
+function ProjectDetail({ record, account, open }) {
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Progress", "Tasks", "Team", "Materials", "Payments"];
-  const payments = data.payments.filter((item) => item.projectId === record.id);
+  const tabs = ["Overview", "Tasks", "Team", "Materials"];
+  const tasks = record.tasks ?? [];
+  const team = record.team ?? [];
+  const stocks = record.stocks ?? [];
+
   return (
     <>
       <div className="ad-tabs cl-tabs" role="group" aria-label="Project detail views">
         {tabs.map((label) => <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
       </div>
-      {tab === "Overview" && <>
-        <p>{record.summary}</p>
-        <Facts values={{ Project: record.id, Client: account.company ?? account.name, Location: record.location, "Main engineer": record.engineer, "Started on": dateOf(record.start), "Target completion": dateOf(record.target), ...(record.completed ? { "Completed on": dateOf(record.completed) } : {}) }} />
-        <OpenLink onClick={() => open("quotes", record.quoteId)}>View accepted quotation</OpenLink>
-      </>}
-      {tab === "Progress" && <>
-        <Progress value={record.completion} />
-        <h3>Recent site updates</h3>
-        <ul className="cl-activity">{record.updates.map(({ date, text }) => <li key={text}><div><span>{text}</span><small>{dateOf(date)}</small></div></li>)}</ul>
-        <h3>Milestones</h3><ul className="cl-detail-list">{record.milestones.map((item) => <li key={item}>{item}</li>)}</ul>
-      </>}
-      {tab === "Tasks" && <DataTable headers={["Task", "Engineer", "Status", "Due"]} rows={record.tasks.map((task) => [task.title, task.engineer, <Badge>{task.status}</Badge>, dateOf(task.due)])} />}
-      {tab === "Team" && <ul className="cl-detail-list">{record.team.map((person) => <li key={person}>{person}{person === record.engineer ? " · Main engineer" : ""}</li>)}</ul>}
-      {tab === "Materials" && <ul className="cl-detail-list">{record.materials.map((item) => <li key={item}>{item}</li>)}</ul>}
-      {tab === "Payments" && <DataTable headers={["Payment", "Amount", "Status"]} rows={payments.map((item) => [<OpenLink onClick={() => open("payments", item.id)}>{item.id}</OpenLink>, money(item.amount), <Badge>{item.status}</Badge>])} />}
+
+      {tab === "Overview" && (
+        <>
+          <div style={{ display: "grid", gap: "6px" }}>
+            <small>Official completion</small>
+            <Progress value={record.completionPercent} />
+          </div>
+          <Facts
+            values={{
+              Project: record.displayRef,
+              Client: account.name,
+              Location: record.location,
+              "Approved budget": money(record.approvedBudget),
+              "Main engineer": record.engineerName ?? "—",
+              "Leader assigned": dateOf(record.assignmentDate),
+              "Start date": dateOf(record.startDate),
+              "Target date": dateOf(record.targetDate),
+              ...(record.actualEndDate ? { "Actual end date": dateOf(record.actualEndDate) } : {}),
+            }}
+          />
+          <OpenLink onClick={() => open("quotes", record.clientQuotationId)}>View accepted quotation</OpenLink>
+        </>
+      )}
+
+      {tab === "Tasks" && (
+        <DataTable
+          headers={["Task", "Supervisor", "Status", "Deadline"]}
+          rowKeys={tasks.map((t) => t.id)}
+          rows={tasks.map((task) => [task.name, task.supervisorName ?? "—", <Badge>{task.status}</Badge>, dateOf(task.deadlineDate)])}
+          empty="No tasks recorded for this project."
+        />
+      )}
+
+      {tab === "Team" && (
+        team.length
+          ? <ul className="cl-detail-list">{team.map((person) => <li key={person}>{person}</li>)}</ul>
+          : <p className="ad-empty">Team roster unavailable.</p>
+      )}
+
+      {tab === "Materials" && (
+        <DataTable
+          headers={["Material", "Code", "Allocated", "Consumed", "Remaining"]}
+          rowKeys={stocks.map((s) => s.materialCode)}
+          rows={stocks.map((s) => [
+            s.materialName,
+            s.materialCode,
+            `${s.allocatedQuantity} ${s.unit}`,
+            `${s.consumedQuantity} ${s.unit}`,
+            `${s.remainingQuantity} ${s.unit}`,
+          ])}
+          empty="No site material stock recorded for this project."
+        />
+      )}
     </>
   );
 }
 
 function DetailContent({ kind, record, data, account, open, confirm, apply }) {
-  if (kind === "projects") return <ProjectDetail record={record} account={account} data={data} open={open} />;
+  if (kind === "projects") return <ProjectDetail record={record} account={account} open={open} />;
   if (kind === "conversations") return <Conversation thread={record} apply={apply} />;
-  if (kind === "requests") return (
-    <>
-      <p>{record.description}</p>
-      <Facts values={{ Reference: record.id, Type: record.type, Location: record.location, Submitted: dateOf(record.date), Area: record.area || "—", Notes: record.notes || "—" }} />
-      {record.attachment && <><h3>Supporting attachment</h3><Attachment file={record.attachment} /></>}
-      {demoPolicy.requestEditable(record) && <div className="cl-actions">
-        <button type="button" className="ad-primary" onClick={() => open("requestForm", record.id)}>Edit request</button>
-        <button type="button" className="ad-secondary" onClick={() => confirm("Cancel this request?", "The request will stay in your history.", { action: "cancelRequest" }, "Request cancelled.")}>Cancel request</button>
-      </div>}
-    </>
-  );
-  if (kind === "inspections") return (
-    <>
-      <Facts values={{ Reference: record.id, "Work request": record.requestId, Location: record.location, "Assigned engineer": record.engineer ?? "To be assigned", "Scheduled date": record.status === "Pending" ? "Awaiting schedule" : dateOf(record.date), ...(record.desiredDate ? { "Requested date": dateOf(record.desiredDate) } : {}) }} />
-      {record.result && <><h3>Inspection result</h3><p>{record.result}</p></>}
-      {record.summary && <><h3>Technical summary</h3><p>{record.summary}</p></>}
-      {record.confirmed && <p className="cl-feedback">Visit confirmed.</p>}
-      <div className="cl-actions">
-        {record.needsConfirmation && record.status === "Scheduled" && <button type="button" className="ad-primary" onClick={() => confirm("Confirm site visit?", "Confirm your availability for " + dateOf(record.date) + ".", { action: "confirmInspection" }, "Site visit confirmed.")}>Confirm visit</button>}
-        {demoPolicy.inspectionDateChange(record) && <button type="button" className="ad-secondary" onClick={() => open("inspectionForm", record.id)}>Request date change</button>}
-      </div>
-    </>
-  );
-  if (kind === "quotes") {
-    const project = data.projects.find((item) => item.quoteId === record.id);
+
+  if (kind === "requests") {
+    const editable = clientPolicy.requestEditable(record, data.quotations);
     return (
       <>
-        <p>{record.summary}</p>
-        <Facts values={{ Reference: record.id, "Work request": nameOf(data.requests, record.requestId) + " · " + record.requestId, "Issued on": dateOf(record.date), "Valid until": dateOf(record.validUntil), Total: money(record.amount) }} />
-        <h3>Scope of work</h3><ul className="cl-detail-list">{record.scope.map((item) => <li key={item}>{item}</li>)}</ul>
-        {record.breakdown && <><h3>Price breakdown</h3><Facts values={Object.fromEntries(record.breakdown.map(([label, amount]) => [label, money(amount)]))} /></>}
-        <h3>Related documents</h3><Attachment file={record.attachment} />
-        {record.revisionNote && <p>Requested changes: {record.revisionNote}</p>}
-        {record.status === "Accepted" && (project ? <OpenLink onClick={() => open("projects", project.id)}>View related project</OpenLink> :
-          <p className="cl-feedback">Accepted. WASLA will review this quotation for project creation.</p>)}
-        {demoPolicy.quoteDecision(record) && <div className="cl-actions">
-          <button type="button" className="ad-primary" onClick={() => confirm("Accept this quotation?", "WASLA will review the accepted quotation for the next project creation stage.", { action: "quote", decision: "Accepted" }, "Quotation accepted.")}>Accept quotation</button>
-          <button type="button" className="ad-secondary" onClick={() => confirm("Reject this quotation?", "The quotation will remain visible in your history.", { action: "quote", decision: "Rejected" }, "Quotation rejected.")}>Reject quotation</button>
-          <button type="button" className="ad-secondary" onClick={() => open("quoteChanges", record.id)}>Request changes</button>
-        </div>}
+        <p>{record.description}</p>
+        <Facts
+          values={{
+            Reference: record.displayRef,
+            "Site address": record.siteAddress,
+            Submitted: dateOf(record.submissionDate),
+            Status: record.status,
+          }}
+        />
+        {editable && (
+          <div className="cl-actions">
+            <button type="button" className="ad-primary" onClick={() => open("requestForm", record.id)}>Edit request</button>
+            <button
+              type="button"
+              className="ad-secondary"
+              onClick={() => confirm("Cancel this work request?", "The request will remain visible with Cancelled status.", { action: "cancelRequest" }, "Work request cancelled.")}
+            >
+              Cancel request
+            </button>
+          </div>
+        )}
       </>
     );
   }
-  if (kind === "payments") return (
-    <>
-      <Facts values={{ Payment: record.id, Project: nameOf(data.projects, record.projectId), Amount: money(record.amount), "Payment date": dateOf(record.date), "Transaction reference": record.reference }} />
-      <h3>{record.status === "Verified" ? "Payment receipt" : "Payment proof"}</h3>
-      <Attachment file={record.attachment} />
-      <OpenLink onClick={() => open("projects", record.projectId)}>View related project</OpenLink>
-    </>
-  );
+
+  if (kind === "inspections") {
+    const linkedWr = (record.workRequestIds ?? []).map((id) => nameOf(data.requests, id, "displayRef")).join(", ") || "—";
+    return (
+      <>
+        <Facts
+          values={{
+            Reference: record.displayRef,
+            Project: nameOf(data.projects, record.projectId, "name"),
+            "Linked work requests": linkedWr,
+            "Conducting engineer": record.engineerName ?? "—",
+            "Scheduled date": dateOf(record.date),
+            "Assigned on": dateOf(record.assignmentDate),
+            "Estimated cost": money(record.estimatedCost),
+          }}
+        />
+        <h3>Description</h3>
+        <p>{record.description}</p>
+        {record.notes && <><h3>Inspection notes</h3><p>{record.notes}</p></>}
+        <p className="cl-muted">Site inspections are linked to an approved project and managed by WASLA Administration and Engineering.</p>
+      </>
+    );
+  }
+
+  if (kind === "quotes") {
+    const project = data.projects.find((item) => item.clientQuotationId === record.id);
+    const acceptedSibling = data.quotations.find(
+      (item) => item.id !== record.id && item.workRequestId === record.workRequestId && item.decisionStatus === "Accepted",
+    );
+    return (
+      <>
+        {record.summary && <p>{record.summary}</p>}
+        <Facts
+          values={{
+            Reference: record.displayRef,
+            "Work request": `${nameOf(data.requests, record.workRequestId)} · WR-${record.workRequestId}`,
+            "Issued on": dateOf(record.issueDate),
+            "Valid until": dateOf(record.validUntilDate),
+            "Proposed total": money(record.proposedTotalAmount),
+            Status: record.decisionStatus,
+          }}
+        />
+        {record.decisionStatus === "Accepted" && (
+          project
+            ? <OpenLink onClick={() => open("projects", project.id)}>View related project</OpenLink>
+            : <p className="cl-feedback">Accepted. WASLA Administration will initiate project setup.</p>
+        )}
+        {record.decisionStatus !== "Accepted" && acceptedSibling && (
+          <p className="cl-muted">Another quotation ({acceptedSibling.displayRef}) has already been accepted for this work request.</p>
+        )}
+        {clientPolicy.quoteDecision(record) && !acceptedSibling && (
+          <div className="cl-actions">
+            <button
+              type="button"
+              className="ad-primary"
+              onClick={() => confirm("Accept this quotation?", "WASLA Administration will review accepted quotations for project creation.", { action: "quote", decision: "Accepted" }, "Quotation accepted.")}
+            >
+              Accept quotation
+            </button>
+            <button
+              type="button"
+              className="ad-secondary"
+              onClick={() => confirm("Reject this quotation?", "The quotation will remain recorded with Rejected status.", { action: "quote", decision: "Rejected" }, "Quotation rejected.")}
+            >
+              Reject quotation
+            </button>
+            {data.conversations.length > 0 && (
+              <button type="button" className="ad-secondary" onClick={() => open("conversations", data.conversations[0].id)}>
+                Message WASLA about scope
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
-      <Facts values={{ Complaint: record.id, Submitted: dateOf(record.date) }} />
-      <h3>Description</h3><p>{record.description}</p>
-      <h3>Resolution</h3><p>{record.resolution ?? "Awaiting a response from WASLA."}</p>
+      <Facts values={{ Complaint: record.displayRef, Submitted: dateOf(record.sentDate), Status: record.status }} />
+      <h3>Subject</h3>
+      <p>{record.subject}</p>
+      <h3>Details</h3>
+      <p>{record.body}</p>
     </>
   );
 }
@@ -224,46 +305,87 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const { kind, id } = overlay;
-  const formRecords = { requestForm: "requests", inspectionForm: "inspections", quoteChanges: "quotes" };
-  const record = data[formRecords[kind] ?? kind]?.find((item) => item.id === id);
+  const formRecords = { requestForm: "requests" };
+  const collectionMap = {
+    requests: data.requests,
+    inspections: data.inspections,
+    quotes: data.quotations,
+    projects: data.projects,
+    complaints: data.complaints,
+    conversations: data.conversations,
+  };
+  const record = kind in formRecords
+    ? data[formRecords[kind]]?.find((item) => item.id === id)
+    : collectionMap[kind]?.find((item) => item.id === id);
 
-  if (forms[kind] && (!id || record)) return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} />;
+  if (forms[kind] && (!id || record)) {
+    return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} />;
+  }
+
   if (kind === "compare") {
-    const choices = data.quotes.filter((quote) => quote.requestId === id);
+    const choices = data.quotations.filter((quote) => quote.workRequestId === id);
     return (
       <Dialog title="Compare quotations" close={close} drawer>
         <div className="ad-detail-body">
-          <p>Options for {nameOf(data.requests, id)} · {id}</p>
-          <DataTable headers={["Quotation", "Scope", "Total", "Valid until", "Status"]} rows={choices.map((quote) => [
-            <OpenLink onClick={() => open("quotes", quote.id)}>{quote.title}</OpenLink>, quote.scope.join(" · "), money(quote.amount), dateOf(quote.validUntil), <Badge>{quote.status}</Badge>,
-          ])} empty="No quotes are available to compare." />
+          <p>Quotations for {nameOf(data.requests, id)} · WR-{id}</p>
+          <DataTable
+            headers={["Quotation", "Summary", "Proposed total", "Valid until", "Status"]}
+            rowKeys={choices.map((q) => q.id)}
+            rows={choices.map((quote) => [
+              <OpenLink onClick={() => open("quotes", quote.id)}>{quote.displayRef}</OpenLink>,
+              quote.summary ?? "—",
+              money(quote.proposedTotalAmount),
+              dateOf(quote.validUntilDate),
+              <Badge>{quote.decisionStatus}</Badge>,
+            ])}
+            empty="No quotes are available to compare."
+          />
         </div>
       </Dialog>
     );
   }
+
+  const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
   return (
-    <Dialog title={record?.title ?? record?.id ?? "Record unavailable"} close={close} drawer>
+    <Dialog title={title} close={close} drawer>
       <div className="ad-detail-body">
-        {record ? <>
-          {record.status && <Badge>{record.status}</Badge>}
-          {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
-          {error && <p className="cl-error" role="alert">{error}</p>}
-          <DetailContent kind={kind} record={record} data={data} account={account} open={open} apply={apply}
-            confirm={(title, description, command, success) => setPending({ title, description, command, success })} />
-        </> : <p>This record is unavailable in your demo workspace.</p>}
+        {record ? (
+          <>
+            {(record.status ?? record.decisionStatus) && <Badge>{record.status ?? record.decisionStatus}</Badge>}
+            {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
+            {error && <p className="cl-error" role="alert">{error}</p>}
+            <DetailContent
+              kind={kind}
+              record={record}
+              data={data}
+              account={account}
+              open={open}
+              apply={apply}
+              confirm={(heading, description, command, success) => setPending({ title: heading, description, command, success })}
+            />
+          </>
+        ) : (
+          <p>This record is unavailable in your client workspace.</p>
+        )}
       </div>
       {pending && (
-        <Confirmation title={pending.title} close={() => setPending(null)} submit={() => {
-          try {
-            apply({ ...pending.command, id });
-            setFeedback(pending.success);
-            setError("");
-          } catch (problem) {
-            setError(problem.message);
-            setFeedback("");
-          }
-          setPending(null);
-        }}>{pending.description}</Confirmation>
+        <Confirmation
+          title={pending.title}
+          close={() => setPending(null)}
+          submit={async () => {
+            try {
+              await apply({ ...pending.command, id });
+              setFeedback(pending.success);
+              setError("");
+            } catch (problem) {
+              setError(problem?.message || "Action failed.");
+              setFeedback("");
+            }
+            setPending(null);
+          }}
+        >
+          {pending.description}
+        </Confirmation>
       )}
     </Dialog>
   );

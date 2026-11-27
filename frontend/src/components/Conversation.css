@@ -15,7 +15,31 @@
 
 .cl-message-list { margin: 0; padding: 0; list-style: none; }
 .cl-conversation { overflow-wrap: anywhere; }
-.cl-conversation textarea { width: 100%; min-width: 0; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.cl-conversation input,
+.cl-conversation textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.cl-conversation textarea { resize: vertical; }
 .cl-conversation label { font-size: 12px; font-weight: 600; }
 .cl-conversation .cl-fit { justify-self: start; }
-@media (max-width: 650px) { .cl-conversation textarea { font-size: 16px; } }
+.cl-conversation .cl-tabs { padding: 0; }
+.cl-feedback, .cl-error {
+  padding: 10px 12px;
+  border: 1px solid #c8e0ce;
+  border-radius: 7px;
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.cl-error { border-color: #efb9b1; background: #fff2ef; color: #872f20; }
+.cl-muted { color: var(--muted); }
+@media (max-width: 650px) {
+  .cl-conversation input,
+  .cl-conversation textarea { font-size: 16px; }
+}
