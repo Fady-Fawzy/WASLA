@@ -5,8 +5,8 @@ import { clientAccounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
 import { createEngineerDemo, engineerAccounts, materialsCatalog } from "../pages/engineer/demoData.js";
 import { engineerView, updateEngineerDemo } from "../pages/engineer/engineerState.js";
-import { createWorkerDemo } from "../pages/worker/demoData.js";
-import { workerView, updateWorkerDemo, workerNotificationTarget, validWorkerConversation, validCompletionRequest } from "../pages/worker/workerState.js";
+import { createWorkerDemo, staffDirectory as workerEngDirectory, workerAccounts } from "../pages/worker/demoData.js";
+import { workerView, updateWorkerDemo } from "../pages/worker/workerState.js";
 
 export function createDemoWorkspace(role) {
   if (role === "admin") return initialData();
@@ -108,26 +108,21 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
     engineer.messages.forEach(m => check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "engineer MSG-" + m.id + ": message"));
   }
   if (worker) {
-    const engineerNames = staff.filter(s => s.role === "Engineer").map(s => s.name);
-    const workerNames = staff.filter(s => s.role === "Worker").map(s => s.name);
+    const engineerIds = workerEngDirectory.map(s => s.userId);
+    const workerIds = workerAccounts.map(w => w.userId);
+    const validUsers = new Set([...engineerIds, ...workerIds]);
     worker.projects.forEach(row => {
-      check(admin.projects.some(p => p.id === row.id && p.name === row.name && p.status === row.status && p.engineer === row.mainEngineer), "worker " + row.id + ": project");
+      check(admin.projects.some(p => p.id === row.displayRef && p.name === row.name && p.status === row.status), "worker " + row.displayRef + ": project");
     });
     worker.tasks.forEach(row => {
-      check(worker.projects.some(p => p.id === row.project), "worker " + row.id + ": task project");
-      check(engineerNames.includes(row.supervisor) && workerNames.includes(row.worker), "worker " + row.id + ": task crew");
+      check(worker.projects.some(p => p.id === row.projectId), "worker " + row.displayRef + ": task project");
+      check(engineerIds.includes(row.supervisorEngId), "worker " + row.displayRef + ": supervisor");
     });
-    worker.completionRequests.forEach(row => check(validCompletionRequest(worker, row), "worker " + row.id + ": completion request"));
-    worker.workUpdates.forEach(row => check(worker.tasks.some(t => t.id === row.taskId && t.worker === row.worker && t.project === row.projectId), "worker " + row.id + ": work update"));
-    worker.obstacles.forEach(row => check(worker.tasks.some(t => t.id === row.taskId && t.worker === row.worker && t.project === row.projectId), "worker " + row.id + ": obstacle"));
-    worker.conversations.forEach(row => check(workerNames.some(name => validWorkerConversation(worker, row, name)), "worker " + row.id + ": conversation scope or participants"));
-    worker.notifications.forEach(row => {
-      try {
-        const scoped = workerView(worker, row.workerId);
-        check(Boolean(workerNotificationTarget(scoped, row)), "worker " + row.id + ": scoped notification target");
-      } catch {
-        check(false, "worker " + row.id + ": invalid actor");
-      }
+    worker.workers.forEach(w => {
+      check(w.taskId == null || worker.tasks.some(t => t.id === w.taskId), "worker WRK-" + w.userId + ": single task");
+    });
+    worker.messages.forEach(m => {
+      check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "worker MSG-" + m.id + ": message");
     });
   }
   return errors;

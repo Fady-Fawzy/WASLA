@@ -1,175 +1,199 @@
-// This file seeds isolated Worker demo records from the shared Admin source.
-import { day, projects as sharedProjects, staff, tasks as sharedTasks } from "../admin/demoData.js";
-import { demoStaffId, demoTaskId } from "../../services/demoIdentities.js";
+// This file seeds schema-aligned development preview records for the Worker portal.
+import { day, projects as sharedProjects } from "../admin/demoData.js";
 
-export const obstacleCategories = [
-  "Site access",
-  "Material shortage",
-  "Equipment / tools",
-  "Safety",
-  "Technical clarification",
+function initialsOf(name) {
+  return String(name ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+export const workerAccounts = [
+  {
+    userId: 11,
+    id: 11,
+    displayRef: "WRK-11",
+    role: "Worker",
+    name: "Tarek Zaki",
+    email: "tarek.zaki@wasla.example",
+    phone: "+201004440011",
+    accStatus: "Active",
+    salary: 9500,
+    skills: "Formwork, Reinforcement ties",
+    availability: false,
+    taskId: 101,
+    assignmentDate: day(-10),
+    initials: initialsOf("Tarek Zaki"),
+  },
+  {
+    userId: 12,
+    id: 12,
+    displayRef: "WRK-12",
+    role: "Worker",
+    name: "Mona Galal",
+    email: "mona.galal@wasla.example",
+    phone: "+201004440012",
+    accStatus: "Active",
+    salary: 9200,
+    skills: "Architectural finishes, Plastering",
+    availability: false,
+    taskId: 103,
+    assignmentDate: day(-5),
+    initials: initialsOf("Mona Galal"),
+  },
+  {
+    userId: 13,
+    id: 13,
+    displayRef: "WRK-13",
+    role: "Worker",
+    name: "Karim Nabil",
+    email: "karim.nabil@wasla.example",
+    phone: "+201004440013",
+    accStatus: "Active",
+    salary: 8800,
+    skills: "Masonry, Tiling",
+    availability: true,
+    taskId: null,
+    assignmentDate: null,
+    initials: initialsOf("Karim Nabil"),
+  },
 ];
 
-export const obstacleSeverities = ["Normal", "High"];
+export const staffDirectory = [
+  { userId: 3, displayRef: "ENG-03", role: "Engineer", name: "Omar Sami", specialization: "Structural" },
+  { userId: 4, displayRef: "ENG-04", role: "Engineer", name: "Lina Ali", specialization: "Architecture" },
+];
 
-export const workers = staff
-  .filter((member) => member.role === "Worker")
-  .map((member) => ({
-    id: demoStaffId(member),
-    name: member.name,
-    role: member.role,
-    specialty: member.specialty,
-    years: member.years,
-    available: member.available,
-    initials: member.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase(),
-  }));
+export function createWorkerDemo() {
+  const sharedByName = Object.fromEntries(sharedProjects.map((p) => [p.name, p]));
+  const eastCairo = sharedByName["East Cairo Residences"];
+  const deltaHub = sharedByName["Delta Logistics Hub"];
+  const palmVilla = sharedByName["Palm Court Villa"];
+  const northlineOffice = sharedByName["Northline Site Office"];
 
-export function createWorkerDemo(source = { projects: sharedProjects, tasks: sharedTasks }) {
-  const projects = source.projects.map((project) => ({
-    id: project.id,
-    name: project.name,
-    location: project.location,
-    status: project.status,
-    mainEngineer: project.engineer,
-  }));
-
-  const tasks = source.tasks.map((task) => ({
-    id: demoTaskId(task),
-    project: task.project,
-    name: task.name,
-    supervisor: task.supervisor,
-    worker: task.worker,
-    due: task.due,
-    assigned: task.assigned,
-    done: task.done,
-    status: task.done ? "Completed" : "In progress",
-    priority: !task.done && task.due < day() ? "High" : "Normal",
-    notes: "",
-  }));
-
-  const conversations = [
+  const projects = [
     {
-      id: "WRK-CM-1",
-      title: "East Cairo Residences · Supervisor Omar Sami (Demo)",
-      participants: ["Tarek Zaki", "Omar Sami"],
-      role: "Main engineer / Supervisor",
-      projectId: "PR-101",
-      taskId: "TSK-102",
-      unreadBy: { "Tarek Zaki": true, "Omar Sami": false },
-      messages: [
-        {
-          id: "WRK-CM-1-0",
-          author: "Omar Sami",
-          date: day() + "T09:15:00",
-          text: "Confirm formwork bracing readiness on the podium grid before we schedule the pour.",
-        },
-      ],
+      id: 101,
+      displayRef: "PR-101",
+      name: eastCairo?.name ?? "East Cairo Residences",
+      location: eastCairo?.location ?? "East Cairo, Plot 14",
+      status: eastCairo?.status ?? "In progress",
+      leaderEngId: 3,
     },
     {
-      id: "WRK-CM-2",
-      title: "East Cairo Residences · Task supervision (Demo)",
-      participants: ["Tarek Zaki", "Lina Ali"],
-      role: "Task supervisor",
-      projectId: "PR-101",
-      taskId: "TSK-101",
-      unreadBy: { "Tarek Zaki": false, "Lina Ali": false },
-      messages: [
-        {
-          id: "WRK-CM-2-0",
-          author: "Lina Ali",
-          date: day(-1) + "T11:00:00",
-          text: "Post a work update or flag any blockers before submitting slab reinforcement for inspection.",
-        },
-      ],
+      id: 102,
+      displayRef: "PR-102",
+      name: deltaHub?.name ?? "Delta Logistics Hub",
+      location: deltaHub?.location ?? "10th of Ramadan, Zone B4",
+      status: deltaHub?.status ?? "In progress",
+      leaderEngId: 4,
     },
     {
-      id: "WRK-CM-3",
-      title: "Delta Logistics Hub · Supervisor Lina Ali (Demo)",
-      participants: ["Mona Galal", "Lina Ali"],
-      role: "Main engineer / Supervisor",
-      projectId: "PR-102",
-      taskId: "TSK-103",
-      unreadBy: { "Mona Galal": true, "Lina Ali": false },
-      messages: [
-        {
-          id: "WRK-CM-3-0",
-          author: "Lina Ali",
-          date: day() + "T10:30:00",
-          text: "Loading bay finish samples are staged for your site check.",
-        },
-      ],
+      id: 103,
+      displayRef: "PR-103",
+      name: palmVilla?.name ?? "Palm Court Villa",
+      location: palmVilla?.location ?? "Sheikh Zayed, District 4",
+      status: palmVilla?.status ?? "On hold",
+      leaderEngId: 3,
     },
     {
-      id: "WRK-CM-4",
-      title: "Palm Court Villa · On hold notice (Demo)",
-      participants: ["Mona Galal", "Omar Sami"],
-      role: "Main engineer / Supervisor",
-      projectId: "PR-103",
-      taskId: "TSK-104",
-      unreadBy: { "Mona Galal": false, "Omar Sami": false },
-      messages: [
-        {
-          id: "WRK-CM-4-0",
-          author: "Omar Sami",
-          date: day(-2) + "T13:00:00",
-          text: "Palm Court Villa is currently On hold. Wait for administrator reactivation before resuming stair landing work.",
-        },
-      ],
+      id: 104,
+      displayRef: "PR-104",
+      name: northlineOffice?.name ?? "Northline Site Office",
+      location: northlineOffice?.location ?? "East Cairo, Gate 2",
+      status: northlineOffice?.status ?? "Completed",
+      leaderEngId: 4,
     },
   ];
 
-  const notifications = [
+  const tasks = [
     {
-      id: "WN-101",
-      workerId: "WRK-01",
-      kind: "tasks",
-      recordId: "TSK-101",
-      title: "Assigned task TSK-101 is overdue on PR-101",
-      date: day(),
-      unread: true,
+      id: 101,
+      displayRef: "PT-101",
+      projectId: 101,
+      name: "Inspect slab reinforcement",
+      description: "Verify bar spacing and cover before concrete pour.",
+      startDate: day(-12),
+      deadlineDate: day(-2),
+      taskStatus: "In progress",
+      supervisorEngId: 4,
     },
     {
-      id: "WN-102",
-      workerId: "WRK-01",
-      kind: "conversations",
-      recordId: "WRK-CM-1",
-      title: "Supervisor message from Omar Sami",
-      date: day(),
-      unread: true,
+      id: 102,
+      displayRef: "PT-102",
+      projectId: 101,
+      name: "Pour podium slab",
+      description: "Coordinate concrete slump test and pour.",
+      startDate: day(-6),
+      deadlineDate: day(5),
+      taskStatus: "Pending",
+      supervisorEngId: 3,
     },
     {
-      id: "WN-103",
-      workerId: "WRK-02",
-      kind: "tasks",
-      recordId: "TSK-103",
-      title: "Active task TSK-103 scheduled on PR-102",
-      date: day(),
-      unread: true,
+      id: 103,
+      displayRef: "PT-103",
+      projectId: 102,
+      name: "Check loading bay finishes",
+      description: "Epoxy edge seal and loading dock kerb alignment.",
+      startDate: day(-7),
+      deadlineDate: day(2),
+      taskStatus: "In progress",
+      supervisorEngId: 4,
     },
     {
-      id: "WN-104",
-      workerId: "WRK-02",
-      kind: "tasks",
-      recordId: "TSK-104",
-      title: "Task TSK-104 is paused while PR-103 is On hold",
-      date: day(-2),
-      unread: false,
+      id: 104,
+      displayRef: "PT-104",
+      projectId: 103,
+      name: "Finish stair landing",
+      description: "Suspended while Palm Court Villa is On hold.",
+      startDate: day(-20),
+      deadlineDate: day(-8),
+      taskStatus: "Pending",
+      supervisorEngId: 3,
+    },
+    {
+      id: 105,
+      displayRef: "PT-105",
+      projectId: 104,
+      name: "Hand over site office",
+      description: "Final snag clearance completed before closure.",
+      startDate: day(-25),
+      deadlineDate: day(-14),
+      taskStatus: "Completed",
+      supervisorEngId: 4,
     },
   ];
 
-  return {
-    projects,
-    tasks,
-    completionRequests: [],
-    workUpdates: [],
-    obstacles: [],
-    conversations,
-    notifications,
-    preferences: {},
-  };
+  const workers = structuredClone(workerAccounts);
+
+  const messages = [
+    {
+      id: 1,
+      subject: "Slab reinforcement inspection alignment",
+      body: "Please confirm bar spacing before Thursday inspection.",
+      sentTime: day(-2) + "T09:00:00Z",
+      senderId: 4,
+      recipientId: 11,
+    },
+    {
+      id: 2,
+      subject: "Slab reinforcement inspection alignment",
+      body: "Bays B2-B4 ties are aligned for supervisor check.",
+      sentTime: day(-1) + "T14:00:00Z",
+      senderId: 11,
+      recipientId: 4,
+    },
+    {
+      id: 3,
+      subject: "Loading bay finish readiness",
+      body: "Loading bay finish samples are staged for your site check.",
+      sentTime: day() + "T10:30:00Z",
+      senderId: 4,
+      recipientId: 12,
+    },
+  ];
+
+  return { projects, tasks, workers, messages };
 }

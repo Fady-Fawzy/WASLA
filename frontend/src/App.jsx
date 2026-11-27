@@ -10,7 +10,6 @@ const AdminPage = lazy(() => import("./pages/admin/AdminPage"));
 const ClientPage = lazy(() => import("./pages/client/ClientPage"));
 const EngineerPage = lazy(() => import("./pages/engineer/EngineerPage"));
 const WorkerPage = lazy(() => import("./pages/worker/WorkerPage"));
-const WorkerDemoSession = lazy(() => import("./pages/worker/WorkerDemoSession"));
 const INTRO_INTERVAL = 3 * 60 * 60 * 1000;
 
 function isIntroDue() {
@@ -71,7 +70,5 @@ function AppRoutes() {
     <Link to="/">Return to sign in</Link></main>;
   if (!admin && !client && !engineer && !worker) return <AuthEntry />;
   const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : WorkerPage;
-  return <Suspense fallback={<p role="status">Loading workspace…</p>}>
-    {worker ? <WorkerDemoSession><Workspace /></WorkerDemoSession> : <Workspace />}
-  </Suspense>;
+  return <Suspense fallback={<p role="status">Loading workspace…</p>}><Workspace /></Suspense>;
 }

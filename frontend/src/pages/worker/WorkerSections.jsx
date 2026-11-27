@@ -1,105 +1,87 @@
-// This file renders the Worker overview, assigned tasks, daily updates, messages and account screens.
-import { useId, useState } from "react";
+// This file renders the schema-aligned Worker overview, single assigned task, messages and account screens.
+import { useState } from "react";
 import { Link } from "react-router";
-import {
-  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ChevronDown, ChevronRight,
-  ClipboardCheck, ListChecks, Mail, Plus, Search, SlidersHorizontal,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
 import Conversation from "../../components/Conversation";
 import PasswordToggle from "../../components/auth/PasswordToggle";
-import { Badge, DataTable, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
-import { day } from "../admin/demoData";
-import { dateText, overdue } from "../admin/operations";
+import { Badge, DataTable, Facts, OpenLink, Panel } from "../../components/DashboardUI";
+import { dateText, money } from "../admin/operations";
 import { workerPolicy } from "./workerState";
 
-const dateOf = (value) => (value ? dateText(value) : "—");
+const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
 
-export function Overview({ account, data, open, pathFor, setRead, preferences }) {
-  const [showAll, setShowAll] = useState(false);
-  const today = day();
-  const operationalTasks = data.tasks.filter((task) =>
-    workerPolicy.isTaskOperational(task, data.projectContexts[task.project], account.name),
-  );
-  const hasOperational = operationalTasks.length > 0;
-  const dueOrOverdue = operationalTasks.filter((task) => task.due <= today);
-  const upcoming = operationalTasks.filter((task) => task.due > today);
-  const completed = data.tasks.filter((task) => task.status === "Completed");
-  const pausedTasks = data.tasks.filter((task) => data.projectContexts[task.project]?.status === "On hold");
+export function Overview({ account, data, open, pathFor, apply, showHomeActivity }) {
+  const task = data.assignedTask;
+  const project = data.projectContext;
+  const operational = workerPolicy.isTaskOperational(task, project, account);
+  const canStart = workerPolicy.canStartTask(task, project, account);
 
-  const priorityTask = [...operationalTasks].sort((a, b) => a.due.localeCompare(b.due))[0];
   const kpis = [
-    ["Active assigned tasks", operationalTasks.length, ListChecks, "tasks"],
-    ["Due today / Overdue", dueOrOverdue.length, AlertTriangle, "tasks"],
-    ["Upcoming tasks", upcoming.length, CalendarClock, "tasks"],
-    ["Completed tasks", completed.length, CheckCircle2, "tasks"],
+    ["Assigned task", task ? task.displayRef : "Unassigned", ListChecks, "tasks"],
+    ["Task status", task ? task.taskStatus : "Available", CheckCircle2, "tasks"],
+    ["Project status", project ? project.status : "—", ListChecks, "tasks"],
+    ["Supervisor threads", data.conversations.length, Mail, "messages"],
   ];
-
-  const attentionList = [...operationalTasks].sort(
-    (a, b) => Number(overdue(b)) - Number(overdue(a)) || a.due.localeCompare(b.due),
-  );
-  const shownAttention = showAll ? attentionList : attentionList.slice(0, 3);
-
-  const recentFeed = [
-    ...data.workUpdates.map((item) => ({ kind: "workUpdates", id: item.id, title: `${item.taskId} · ${item.summary}`, date: item.date, tag: "Work update" })),
-    ...data.obstacles.map((item) => ({ kind: "obstacles", id: item.id, title: `${item.taskId} · ${item.category}`, date: item.date, tag: "Obstacle" })),
-  ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
   return (
     <>
       <section className="wk-briefing">
         <div className="wk-briefing-copy">
-          <span>{account.specialty} worker · Field execution</span>
+          <span>{account.displayRef} · Field execution</span>
           <h1>Welcome, {account.name}</h1>
           <p>
-            Follow your assigned site tasks, submit daily work updates or obstacle reports, and send tasks for supervisor inspection.
+            View your assigned construction task, review project and supervisor context, and communicate directly with your Task Supervisor.
           </p>
-          {pausedTasks.length > 0 && (
+          {task && !operational && (
             <p className="wk-briefing-note">
-              {pausedTasks.length} assigned task(s) paused on On-hold projects (read-only).
+              Assigned task {task.displayRef} is read-only while its project is {project?.status ?? "inactive"} or the task is Completed.
             </p>
           )}
           <div className="ws-portal-actions-row">
-            <button
-              type="button"
-              className="ad-primary"
-              disabled={!hasOperational}
-              onClick={() => open("workUpdateForm")}
-            >
-              <Plus size={18} aria-hidden="true" /> Submit Work Update
-            </button>
-            <button
-              type="button"
-              className="ad-secondary"
-              disabled={!hasOperational}
-              onClick={() => open("obstacleForm")}
-            >
-              Report Obstacle
-            </button>
+            {canStart && (
+              <button
+                type="button"
+                className="ad-primary"
+                onClick={() => apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`)}
+              >
+                Start assigned task
+              </button>
+            )}
+            {data.recipients.length > 0 && (
+              <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm")}>
+                <Plus size={18} aria-hidden="true" /> Message supervisor
+              </button>
+            )}
+            {task && (
+              <button type="button" className="ad-secondary" onClick={() => open("tasks", task.id)}>
+                View task details
+              </button>
+            )}
           </div>
         </div>
         <div className="wk-briefing-card">
-          {priorityTask ? (
-            <button type="button" className="wk-priority-task" onClick={() => open("tasks", priorityTask.id)}>
+          {task ? (
+            <button type="button" className="wk-priority-task" onClick={() => open("tasks", task.id)}>
               <ListChecks size={20} aria-hidden="true" />
               <span>
                 <small>
-                  Next priority task · {overdue(priorityTask) ? "Overdue" : `Due ${dateOf(priorityTask.due)}`}
+                  {task.displayRef} · {task.isOverdue ? "Overdue" : `Deadline ${dateOf(task.deadlineDate)}`}
                 </small>
-                <strong>{priorityTask.name}</strong>
-                <small>{data.projectContexts[priorityTask.project]?.name} · Supervisor: {priorityTask.supervisor}</small>
+                <strong>{task.name}</strong>
+                <small>{task.projectName} · Supervisor: {task.supervisorName}</small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           ) : (
             <div className="wk-priority-empty">
               <CheckCircle2 size={20} aria-hidden="true" />
-              <span>No active tasks require action right now.</span>
+              <span>No task currently assigned. Your account is marked Available for placement.</span>
             </div>
           )}
         </div>
       </section>
 
-      <div className="ws-portal-kpis" aria-label="Worker task summary">
+      <div className="ws-portal-kpis" aria-label="Worker assignment summary">
         {kpis.map(([label, value, Icon, target]) => (
           <Link key={label} to={pathFor(target)}>
             <span className="ws-portal-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
@@ -111,85 +93,70 @@ export function Overview({ account, data, open, pathFor, setRead, preferences })
 
       <div className="wk-overview-grid">
         <Panel
-          title="Tasks needing attention"
+          title="My single active assignment"
           className="wk-attention"
-          extra={<Link className="wk-text-link" to={pathFor("tasks")}>All my tasks <ArrowRight size={15} aria-hidden="true" /></Link>}
+          extra={<Link className="wk-text-link" to={pathFor("tasks")}>Task workspace <ArrowRight size={15} aria-hidden="true" /></Link>}
         >
-          <ul className="wk-task-list" id="worker-attention-tasks">
-            {shownAttention.map((task) => {
-              const ctx = data.projectContexts[task.project];
-              const pendingReview = data.completionRequests.some(
-                (r) => r.taskId === task.id && r.status === "Pending review",
-              );
-              return (
-                <li key={task.id}>
-                  <button type="button" onClick={() => open("tasks", task.id)}>
-                    <span className="wk-task-icon"><ListChecks size={18} aria-hidden="true" /></span>
-                    <span>
-                      <small>{ctx?.name ?? task.project} · {ctx?.location ?? ""} · Supervisor: {task.supervisor}</small>
-                      <strong>{task.name}</strong>
-                      <small>
-                        Due {dateOf(task.due)}
-                        {overdue(task) ? " · Overdue" : ""}
-                        {pendingReview ? " · Inspection requested (Pending review)" : ""}
-                      </small>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {attentionList.length > 3 && (
-            <button
-              className="wk-expand-btn"
-              type="button"
-              aria-expanded={showAll}
-              aria-controls="worker-attention-tasks"
-              onClick={() => setShowAll(!showAll)}
-            >
-              {showAll ? "Show fewer tasks" : `Show all ${attentionList.length} tasks`}
-              <ChevronDown size={16} aria-hidden="true" />
-            </button>
+          {task ? (
+            <div className="ws-portal-panel-body">
+              <Facts
+                values={{
+                  Task: `${task.displayRef} · ${task.name}`,
+                  Status: task.taskStatus,
+                  Project: `${task.projectRef} · ${task.projectName}`,
+                  Location: task.projectLocation,
+                  "Project status": task.projectStatus,
+                  "Task supervisor": task.supervisorName,
+                  "Main engineer": task.mainEngineerName,
+                  "Assigned on": dateOf(task.assignmentDate),
+                  "Deadline date": dateOf(task.deadlineDate),
+                }}
+              />
+              {task.description && <p className="wk-task-notes">{task.description}</p>}
+            </div>
+          ) : (
+            <div className="ws-portal-panel-body">
+              <p className="ad-empty">No task is currently assigned to your worker profile.</p>
+            </div>
           )}
-          {attentionList.length === 0 && <p className="ad-empty">No active tasks on in-progress projects.</p>}
         </Panel>
 
         <Panel
-          title="Recent work updates & obstacles"
+          title="Engineering contacts"
           className="wk-updates-panel"
-          extra={<Link className="wk-text-link" to={pathFor("updates")}>Open log <ArrowRight size={15} aria-hidden="true" /></Link>}
+          extra={<Link className="wk-text-link" to={pathFor("messages")}>Open messages <ArrowRight size={15} aria-hidden="true" /></Link>}
         >
-          {recentFeed.length > 0 ? (
+          {data.recipients.length > 0 ? (
             <ul className="ws-portal-activity ws-portal-panel-list">
-              {recentFeed.map((entry) => (
-                <li key={entry.kind + "-" + entry.id}>
+              {data.recipients.map((person) => (
+                <li key={person.userId}>
                   <div>
-                    <OpenLink onClick={() => open(entry.kind, entry.id)}>{entry.title}</OpenLink>
-                    <small>{entry.tag} · {dateOf(entry.date)}</small>
+                    <OpenLink onClick={() => open("newMessageForm", person.userId)}>{person.name}</OpenLink>
+                    <small>{person.specialization ?? person.role}</small>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="ad-empty">No work updates or obstacles submitted in this demo session yet.</p>
+            <div className="ws-portal-panel-body">
+              <p className="ad-empty">Supervisor messaging unlocks once you are assigned to a project task.</p>
+            </div>
           )}
         </Panel>
 
-        {preferences?.home !== false && (
-          <Panel title="Notifications" className="wk-notifications">
+        {showHomeActivity && (
+          <Panel title="Derived activity" className="wk-notifications">
             <ul className="ws-portal-activity ws-portal-panel-list">
-              {[...data.notifications].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((item) => (
+              {data.activityItems.map((item) => (
                 <li key={item.id}>
-                  <span className="ws-portal-notice-dot" data-unread={item.unread} aria-label={item.unread ? "Unread" : "Read"} />
                   <div>
-                    <OpenLink onClick={() => setRead(item)}>{item.title}</OpenLink>
+                    <OpenLink onClick={() => open(item.kind, item.recordId)}>{item.title}</OpenLink>
                     <small>{dateOf(item.date)}</small>
                   </div>
                 </li>
               ))}
             </ul>
-            {data.notifications.length === 0 && <p className="ad-empty">New task updates will appear here.</p>}
+            {!data.activityItems.length && <p className="ad-empty">No derived activity items right now.</p>}
           </Panel>
         )}
       </div>
@@ -197,273 +164,137 @@ export function Overview({ account, data, open, pathFor, setRead, preferences })
   );
 }
 
-export function Tasks({ account, data, open }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterId = useId();
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [priorityFilter, setPriorityFilter] = useState("All priorities");
-  const term = query.trim().toLowerCase();
-
-  const rows = data.tasks.filter((task) => {
-    const ctx = data.projectContexts[task.project];
-    const matchesSearch =
-      !term ||
-      [task.id, task.name, task.project, ctx?.name, ctx?.location, task.supervisor].join(" ").toLowerCase().includes(term);
-    const matchesPriority = priorityFilter === "All priorities" || task.priority === priorityFilter;
-    const matchesStatus =
-      statusFilter === "All" ||
-      (statusFilter === "Active" && workerPolicy.isTaskOperational(task, ctx, account.name)) ||
-      (statusFilter === "On hold" && ctx?.status === "On hold") ||
-      (statusFilter === "Completed" && (task.status === "Completed" || ctx?.status === "Completed")) ||
-      (statusFilter === "Overdue" && workerPolicy.isTaskOperational(task, ctx, account.name) && overdue(task));
-    return matchesSearch && matchesPriority && matchesStatus;
-  });
-
-  const appliedFilterCount = Number(statusFilter !== "All") + Number(priorityFilter !== "All priorities");
+export function Tasks({ account, data, open, apply }) {
+  const task = data.assignedTask;
+  const project = data.projectContext;
+  const operational = workerPolicy.isTaskOperational(task, project, account);
+  const canStart = workerPolicy.canStartTask(task, project, account);
 
   return (
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>My Assigned Tasks</h1>
-          <p>Only tasks assigned to you are shown. Tasks on On-hold or Completed projects are read-only.</p>
+          <h1>My Assigned Task</h1>
+          <p>Each worker holds at most one active task assignment at a time. Official task status is finalized by your Task Supervisor.</p>
         </div>
-      </header>
-      <Panel title="Assigned task list" icon={ListChecks} extra={<span className="ws-portal-record-total">{rows.length} of {data.tasks.length}</span>}>
-        <div className="ws-portal-filters">
-          <label className="ws-portal-search-field">
-            <Search size={17} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search assigned tasks"
-              placeholder="Search tasks, projects, supervisors…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="ad-secondary ws-portal-filter-toggle"
-            aria-expanded={filtersOpen}
-            aria-controls={filterId}
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            <SlidersHorizontal size={16} aria-hidden="true" /> Filters{appliedFilterCount > 0 && <span>({appliedFilterCount})</span>}
+        {data.recipients.length > 0 && (
+          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+            <Plus size={18} aria-hidden="true" /> Message supervisor
           </button>
-          <div className="ws-portal-filter-options" id={filterId} data-open={filtersOpen}>
-            <Select label="Filter by status" value={statusFilter} onChange={setStatusFilter} options={["All", "Active", "On hold", "Completed", "Overdue"]} />
-            <Select label="Filter by priority" value={priorityFilter} onChange={setPriorityFilter} options={["All priorities", "High", "Normal"]} />
-          </div>
-        </div>
-        <DataTable
-          headers={["Task", "Project & Site", "Supervisor", "Priority", "Due date", "Inspection review", "Status"]}
-          rowKeys={rows.map(task => task.id)}
-          rows={rows.map((task) => {
-            const ctx = data.projectContexts[task.project];
-            const operational = workerPolicy.isTaskOperational(task, ctx, account.name);
-            const latestReview = data.completionRequests.find((r) => r.taskId === task.id);
-            return [
+        )}
+      </header>
+      <Panel title="Current assignment" icon={ListChecks}>
+        {task ? (
+          <DataTable
+            headers={["Task", "Project & Site", "Supervisor", "Assigned on", "Deadline", "Status", "Action"]}
+            rowKeys={[task.id]}
+            rows={[[
               <>
                 <OpenLink onClick={() => open("tasks", task.id)}>{task.name}</OpenLink>
-                <small>{task.id}</small>
+                <small>{task.displayRef}</small>
               </>,
               <>
-                {ctx?.name ?? task.project}
-                <small>{task.project} · {ctx?.location ?? ""} · {ctx?.status}</small>
+                {task.projectName}
+                <small>{task.projectRef} · {task.projectLocation} · {task.projectStatus}</small>
               </>,
-              task.supervisor,
-              <Badge>{task.priority}</Badge>,
+              task.supervisorName,
+              dateOf(task.assignmentDate),
               <>
-                {dateOf(task.due)}
-                {operational && overdue(task) && <span className="wk-overdue-tag">Overdue</span>}
+                {dateOf(task.deadlineDate)}
+                {operational && task.isOverdue && <span className="wk-overdue-tag">Overdue</span>}
               </>,
-              latestReview ? <Badge>{latestReview.status}</Badge> : "—",
-              <>
-                <Badge>{task.status}</Badge>
-                {!operational && (
-                  <small className="wk-muted-note">
-                    {ctx?.status === "On hold" ? "On hold · Read-only" : "Read-only"}
-                  </small>
-                )}
-              </>,
-            ];
-          })}
-          empty="No assigned tasks match your filters."
-        />
+              <Badge>{task.taskStatus}</Badge>,
+              canStart ? (
+                <OpenLink onClick={() => apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} started.`)}>Start task</OpenLink>
+              ) : (
+                <OpenLink onClick={() => open("tasks", task.id)}>Inspect</OpenLink>
+              ),
+            ]]}
+          />
+        ) : (
+          <div className="ws-portal-panel-body">
+            <p className="ad-empty">No task is currently assigned. You will see details here when a Main Engineer assigns you to a site task.</p>
+          </div>
+        )}
       </Panel>
     </>
   );
 }
 
-export function UpdatesAndObstacles({ account, data, open }) {
-  const [tab, setTab] = useState("Daily Work Updates");
-  const [query, setQuery] = useState("");
-  const [taskFilter, setTaskFilter] = useState("All tasks");
-  const operationalTasks = data.tasks.filter((task) =>
-    workerPolicy.isTaskOperational(task, data.projectContexts[task.project], account.name),
-  );
-  const hasOperational = operationalTasks.length > 0;
-  const taskMap = Object.fromEntries(data.tasks.map((t) => [t.id, t]));
-  const term = query.trim().toLowerCase();
-
-  const updates = data.workUpdates
-    .filter((item) => {
-      const task = taskMap[item.taskId];
-      const matchesTask = taskFilter === "All tasks" || item.taskId === taskFilter;
-      const matchesSearch =
-        !term || [item.id, item.taskId, task?.name, item.summary, item.progressNote].join(" ").toLowerCase().includes(term);
-      return matchesTask && matchesSearch;
-    })
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  const obstacles = data.obstacles
-    .filter((item) => {
-      const task = taskMap[item.taskId];
-      const matchesTask = taskFilter === "All tasks" || item.taskId === taskFilter;
-      const matchesSearch =
-        !term || [item.id, item.taskId, task?.name, item.category, item.description].join(" ").toLowerCase().includes(term);
-      return matchesTask && matchesSearch;
-    })
-    .sort((a, b) => b.date.localeCompare(a.date));
-
+export function UnsupportedUpdatesNotice({ pathFor }) {
   return (
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Daily Work Updates</h1>
-          <p>Submit task progress notes and report site obstacles separately. Submissions are held in your local demo session only.</p>
+          <h1>Daily updates unavailable</h1>
+          <p>Standalone daily work logs, site obstacles, and completion request queues are not part of the approved SQL schema.</p>
         </div>
-        {hasOperational && (
-          <div className="ws-portal-actions-row">
-            <button type="button" className="ad-primary" onClick={() => open("workUpdateForm")}>
-              <Plus size={18} aria-hidden="true" /> Submit work update
-            </button>
-            <button type="button" className="ad-secondary" onClick={() => open("obstacleForm")}>
-              Report obstacle
-            </button>
-          </div>
-        )}
       </header>
-
-      <Panel
-        title={tab}
-        icon={ClipboardCheck}
-        extra={
-          <div className="ad-tabs wk-tabs" role="group" aria-label="Update record type">
-            {["Daily Work Updates", "Reported Obstacles"].map((label) => (
-              <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>
-            ))}
+      <Panel title="Schema boundary notice">
+        <div className="ws-portal-panel-body">
+          <p className="wk-readonly-note">
+            Progress notes and site blockers should be communicated directly to your assigned Task Supervisor or Main Engineer using Messages.
+          </p>
+          <div className="ws-portal-actions-row">
+            <Link className="ad-primary" to={pathFor("messages")}>Open supervisor messages</Link>
+            <Link className="ad-secondary" to={pathFor("tasks")}>View my assigned task</Link>
           </div>
-        }
-      >
-        <p className="wk-local-notice">
-          Local demo mode: daily updates, obstacles, and selected photo previews stay in memory for this session and are not uploaded to a server.
-        </p>
-        <div className="ws-portal-filters">
-          <label className="ws-portal-search-field">
-            <Search size={17} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search work updates and obstacles"
-              placeholder="Search by task or description…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <Select
-            label="Filter by task"
-            value={taskFilter}
-            onChange={setTaskFilter}
-            options={["All tasks", ...data.tasks.map((t) => t.id)]}
-          />
         </div>
-
-        {tab === "Daily Work Updates" ? (
-          <DataTable
-            headers={["Update", "Task", "Project", "Date", "Progress note", "Attachment"]}
-            rowKeys={updates.map(item => item.id)}
-            rows={updates.map((item) => [
-              <>
-                <OpenLink onClick={() => open("workUpdates", item.id)}>{item.summary}</OpenLink>
-                <small>{item.id}</small>
-              </>,
-              taskMap[item.taskId]?.name ?? item.taskId,
-              item.projectId,
-              dateOf(item.date),
-              item.progressNote || "—",
-              item.attachment?.name ?? (typeof item.attachment === "string" ? item.attachment : "None"),
-            ])}
-            empty="No daily work updates recorded in this demo session yet."
-          />
-        ) : (
-          <DataTable
-            headers={["Obstacle", "Task", "Category", "Severity", "Date", "Status"]}
-            rowKeys={obstacles.map(item => item.id)}
-            rows={obstacles.map((item) => [
-              <>
-                <OpenLink onClick={() => open("obstacles", item.id)}>{item.description}</OpenLink>
-                <small>{item.id}</small>
-              </>,
-              taskMap[item.taskId]?.name ?? item.taskId,
-              item.category,
-              <Badge>{item.severity}</Badge>,
-              dateOf(item.date),
-              <Badge>{item.status}</Badge>,
-            ])}
-            empty="No site obstacles reported in this demo session yet."
-          />
-        )}
       </Panel>
     </>
   );
 }
 
-export function Messages({ data, apply }) {
-  const [active, setActive] = useState(data.conversations[0]?.id);
+export function Messages({ data, apply, open }) {
+  const [selectedId, setSelectedId] = useState(data.conversations[0]?.id);
+  const active = data.conversations.some((c) => c.id === selectedId) ? selectedId : data.conversations[0]?.id;
   const thread = data.conversations.find((item) => item.id === active);
-
-  function selectThread(id) {
-    setActive(id);
-    apply({ action: "readConversation", id });
-  }
 
   return (
     <>
       <header className="ws-portal-title">
         <div>
           <h1>Messages</h1>
-          <p>Communicate directly with the engineers and supervisors assigned to your tasks.</p>
+          <p>Direct messages with your assigned Task Supervisor and Project Main Engineer. Every message requires a subject.</p>
         </div>
+        {data.recipients.length > 0 && (
+          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+            <Plus size={18} aria-hidden="true" /> Message supervisor
+          </button>
+        )}
       </header>
       <div className="ws-portal-messages">
-        <Panel title="Supervisor conversations" icon={Mail}>
+        <Panel title="Supervisor contacts" icon={Mail}>
           {thread && (
             <select
               className="ws-portal-thread-picker"
               aria-label="Choose conversation"
               value={active}
-              onChange={(event) => selectThread(event.target.value)}
+              onChange={(event) => setSelectedId(event.target.value)}
             >
               {data.conversations.map((item) => (
-                <option key={item.id} value={item.id}>{item.title} · {item.contact}</option>
+                <option key={item.id} value={item.id}>{item.contact} · {item.title}</option>
               ))}
             </select>
           )}
           <ul className="ws-portal-threads">
             {data.conversations.map((item) => (
               <li key={item.id}>
-                <button type="button" aria-pressed={item.id === active} onClick={() => selectThread(item.id)}>
-                  <b>{item.title}</b>
-                  <small>{item.contact} · {item.role}</small>
+                <button type="button" aria-pressed={item.id === active} onClick={() => setSelectedId(item.id)}>
+                  <b>{item.contact}</b>
+                  <small>{item.title} · {item.role}</small>
                 </button>
               </li>
             ))}
           </ul>
-          {!data.conversations.length && <p className="ad-empty">No supervisor conversations available.</p>}
+          {!data.conversations.length && (
+            <p className="ad-empty">
+              {data.recipients.length ? "Start a conversation with your supervisor using the button above." : "Messaging is available once a task is assigned."}
+            </p>
+          )}
         </Panel>
         {thread && (
-          <Panel title={thread.title}>
+          <Panel title={`${thread.contact} · ${thread.title}`}>
             <Conversation thread={thread} key={thread.id} apply={apply} />
           </Panel>
         )}
@@ -472,40 +303,39 @@ export function Messages({ data, apply }) {
   );
 }
 
-export function Account({ section, account, data, preferences = {}, apply }) {
+export function Account({ section, account, data, showHomeActivity = true, apply }) {
   const [visible, setVisible] = useState(false);
   const [passwordResult, setPasswordResult] = useState(null);
 
   if (section === "profile") {
-    const activeCount = data.tasks.filter((task) =>
-      workerPolicy.isTaskOperational(task, data.projectContexts[task.project], account.name),
-    ).length;
     return (
       <>
         <header className="ws-portal-title">
           <div>
             <h1>My Profile</h1>
-            <p>Directory details sourced from the WASLA staff roster.</p>
+            <p>Verified worker account and field assignment status.</p>
           </div>
         </header>
         <div className="ws-portal-account">
-          <Panel title="Worker directory record">
+          <Panel title="Worker account record">
             <div className="ws-portal-panel-body">
               <div className="wk-identity">
                 <span className="ws-portal-avatar">{account.initials}</span>
                 <h3>{account.name}</h3>
-                <Badge>{account.available ? "Available" : "Assigned"}</Badge>
+                <Badge>{account.availability ? "Available" : "Assigned"}</Badge>
               </div>
               <Facts
                 values={{
+                  Reference: account.displayRef ?? "—",
                   "Full name": account.name,
-                  Role: account.role,
-                  Specialty: account.specialty,
-                  Experience: `${account.years} years`,
-                  "Assignment availability": `${account.available ? "Available" : "Assigned"} (assignment eligibility only — active tasks stay operational)`,
-                  "Assigned tasks": `${data.tasks.length} total (${activeCount} active on in-progress sites)`,
-                  Email: "Not recorded in demo staff directory",
-                  Phone: "Not recorded in demo staff directory",
+                  Email: account.email,
+                  Phone: account.phone ?? "Not provided",
+                  Skills: account.skills ?? "Not specified",
+                  "Monthly salary": money(account.salary),
+                  "Assignment eligibility": account.availability ? "Available" : "Assigned to active task",
+                  "Current task": data.assignedTask ? `${data.assignedTask.displayRef} · ${data.assignedTask.name}` : "None",
+                  "Assigned on": dateOf(account.assignmentDate),
+                  "Account status": account.accStatus ?? "Active",
                 }}
               />
             </div>
@@ -520,29 +350,26 @@ export function Account({ section, account, data, preferences = {}, apply }) {
       <header className="ws-portal-title">
         <div>
           <h1>Settings</h1>
-          <p>Manage local workspace preferences and preview the password form.</p>
+          <p>Browser-local workspace display preferences and password form check.</p>
         </div>
       </header>
       <div className="ws-portal-account">
-        <Panel title="Workspace preferences">
+        <Panel title="Browser-local preferences">
           <form
             className="ws-portal-form ws-portal-panel-body"
             onSubmit={(event) => {
               event.preventDefault();
               const fields = new FormData(event.currentTarget);
               apply(
-                { action: "preferences", values: { home: fields.get("home") === "on", activity: fields.get("activity") === "on" } },
-                "Demo preferences saved.",
+                { action: "localPreferences", values: { home: fields.get("home") === "on" } },
+                "Browser display preference updated (stored in this session only).",
               );
             }}
           >
             <label className="ws-portal-check">
-              <input type="checkbox" name="home" defaultChecked={preferences.home ?? true} /> Show notifications panel on overview
+              <input type="checkbox" name="home" defaultChecked={showHomeActivity} /> Show derived activity on overview
             </label>
-            <label className="ws-portal-check">
-              <input type="checkbox" name="activity" defaultChecked={preferences.activity ?? true} /> Show unread notification indicator
-            </label>
-            <button className="ad-primary ws-portal-fit" type="submit">Save preferences</button>
+            <button className="ad-primary ws-portal-fit" type="submit">Apply preference</button>
           </form>
         </Panel>
         <Panel title="Change password">
@@ -556,7 +383,7 @@ export function Account({ section, account, data, preferences = {}, apply }) {
                 setPasswordResult({ error: true, text: "The new passwords do not match." });
                 return;
               }
-              setPasswordResult({ text: "Form checked. Password changes require authentication integration." });
+              setPasswordResult({ text: "Password change requires Backend authentication integration (Pending Backend)." });
               form.reset();
               setVisible(false);
             }}

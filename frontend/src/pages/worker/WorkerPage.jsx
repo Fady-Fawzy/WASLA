@@ -1,20 +1,22 @@
-// This page connects the worker routes, navigation, notifications and isolated demo state.
+// This page connects schema-aligned Worker routes, auth/API gating, navigation and state.
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  Bell, ChevronDown, ChevronRight, ChevronsLeft, ClipboardCheck,
-  LayoutDashboard, ListChecks, Mail, Menu, Search, Settings, UserRound, X,
+  Activity, ChevronDown, ChevronRight, ChevronsLeft, LayoutDashboard, ListChecks,
+  Mail, Menu, Search, Settings, UserRound, X,
 } from "lucide-react";
 import logo from "../../assets/wasla-auth-logo.webp";
 import PhoneNavigation from "../../components/PhoneNavigation";
-import { Dialog, OpenLink } from "../../components/DashboardUI";
+import WorkspaceGate from "../../components/common/WorkspaceGate";
+import { Dialog, OpenLink, Panel } from "../../components/DashboardUI";
+import { useAuth } from "../../context/AuthContext";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_WORKER_SWITCHER } from "../../services/demoConfig";
-import { viewWorkerWorkspace } from "../../services/demoWorkspace";
-import { useWorkerDemoSession } from "./WorkerDemoSession";
-import { workers } from "./demoData";
-import { workerNotificationTarget } from "./workerState";
-import { Account, Messages, Overview, Tasks, UpdatesAndObstacles } from "./WorkerSections";
+import { messageService, taskService } from "../../services/domains/index";
+import { createDemoWorkspace, executeDemoCommand, viewWorkerWorkspace } from "../../services/demoWorkspace";
+import { workerAccounts } from "./demoData";
+import { Account, Messages, Overview, Tasks, UnsupportedUpdatesNotice } from "./WorkerSections";
 import WorkerDetails from "./WorkerDetails";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
@@ -23,10 +25,7 @@ import "./worker.css";
 
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
-  ["My Work", [
-    ["tasks", "My Assigned Tasks", "/tasks", ListChecks],
-    ["updates", "Daily Work Updates", "/updates", ClipboardCheck],
-  ]],
+  ["My Work", [["tasks", "My Assigned Task", "/tasks", ListChecks]]],
   ["Communication", [["messages", "Messages", "/messages", Mail]]],
   ["Account", [
     ["profile", "My Profile", "/profile", UserRound],
@@ -78,30 +77,27 @@ function WorkspaceSearch({ data, open, close }) {
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
   const rows = [
-    ...data.tasks.map((record) => ({ kind: "tasks", record, label: `${record.name} (${record.project})` })),
-    ...data.workUpdates.map((record) => ({ kind: "workUpdates", record, label: `${record.taskId} · ${record.summary}` })),
-    ...data.obstacles.map((record) => ({ kind: "obstacles", record, label: `${record.category} · ${record.description}` })),
-    ...data.completionRequests.map((record) => ({ kind: "completionRequests", record, label: `${record.taskId} · ${record.status}` })),
+    ...(data.assignedTask ? [{ kind: "tasks", record: data.assignedTask, label: `${data.assignedTask.name} · ${data.assignedTask.displayRef}` }] : []),
     ...data.conversations.map((record) => ({ kind: "conversations", record, label: `${record.title} · ${record.contact}` })),
   ];
-  const matches = term ? rows.filter(({ record, label }) => (record.id + " " + label).toLowerCase().includes(term)).slice(0, 10) : [];
+  const matches = term ? rows.filter(({ record, label }) => `${record.id} ${label}`.toLowerCase().includes(term)).slice(0, 10) : [];
 
   return (
     <Dialog title="Search worker workspace" close={close}>
       <div className="ad-detail-body ws-portal-search-dialog">
-        <label htmlFor="wk-workspace-search">Search your assigned tasks and updates</label>
+        <label htmlFor="wk-workspace-search">Search your assigned task and messages</label>
         <input
           id="wk-workspace-search"
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search tasks, updates, obstacles, messages…"
+          placeholder="Search assigned task or messages…"
         />
         {term && (matches.length > 0 ? (
           <ul className="ws-portal-activity">
             {matches.map(({ kind, record, label }) => (
               <li key={kind + "-" + record.id}>
-                <OpenLink onClick={() => open(kind, record.id)}>{label} · {record.id}</OpenLink>
+                <OpenLink onClick={() => open(kind, record.id)}>{label}</OpenLink>
               </li>
             ))}
           </ul>
@@ -112,28 +108,143 @@ function WorkspaceSearch({ data, open, close }) {
 }
 
 export default function WorkerPage() {
-  if (!ENABLE_DEMO_WORKER_SWITCHER) return (
-    <main className="ws-app wk-access-required" style={{ padding: "2rem" }}>
-      <h1>Worker access required</h1>
-      <p>Worker access requires an authenticated Active account. Backend authentication is not connected yet.</p>
-      <Link to="/">Sign in</Link>
-    </main>
-  );
-  return <WorkerDemoPage />;
+  const auth = useAuth();
+
+  if (auth.mode === "api") {
+    if (auth.status === "loading") return <WorkspaceGate kind="loading" />;
+    if (auth.status !== "authenticated" || !auth.user) return <WorkspaceGate kind="sign-in-required" detail={auth.error || undefined} />;
+    if (auth.user.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
+    if (auth.user.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
+    if (auth.user.role !== "Worker") return <WorkspaceGate kind="role-restricted" />;
+    return <WorkerApiShell auth={auth} />;
+  }
+
+  if (auth.user?.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
+  if (auth.user?.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
+  if (!ENABLE_DEMO_WORKER_SWITCHER && auth.user?.role !== "Worker") {
+    return <WorkspaceGate kind="sign-in-required" />;
+  }
+  return <WorkerPreviewShell auth={auth} />;
 }
 
-function WorkerDemoPage() {
+function WorkerApiShell({ auth }) {
+  const resource = useAsyncResource(async (signal) => {
+    const [assignment, threads] = await Promise.all([
+      taskService.getWorkerAssignment(auth.user.userId, { mode: "api", signal }),
+      messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
+    ]);
+    const assignedTask = assignment.assignedTask
+      ? {
+          ...assignment.assignedTask,
+          status: assignment.assignedTask.taskStatus,
+          assignmentDate: assignment.worker?.worker?.assignmentDate ?? null,
+          supervisorName: assignment.supervisor?.name ?? "—",
+          mainEngineerName: assignment.mainEngineer?.name ?? "—",
+          projectName: assignment.project?.name ?? `PR-${assignment.assignedTask.projectId}`,
+          projectRef: assignment.project?.displayRef ?? `PR-${assignment.assignedTask.projectId}`,
+          projectLocation: assignment.project?.location ?? "—",
+          projectStatus: assignment.project?.status ?? "—",
+        }
+      : null;
+    const recipients = [];
+    if (assignment.supervisor) recipients.push(assignment.supervisor);
+    if (assignment.mainEngineer && assignment.mainEngineer.userId !== assignment.supervisor?.userId) {
+      recipients.push(assignment.mainEngineer);
+    }
+    return {
+      worker: {
+        ...auth.user,
+        id: auth.user.userId,
+        salary: auth.user.worker?.salary ?? 0,
+        skills: auth.user.worker?.skills ?? "—",
+        availability: Boolean(auth.user.worker?.availability),
+        taskId: auth.user.worker?.taskId ?? null,
+        assignmentDate: auth.user.worker?.assignmentDate ?? null,
+        initials: auth.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join(""),
+      },
+      assignedTask,
+      tasks: assignedTask ? [assignedTask] : [],
+      projectContext: assignment.project,
+      projectContexts: assignment.project ? { [assignment.project.id]: assignment.project } : {},
+      recipients,
+      conversations: threads,
+      activityItems: [],
+      isReadOnly: assignment.isReadOnly,
+    };
+  }, [auth.user.userId]);
+
+  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  if (resource.error) {
+    return (
+      <WorkspaceGate
+        kind={resource.error.isPendingBackend ? "pending-backend" : "sign-in-required"}
+        detail={resource.error.message}
+        secondaryAction={<button type="button" className="ad-secondary" onClick={resource.reload}>Retry connection</button>}
+      />
+    );
+  }
+
+  async function applyApi(command) {
+    if (command.action === "startTask") {
+      await taskService.updateTaskStatus(command.id, "In progress", { mode: "api" });
+    } else if (command.action === "message") {
+      const recipientId = Number(command.values?.recipientId ?? String(command.id).replace("THREAD-", ""));
+      await messageService.sendMessage({
+        senderId: auth.user.userId,
+        recipientId,
+        subject: command.values?.subject,
+        body: command.values?.text,
+      }, { mode: "api" });
+    }
+    resource.reload();
+  }
+
+  return (
+    <WorkerShellView
+      account={resource.data.worker}
+      data={resource.data}
+      apply={applyApi}
+      isDevPreview={false}
+      onSignOut={auth.signOut}
+    />
+  );
+}
+
+function WorkerPreviewShell({ auth }) {
+  const initialId = auth.user?.role === "Worker" ? auth.user.userId : workerAccounts[0].userId;
+  const [state, setState] = useState(() => createDemoWorkspace("worker"));
+  const [workerId, setWorkerId] = useState(initialId);
+  const data = viewWorkerWorkspace(state, workerId);
+
+  function applyPreview(command) {
+    const next = executeDemoCommand("worker", state, workerId, command);
+    setState(next);
+  }
+
+  return (
+    <WorkerShellView
+      account={data.worker}
+      data={data}
+      apply={applyPreview}
+      isDevPreview={auth.isDevPreview && ENABLE_DEMO_WORKER_SWITCHER}
+      workerId={workerId}
+      onSwitchWorker={(id) => setWorkerId(id)}
+      onSignOut={auth.signOut}
+    />
+  );
+}
+
+function WorkerShellView({ account, data, apply, isDevPreview, workerId, onSwitchWorker, onSignOut }) {
   const { pathname } = useLocation();
-  const { state, workerId, setWorkerId, execute } = useWorkerDemoSession();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
   const [notice, setNotice] = useState("");
+  const [showHomeActivity, setShowHomeActivity] = useState(true);
 
-  const data = viewWorkerWorkspace(state, workerId);
-  const account = data.worker;
-  const destination = destinations.find(([, , suffix]) => "/worker" + suffix === pathname.replace(/\/$/, ""));
-  const [section, title] = destination ?? ["unknown", "Page unavailable"];
-  const unread = data.notifications.filter((item) => item.unread).length;
+  const normalized = pathname.replace(/\/$/, "");
+  const isLegacyUpdates = normalized === "/worker/updates";
+  const destination = destinations.find(([, , suffix]) => "/worker" + suffix === normalized);
+  const [section, title] = isLegacyUpdates ? ["updates", "Updates unavailable"] : (destination ?? ["unknown", "Page unavailable"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Worker Portal";
@@ -161,25 +272,18 @@ function WorkerDemoPage() {
     setOverlay({ kind, id });
   }
 
-  function apply(command, message) {
-    execute(workerId, command);
+  async function runCommand(command, message) {
+    if (command.action === "localPreferences") {
+      setShowHomeActivity(Boolean(command.values?.home));
+      if (message) setNotice(message);
+      return;
+    }
+    await apply(command);
     if (message) setNotice(message);
   }
 
-  function switchWorker(id) {
-    if (!ENABLE_DEMO_WORKER_SWITCHER || !workers.some(worker => worker.id === id)) return;
-    setWorkerId(id);
-    setOverlay(null);
-    setNotice("");
-  }
-
   const close = () => setOverlay(null);
-  const setRead = (entry) => {
-    if (!workerNotificationTarget(data, entry)) return;
-    apply({ action: "notification", id: entry.id });
-    open(entry.kind, entry.recordId);
-  };
-  const props = { account, data, open, pathFor, apply, setRead, preferences: state.preferences[workerId], notice };
+  const props = { account, data, open, pathFor, apply: runCommand, showHomeActivity, notice };
 
   return (
     <div className="ws-app ws-portal wk-app" data-collapsed={collapsed}>
@@ -203,14 +307,8 @@ function WorkerDemoPage() {
             <Link className="ad-icon wk-messages-link" to={pathFor("messages")} aria-label="Messages shortcut">
               <Mail size={20} aria-hidden="true" />
             </Link>
-            <button
-              type="button"
-              className="ad-icon ws-portal-bell"
-              onClick={() => open("notifications")}
-              aria-label={unread ? "Notifications, " + unread + " unread" : "Notifications"}
-            >
-              <Bell size={20} aria-hidden="true" />
-              {unread > 0 && props.preferences?.activity !== false && <i />}
+            <button type="button" className="ad-icon ws-portal-bell" onClick={() => open("activity")} aria-label="Task activity summary">
+              <Activity size={20} aria-hidden="true" />
             </button>
             <details
               className="ws-portal-profile"
@@ -223,57 +321,62 @@ function WorkerDemoPage() {
             >
               <summary aria-label="Worker profile menu">
                 <span className="ws-portal-avatar">{account.initials}</span>
-                <span className="ws-portal-profile-name"><b>{account.name}</b><small>{account.specialty} worker</small></span>
+                <span className="ws-portal-profile-name"><b>{account.name}</b><small>{account.availability ? "Available" : "Assigned task"}</small></span>
                 <ChevronDown size={14} aria-hidden="true" />
               </summary>
               <div>
                 <Link to={pathFor("profile")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>My Profile</Link>
                 <Link to={pathFor("settings")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>Settings</Link>
-                {ENABLE_DEMO_WORKER_SWITCHER && (
+                {isDevPreview && typeof onSwitchWorker === "function" && (
                   <>
-                    <small>Demo preview switcher (dev only)</small>
-                    {workers.map((item) => (
+                    <small>Dev preview switcher</small>
+                    {workerAccounts.map((item) => (
                       <button
                         type="button"
-                        key={item.id}
-                        aria-pressed={item.id === workerId}
+                        key={item.userId}
+                        aria-pressed={item.userId === workerId}
                         onClick={(event) => {
                           event.currentTarget.closest("details").open = false;
-                          switchWorker(item.id);
+                          onSwitchWorker(item.userId);
+                          setOverlay(null);
+                          setNotice("");
                         }}
                       >
-                        {item.name} · {item.specialty}
+                        {item.displayRef} · {item.name}
                       </button>
                     ))}
-                    <span className="wk-switcher-hint">Disabled when authentication is connected.</span>
                   </>
+                )}
+                {typeof onSignOut === "function" && (
+                  <button type="button" onClick={onSignOut}>Sign out</button>
                 )}
               </div>
             </details>
           </div>
         </header>
+
         <main className="ws-portal-main" id="wk-main" tabIndex={-1}>
           <div className="ws-portal-status" role="status" aria-live="polite">{notice && <p>{notice}</p>}</div>
-          <div key={workerId + section} className="ws-portal-content">
+          <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "tasks" ? <Tasks {...props} /> :
-              section === "updates" ? <UpdatesAndObstacles {...props} /> :
+              section === "updates" ? <UnsupportedUpdatesNotice pathFor={pathFor} /> :
               section === "messages" ? <Messages {...props} /> :
               ["profile", "settings"].includes(section) ? <Account section={section} {...props} /> :
-              <><h1>Page unavailable</h1><Link to="/worker">Return to overview</Link></>}
+              <Panel title="Page unavailable"><div className="ad-detail-body"><Link to="/worker">Return to overview</Link></div></Panel>}
           </div>
           <footer className="ws-portal-footer">
             <span>WASLA Worker Portal</span>
-            <span>Demo workspace · Local session only · No backend sync</span>
-            <Link to="/engineer/tasks">Open Engineer demo reviews</Link>
+            <span>{isDevPreview ? "Development Schema Preview · In-memory only (not persisted to SQL Server)" : "Connected Workspace · Authoritative Backend"}</span>
           </footer>
         </main>
       </div>
+
       <PhoneNavigation
         items={[
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
-          { label: "My Tasks", icon: ListChecks, to: pathFor("tasks") },
-          { label: "Updates", icon: ClipboardCheck, to: pathFor("updates") },
+          { label: "My Task", icon: ListChecks, to: pathFor("tasks") },
+          { label: "Messages", icon: Mail, to: pathFor("messages") },
         ]}
         onMenu={() => open("navigation")}
         menuOpen={overlay?.kind === "navigation"}
@@ -284,36 +387,26 @@ function WorkerDemoPage() {
         </Dialog>
       )}
       {overlay?.kind === "search" && <WorkspaceSearch data={data} close={close} open={open} />}
-      {overlay?.kind === "notifications" && (
-        <Dialog title="Notifications" close={close} drawer>
+      {overlay?.kind === "activity" && (
+        <Dialog title="Derived workspace activity" close={close} drawer>
           <div className="ad-detail-body">
-            {notice && <p role="status">{notice}</p>}
-            {unread > 0 && (
-              <button
-                type="button"
-                className="ad-secondary ws-portal-fit"
-                onClick={() => apply({ action: "notifications" }, "All notifications marked as read.")}
-              >
-                Mark all as read
-              </button>
-            )}
+            <p className="wk-readonly-note">Derived directly from your single assigned task and supervisor messages.</p>
             <ul className="ws-portal-activity">
-              {[...data.notifications].sort((a, b) => b.date.localeCompare(a.date)).map((entry) => (
+              {data.activityItems.map((entry) => (
                 <li key={entry.id}>
-                  <span className="ws-portal-notice-dot" data-unread={entry.unread} aria-label={entry.unread ? "Unread" : "Read"} />
                   <div>
-                    {workerNotificationTarget(data, entry) ? <OpenLink onClick={() => setRead(entry)}>{entry.title}</OpenLink> : <span>{entry.title}</span>}
-                    <small>{dateText(entry.date)}</small>
+                    <OpenLink onClick={() => open(entry.kind, entry.recordId)}>{entry.title}</OpenLink>
+                    <small>{dateText(String(entry.date).slice(0, 10))}</small>
                   </div>
                 </li>
               ))}
             </ul>
-            {data.notifications.length === 0 && <p className="ad-empty">No notifications in your workspace.</p>}
+            {!data.activityItems.length && <p className="ad-empty">No recent activity items.</p>}
           </div>
         </Dialog>
       )}
-      {overlay && !["navigation", "search", "notifications"].includes(overlay.kind) && (
-        <WorkerDetails key={workerId + overlay.kind + (overlay.id ?? "")} {...props} overlay={overlay} close={close} />
+      {overlay && !["navigation", "search", "activity"].includes(overlay.kind) && (
+        <WorkerDetails key={String(account.userId) + overlay.kind + String(overlay.id ?? "")} {...props} overlay={overlay} close={close} />
       )}
     </div>
   );

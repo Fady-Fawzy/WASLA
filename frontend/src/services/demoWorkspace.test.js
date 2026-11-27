@@ -70,18 +70,17 @@ test("engineer demo workspace exposes scoped view and routes commands cleanly", 
   assert.equal(viewEngineerWorkspace(next, 3).assignedProjects.find(p => p.id === 101).completionPercent, 70);
 });
 
-test("worker demo workspace exposes scoped view and routes completion requests cleanly", () => {
+test("worker demo workspace exposes single-task scope and validates supervisor messages cleanly", () => {
   const state = createDemoWorkspace("worker");
-  const view = viewWorkerWorkspace(state, "WRK-01");
+  const view = viewWorkerWorkspace(state, 11);
   assert.equal(view.worker.name, "Tarek Zaki");
-  assert.deepEqual(view.tasks.map((t) => t.id), ["TSK-101", "TSK-102"]);
-  const next = executeDemoCommand("worker", state, "WRK-01", {
-    action: "submitCompletionRequest",
-    id: "TSK-101",
-    values: { summary: "Slab ties checked." },
+  assert.equal(view.assignedTask.id, 101);
+  assert.equal(view.tasks.length, 1);
+  const next = executeDemoCommand("worker", state, 11, {
+    action: "message",
+    values: { recipientId: 4, subject: "Rebar ties check", text: "Bays B2-B4 ready." },
   });
-  assert.equal(viewWorkerWorkspace(next, "WRK-01").tasks.find((t) => t.id === "TSK-101").status, "In progress");
-  assert.equal(viewWorkerWorkspace(next, "WRK-01").completionRequests[0].status, "Pending review");
+  assert.ok(viewWorkerWorkspace(next, 11).conversations.some(c => c.counterpartyId === 4 && c.title === "Rebar ties check"));
 });
 
 test("message timestamps format in summary views without producing Invalid Date", () => {
