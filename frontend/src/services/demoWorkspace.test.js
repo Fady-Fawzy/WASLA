@@ -59,15 +59,15 @@ test("both demo workspaces contain valid required references", () => {
 
 test("engineer demo workspace exposes scoped view and routes commands cleanly", () => {
   const state = createDemoWorkspace("engineer");
-  const view = viewEngineerWorkspace(state, "ENG-01");
+  const view = viewEngineerWorkspace(state, 3);
   assert.equal(view.engineer.name, "Omar Sami");
   assert.equal(view.assignedProjects.length, 2);
-  const next = executeDemoCommand("engineer", state, "ENG-01", {
-    action: "submitProgressReport",
-    values: { projectId: "PR-101", date: "2026-11-27", summary: "Slab check", proposedCompletion: 70, crewCount: 3 },
+  const next = executeDemoCommand("engineer", state, 3, {
+    action: "updateProjectCompletion",
+    id: 101,
+    values: { completionPercent: 70 },
   });
-  assert.equal(viewEngineerWorkspace(next, "ENG-01").assignedProjects.find(p => p.id === "PR-101").officialCompletion, 64);
-  assert.equal(viewEngineerWorkspace(next, "ENG-01").progressReports[0].proposedCompletion, 70);
+  assert.equal(viewEngineerWorkspace(next, 3).assignedProjects.find(p => p.id === 101).completionPercent, 70);
 });
 
 test("worker demo workspace exposes scoped view and routes completion requests cleanly", () => {

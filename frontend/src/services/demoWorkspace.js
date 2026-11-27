@@ -3,8 +3,8 @@ import { initialData, clients, staff, materials, suppliers, warehouse, day } fro
 import { applyAction, can, profiles } from "../pages/admin/operations.js";
 import { clientAccounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
-import { createEngineerDemo } from "../pages/engineer/demoData.js";
-import { engineerView, updateEngineerDemo, notificationTarget } from "../pages/engineer/engineerState.js";
+import { createEngineerDemo, engineerAccounts, materialsCatalog } from "../pages/engineer/demoData.js";
+import { engineerView, updateEngineerDemo } from "../pages/engineer/engineerState.js";
 import { createWorkerDemo } from "../pages/worker/demoData.js";
 import { workerView, updateWorkerDemo, workerNotificationTarget, validWorkerConversation, validCompletionRequest } from "../pages/worker/workerState.js";
 
@@ -87,38 +87,25 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
   client.inspections.forEach(row => check(row.projectId != null && client.projects.some(p => p.id === row.projectId), "SI-" + row.id + ": project"));
   client.messages.forEach(row => check(clientUsers.includes(row.senderId) && clientUsers.includes(row.recipientId) && Boolean(row.subject?.trim()), "MSG-" + row.id + ": participants"));
   if (engineer) {
-    const engineerNames = staff.filter(s => s.role === "Engineer").map(s => s.name);
-    const workerNames = staff.filter(s => s.role === "Worker").map(s => s.name);
-    const engineerUsers = [...adminUsers];
+    const engineerIds = engineerAccounts.map(e => e.userId);
+    const workerIds = engineer.workers.map(w => w.userId);
+    const validUsers = new Set([...engineerIds, ...workerIds, 1, 2]);
     engineer.projects.forEach(row => {
-      check(admin.projects.some(p => p.id === row.id && p.name === row.name && p.status === row.status && p.engineer === row.engineer), "engineer " + row.id + ": project");
-      check(engineerNames.includes(row.engineer), "engineer " + row.id + ": engineer");
+      check(admin.projects.some(p => p.id === "PR-" + row.id && p.name === row.name && p.status === row.status), "engineer PR-" + row.id + ": project");
+      check(engineerIds.includes(row.leaderEngId), "engineer PR-" + row.id + ": leader");
     });
     engineer.tasks.forEach(row => {
-      check(engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": task project");
-      check(engineerNames.includes(row.supervisor) && workerNames.includes(row.worker), "engineer " + row.id + ": task crew");
+      check(engineer.projects.some(p => p.id === row.projectId), "engineer PT-" + row.id + ": task project");
+      check(engineerIds.includes(row.supervisorEngId), "engineer PT-" + row.id + ": supervisor");
     });
-    engineer.stocks.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.site), "engineer " + row.site + ": stock"));
-    engineer.materialRequests.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": material request"));
-    engineer.surplusDeclarations.forEach(row => check(materials.some(m => m.code === row.code) && engineer.projects.some(p => p.id === row.project), "engineer " + row.id + ": surplus"));
-    engineer.incomingTransfers.forEach(row => {
-      const validSite = site => site === warehouse || engineer.projects.some(p => p.id === site);
-      check(validSite(row.from) && validSite(row.to) && row.from !== row.to &&
-        materials.some(m => m.code === row.code) &&
-        engineer.materialRequests.some(r => r.id === row.request && r.project === row.to && r.code === row.code),
-        "engineer " + row.id + ": transfer source, destination or request");
+    engineer.workers.forEach(w => {
+      check(w.taskId == null || engineer.tasks.some(t => t.id === w.taskId), "engineer WRK-" + w.userId + ": single task");
     });
-    engineer.inspections.forEach(row => check(engineerNames.includes(row.engineer) && (row.projectId == null || engineer.projects.some(p => p.id === row.projectId)), "engineer " + row.id + ": inspection"));
-    engineer.progressReports.forEach(row => check(engineerNames.includes(row.author) && engineer.projects.some(p => p.id === row.projectId), "engineer " + row.id + ": progress report"));
-    engineer.conversations.forEach(row => check(row.participants.every(name => engineerUsers.includes(name)) && row.messages.every(m => engineerUsers.includes(m.author)), "engineer " + row.id + ": participants"));
-    engineer.notifications.forEach(row => {
-      try {
-        const scoped = engineerView(engineer, row.engineerId);
-        check(Boolean(notificationTarget(scoped, row)), "engineer " + row.id + ": scoped notification target");
-      } catch {
-        check(false, "engineer " + row.id + ": invalid actor or inventory");
-      }
-    });
+    engineer.stocks.forEach(row => check(materialsCatalog.some(m => m.code === row.materialCode) && engineer.projects.some(p => p.id === row.projectId), "engineer PR-" + row.projectId + ": stock"));
+    engineer.materialRequests.forEach(row => check(engineer.projects.some(p => p.id === row.projectId) && row.items.every(i => materialsCatalog.some(m => m.code === i.materialCode)), "engineer PMR-" + row.id + ": material request"));
+    engineer.incomingTransfers.forEach(row => check(row.destinationProjectId == null || engineer.projects.some(p => p.id === row.destinationProjectId), "engineer MT-" + row.id + ": transfer"));
+    engineer.inspections.forEach(row => check(engineerIds.includes(row.condEngineerId) && row.projectId != null && engineer.projects.some(p => p.id === row.projectId), "engineer SI-" + row.id + ": inspection"));
+    engineer.messages.forEach(m => check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "engineer MSG-" + m.id + ": message"));
   }
   if (worker) {
     const engineerNames = staff.filter(s => s.role === "Engineer").map(s => s.name);

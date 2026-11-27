@@ -1,26 +1,15 @@
-// This file renders Engineer detail drawers and submission forms with confirmation dialogs.
-import { useEffect, useState } from "react";
+// This file renders schema-aligned Engineer detail drawers and submission forms.
+import { useState } from "react";
 import Conversation from "../../components/Conversation";
 import { Badge, DataTable, Dialog, Facts, OpenLink, Progress } from "../../components/DashboardUI";
-import { day, materials } from "../admin/demoData";
-import { available, dateText, material } from "../admin/operations";
-import { workers } from "./demoData";
-import { engineerPolicy, stockAllowance, inspectionResults, taskStatuses } from "./engineerState";
+import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
+import { day } from "../admin/demoData";
+import { dateText, money } from "../admin/operations";
+import { materialsCatalog } from "./demoData";
+import { engineerPolicy, pmrPriorities, taskStatuses } from "./engineerState";
 
-const dateOf = (value) => (value ? dateText(value) : "—");
-
-function Attachment({ file }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!(file instanceof File)) return;
-    const link = URL.createObjectURL(file);
-    setUrl(link);
-    return () => URL.revokeObjectURL(link);
-  }, [file]);
-
-  if (typeof file === "string") return <p>{file} · Sample attachment</p>;
-  return url ? <a className="en-text-link" href={url} download={file.name}>{file.name}</a> : <p>No attachment provided.</p>;
-}
+const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const materialMeta = (code) => materialsCatalog.find((m) => m.code === code);
 
 function Confirmation({ title, close, submit, children }) {
   return (
@@ -37,32 +26,38 @@ function Confirmation({ title, close, submit, children }) {
 }
 
 const formConfigs = {
-  taskForm: { title: "Create site task", action: "createTask", submit: "Review task", confirm: "Confirm new site task", success: "Site task created in the demo." },
-  consumptionForm: { title: "Log material consumption", action: "logConsumption", submit: "Record consumption", success: "Material consumption logged in the demo." },
-  materialRequestForm: { title: "Submit material request", action: "submitMaterialRequest", submit: "Review request", confirm: "Submit material request for admin review?", success: "Material request submitted for review." },
-  surplusForm: { title: "Declare material surplus", action: "declareSurplus", submit: "Review surplus", confirm: "Submit surplus declaration for review?", success: "Material surplus declared for admin review." },
-  progressReportForm: { title: "Submit daily progress report", action: "submitProgressReport", submit: "Review report", confirm: "Submit daily progress report?", success: "Daily progress report submitted for admin review. Official completion remains unchanged." },
-  inspectionReportForm: { title: "Submit inspection report", action: "submitInspectionReport", submit: "Review inspection report", confirm: "Complete inspection with these findings?", success: "Inspection report recorded." },
-  inspectionRescheduleForm: { title: "Propose inspection date adjustment", action: "requestInspectionReschedule", submit: "Submit date proposal", success: "Inspection date adjustment proposed." },
+  taskForm: { title: "Create site task", action: "createTask", submit: "Review task", confirm: "Confirm new site task", success: "Site task created." },
+  consumptionForm: { title: "Log material consumption", action: "logConsumption", submit: "Record consumption", success: "Material consumption logged." },
+  materialRequestForm: { title: "Submit project material request", action: "submitMaterialRequest", submit: "Review request", confirm: "Submit material request for admin review?", success: "Project material request submitted." },
+  inspectionReportForm: { title: "Complete site inspection", action: "completeInspection", submit: "Review inspection update", confirm: "Mark inspection Completed?", success: "Inspection recorded as Completed." },
+  projectCompletionForm: { title: "Update official completion %", action: "updateProjectCompletion", submit: "Save completion %", success: "Official completion updated." },
+  newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
 };
 
 function RecordForm({ kind, prefill, record, data, apply, close }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const config = formConfigs[kind];
   const activeProjects = data.assignedProjects.filter(engineerPolicy.isProjectActive);
   const activeProjectIds = new Set(activeProjects.map((p) => p.id));
-  const activeStocks = data.stocks.filter((s) => activeProjectIds.has(s.site) && stockAllowance(data, s) > 0);
-  const surplusEligibleStocks = data.stocks.filter((s) => activeProjectIds.has(s.site) && stockAllowance(data, s) > 0);
-  const [selectedProject, setSelectedProject] = useState(prefill?.project ?? activeProjects[0]?.id ?? "");
+  const activeStocks = data.stocks.filter((s) => activeProjectIds.has(s.projectId) && s.remainingQuantity > 0);
+  const availableWorkers = (data.workers ?? []).filter((w) => w.accStatus === "Active" && w.availability && w.taskId == null);
 
-  function submit(command) {
+  const [selectedProject, setSelectedProject] = useState(Number(prefill?.projectId ?? activeProjects[0]?.id ?? 0));
+  const [pmrLines, setPmrLines] = useState([{ materialCode: materialsCatalog[0]?.code ?? "ST-016", quantity: "1" }]);
+
+  async function submit(command) {
+    if (submitting) return;
+    setSubmitting(true);
     try {
-      apply(command, config.success);
+      await apply(command, config.success);
       close();
     } catch (problem) {
       setPending(null);
-      setError(problem.message);
+      setError(problem?.message || "Unable to complete action.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -71,14 +66,26 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
     setError("");
     const fields = new FormData(event.currentTarget);
     const values = Object.fromEntries(fields);
-    if ((kind === "consumptionForm" || kind === "surplusForm") && values.stockKey) {
-      const [project, code] = values.stockKey.split(":");
-      values.project = project;
-      values.code = code;
+
+    let extra = {};
+    if (kind === "consumptionForm" && values.stockKey) {
+      const [pid, code] = values.stockKey.split(":");
+      const currentStock = activeStocks.find((s) => String(s.projectId) === pid && s.materialCode === code);
+      values.projectId = Number(pid);
+      values.materialCode = code;
       delete values.stockKey;
+      extra = { currentStock };
     }
-    if (values.attachment && !values.attachment.name) delete values.attachment;
-    const command = { action: config.action, id: record?.id, values };
+
+    if (kind === "materialRequestForm") {
+      values.projectId = Number(values.projectId);
+      values.items = pmrLines.map((line) => ({
+        materialCode: line.materialCode,
+        quantity: Number(line.quantity),
+      }));
+    }
+
+    const command = { action: config.action, id: record?.id, values, ...extra };
     if (config.confirm) setPending(command);
     else submit(command);
   }
@@ -90,149 +97,164 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
           <>
             <label>
               Active project (Main engineer only)
-              <select name="project" required defaultValue={selectedProject}>
-                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}
+              <select name="projectId" required value={selectedProject} onChange={(e) => setSelectedProject(Number(e.target.value))}>
+                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.displayRef} · {p.name}</option>)}
               </select>
             </label>
-            <label>Task title<input name="name" required maxLength={120} /></label>
+            <label>Task title<input name="name" required maxLength={FIELD_LIMITS.PTname} /></label>
             <div className="ws-portal-form-grid">
               <label>
-                Assign worker
-                <select name="worker" required defaultValue="">
-                  <option value="" disabled>Choose a worker</option>
-                  {workers.map((w) => <option key={w.name} value={w.name}>{w.name} · {w.specialty}</option>)}
+                Task supervisor
+                <select name="supervisorEngId" required defaultValue={data.engineer.userId}>
+                  {(data.engineers ?? []).map((eng) => (
+                    <option key={eng.userId} value={eng.userId}>{eng.name} · {eng.specialization}</option>
+                  ))}
                 </select>
               </label>
-              <label>Due date<input name="due" type="date" required defaultValue={day(4)} /></label>
+              <label>
+                Initial worker (optional · available only)
+                <select name="workerUserId" defaultValue="">
+                  <option value="">Leave unassigned</option>
+                  {availableWorkers.map((w) => (
+                    <option key={w.userId} value={w.userId}>{w.name} · {w.skills}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <label>
-              Priority
-              <select name="priority" defaultValue="Normal">
-                <option value="Normal">Normal</option>
-                <option value="High">High</option>
-              </select>
-            </label>
-            <label>Supervision notes (optional)<textarea name="notes" rows={2} maxLength={600} /></label>
+            <div className="ws-portal-form-grid">
+              <label>Start date<input name="startDate" type="date" required defaultValue={day()} /></label>
+              <label>Deadline date<input name="deadlineDate" type="date" required defaultValue={day(4)} /></label>
+            </div>
+            <label>Task description (optional)<textarea name="description" rows={2} maxLength={600} /></label>
           </>
         )}
 
         {kind === "consumptionForm" && (
           <>
-            <p className="en-form-note">Only active Main Engineer project stock with available balance can be logged.</p>
+            <p className="en-form-note">Only active Main Engineer project stock with remaining balance can be consumed.</p>
             <label>
               Project & material
-              <select name="stockKey" required defaultValue={prefill?.stockKey ?? (activeStocks[0] ? `${activeStocks[0].site}:${activeStocks[0].code}` : "")}>
+              <select name="stockKey" required defaultValue={prefill?.stockKey ?? (activeStocks[0] ? `${activeStocks[0].projectId}:${activeStocks[0].materialCode}` : "")}>
                 {activeStocks.map((s) => (
-                  <option key={`${s.site}:${s.code}`} value={`${s.site}:${s.code}`}>
-                    {s.site} · {material(s.code)?.name ?? s.code} (Consumable: {stockAllowance(data, s)} {material(s.code)?.unit ?? ""})
+                  <option key={`${s.projectId}:${s.materialCode}`} value={`${s.projectId}:${s.materialCode}`}>
+                    PR-{s.projectId} · {s.materialName} (Remaining: {s.remainingQuantity} {s.unit})
                   </option>
                 ))}
               </select>
             </label>
-            <label>Quantity consumed<input name="qty" type="number" min="1" step="1" required /></label>
+            <label>Quantity consumed<input name="delta" type="number" min="0.001" step="0.001" required /></label>
           </>
         )}
 
         {kind === "materialRequestForm" && (
           <>
-            <p className="en-form-note">Submitted requests enter Pending review for administrator approval and do not alter confirmed stock.</p>
             <label>
               Active project (Main engineer only)
-              <select name="project" required defaultValue={selectedProject}>
-                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}
+              <select name="projectId" required value={selectedProject} onChange={(e) => setSelectedProject(Number(e.target.value))}>
+                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.displayRef} · {p.name}</option>)}
               </select>
             </label>
             <div className="ws-portal-form-grid">
               <label>
-                Material
-                <select name="code" required defaultValue={materials[0]?.code ?? ""}>
-                  {materials.map((m) => <option key={m.code} value={m.code}>{m.name} ({m.code}) · {m.unit}</option>)}
+                Priority
+                <select name="priority" required defaultValue="Normal">
+                  {pmrPriorities.map((pr) => <option key={pr} value={pr}>{pr}</option>)}
                 </select>
               </label>
-              <label>Requested quantity<input name="qty" type="number" min="1" step="1" required /></label>
+              <label>Needed by date<input name="neededByDate" type="date" required defaultValue={day(5)} /></label>
             </div>
-            <label>Needed by date<input name="neededBy" type="date" required defaultValue={day(5)} /></label>
-            <label>Reason / site need<textarea name="reason" rows={3} required maxLength={600} /></label>
-          </>
-        )}
-
-        {kind === "surplusForm" && (
-          <>
-            <p className="en-form-note">Surplus declarations require administrator approval before updating confirmed surplus stock.</p>
-            <label>
-              Project & material
-              <select name="stockKey" required defaultValue={surplusEligibleStocks[0] ? `${surplusEligibleStocks[0].site}:${surplusEligibleStocks[0].code}` : ""}>
-                {surplusEligibleStocks.map((s) => (
-                  <option key={`${s.site}:${s.code}`} value={`${s.site}:${s.code}`}>
-                    {s.site} · {material(s.code)?.name ?? s.code} (Undeclared available: {stockAllowance(data, s)} {material(s.code)?.unit ?? ""})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>Surplus quantity<input name="qty" type="number" min="1" step="1" required /></label>
-          </>
-        )}
-
-        {kind === "progressReportForm" && (
-          <>
-            <p className="en-form-note">
-              Proposed completion is recorded for administrator review. Official approved project completion stays unchanged until approved.
-            </p>
-            <label>
-              Active project (Main engineer only)
-              <select
-                name="projectId"
-                required
-                value={selectedProject}
-                onChange={(event) => setSelectedProject(event.target.value)}
-              >
-                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.name} (Official: {p.officialCompletion}%)</option>)}
-              </select>
-            </label>
-            <div className="ws-portal-form-grid">
-              <label>Report date<input name="date" type="date" required defaultValue={day()} /></label>
-              <label>Proposed completion (%)<input name="proposedCompletion" type="number" min="0" max="100" required defaultValue={activeProjects.find((p) => p.id === selectedProject)?.officialCompletion ?? 0} /></label>
+            <div style={{ display: "grid", gap: "8px" }}>
+              <small>Material lines</small>
+              {pmrLines.map((line, idx) => (
+                <div key={idx} className="ws-portal-form-grid">
+                  <select
+                    aria-label={`Material line ${idx + 1}`}
+                    value={line.materialCode}
+                    onChange={(e) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, materialCode: e.target.value } : r)))}
+                  >
+                    {materialsCatalog.map((m) => (
+                      <option key={m.code} value={m.code}>{m.name} ({m.code}) · {m.unitOfMeasure}</option>
+                    ))}
+                  </select>
+                  <div className="ws-portal-actions-row">
+                    <input
+                      aria-label={`Quantity line ${idx + 1}`}
+                      type="number"
+                      min="0.001"
+                      step="0.001"
+                      required
+                      value={line.quantity}
+                      onChange={(e) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))}
+                    />
+                    {pmrLines.length > 1 && (
+                      <button type="button" className="ad-secondary" onClick={() => setPmrLines((rows) => rows.filter((_, i) => i !== idx))}>
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {pmrLines.length < materialsCatalog.length && (
+                <button
+                  type="button"
+                  className="ad-secondary ws-portal-fit"
+                  onClick={() => {
+                    const unused = materialsCatalog.find((m) => !pmrLines.some((l) => l.materialCode === m.code));
+                    if (unused) setPmrLines((rows) => [...rows, { materialCode: unused.code, quantity: "1" }]);
+                  }}
+                >
+                  Add material line
+                </button>
+              )}
             </div>
-            <label>Workers on site<input name="crewCount" type="number" min="0" step="1" required defaultValue="1" /></label>
-            <label>Work completed today<textarea name="summary" rows={3} required maxLength={1200} /></label>
-            <label>Site blockers / safety notes (optional)<textarea name="notes" rows={2} maxLength={600} /></label>
-            <label>Supporting photo / file (optional demo attachment)<input name="attachment" type="file" /></label>
+            <label>Notes (optional)<textarea name="notes" rows={2} maxLength={600} /></label>
           </>
         )}
 
         {kind === "inspectionReportForm" && record && (
           <>
-            <Facts values={{ Inspection: record.id, Project: record.projectId, Location: record.location, Scheduled: dateOf(record.date) }} />
+            <Facts values={{ Inspection: record.displayRef, Project: `PR-${record.projectId}`, Location: record.location, Scheduled: dateOf(record.date) }} />
+            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" min="0" step="0.01" required defaultValue={record.estimatedCost} /></label>
+            <label>Inspection notes<textarea name="notes" rows={4} maxLength={1200} defaultValue={record.notes ?? ""} /></label>
+          </>
+        )}
+
+        {kind === "projectCompletionForm" && record && (
+          <>
+            <Facts values={{ Project: record.displayRef, Name: record.name, Status: record.status }} />
             <label>
-              Inspection result
-              <select name="result" required defaultValue="">
-                <option value="" disabled>Select finding</option>
-                {inspectionResults.map((item) => <option key={item} value={item}>{item}</option>)}
+              Completion percentage (0–100)
+              <input name="completionPercent" type="number" min="0" max="100" step="0.5" required defaultValue={record.completionPercent} />
+            </label>
+          </>
+        )}
+
+        {kind === "newMessageForm" && (
+          <>
+            <label>
+              Recipient
+              <select name="recipientId" required defaultValue={data.recipients[0]?.userId ?? ""}>
+                {data.recipients.map((person) => (
+                  <option key={person.userId} value={person.userId}>{person.name} · {person.role}</option>
+                ))}
               </select>
             </label>
-            <label>Technical summary & site notes<textarea name="summary" rows={4} required maxLength={1200} /></label>
+            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
+            <label>Message<textarea name="text" rows={4} required maxLength={2000} /></label>
           </>
         )}
 
-        {kind === "inspectionRescheduleForm" && record && (
-          <>
-            <p className="en-form-note">The current inspection date ({dateOf(record.date)}) remains scheduled while your proposal is reviewed.</p>
-            <label>Proposed date<input name="requestedDate" type="date" required defaultValue={record.requestedDate ?? record.date} /></label>
-          </>
-        )}
-
-        {kind === "consumptionForm" && activeStocks.length === 0 && <p role="status">No unprotected stock is available for ordinary consumption.</p>}
-        {kind === "surplusForm" && surplusEligibleStocks.length === 0 && <p role="status">No stock is available for another surplus declaration.</p>}
+        {kind === "consumptionForm" && activeStocks.length === 0 && <p role="status">No active project stock with remaining balance.</p>}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
-          <button type="submit" className="ad-primary" disabled={(kind === "consumptionForm" && activeStocks.length === 0) || (kind === "surplusForm" && surplusEligibleStocks.length === 0)}>{config.submit}</button>
+          <button type="submit" className="ad-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0)}>
+            {submitting ? "Saving…" : config.submit}
+          </button>
         </div>
       </form>
       {pending && (
         <Confirmation title={config.confirm} close={() => setPending(null)} submit={() => submit(pending)}>
-          {kind === "progressReportForm"
-            ? "This records a proposed completion percentage for administrator review. Official project completion will remain unchanged."
-            : "This action will be recorded in your isolated Engineer demo session."}
+          This action creates or completes a schema-aligned Engineer record in your workspace.
         </Confirmation>
       )}
     </Dialog>
@@ -241,13 +263,12 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 
 function ProjectDetail({ project, account, data, open }) {
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Progress", "Tasks & Crew", "Site Stock", "Inspections", "Messages"];
-  const canManage = engineerPolicy.canManageProject(project, account.name);
-  const projectTasks = data.tasks.filter((t) => t.project === project.id);
-  const projectStocks = data.stocks.filter((s) => s.site === project.id);
+  const tabs = ["Overview", "Tasks & Crew", "Site Stock", "Inspections", "Transfers"];
+  const canManage = engineerPolicy.canManageProject(project, account.userId);
+  const projectTasks = data.tasks.filter((t) => t.projectId === project.id);
+  const projectStocks = data.stocks.filter((s) => s.projectId === project.id);
   const projectInspections = data.inspections.filter((i) => i.projectId === project.id);
-  const projectReports = data.progressReports.filter((r) => r.projectId === project.id);
-  const projectThreads = data.conversations.filter((c) => c.projectId === project.id);
+  const projectTransfers = data.incomingTransfers.filter((t) => t.destinationProjectId === project.id || t.sourceProjectId === project.id);
 
   return (
     <>
@@ -263,47 +284,29 @@ function ProjectDetail({ project, account, data, open }) {
       </div>
 
       {tab === "Overview" && (
-        <Facts
-          values={{
-            Project: project.id,
-            Client: project.client,
-            Location: project.location,
-            "Main engineer": project.engineer,
-            Status: project.status,
-            "Started on": dateOf(project.start),
-            "Target completion": dateOf(project.end),
-          }}
-        />
-      )}
-
-      {tab === "Progress" && (
         <>
           <div className="en-progress-pair">
-            <div>
-              <small>Official approved completion</small>
-              <Progress value={project.officialCompletion} />
-            </div>
-            {projectReports.find((r) => r.status === "Pending review") && (
-              <p className="en-proposed-tag">
-                Latest proposed completion: {projectReports.find((r) => r.status === "Pending review").proposedCompletion}% · Pending admin approval
-              </p>
-            )}
+            <small>Official completion</small>
+            <Progress value={project.completionPercent} />
           </div>
+          <Facts
+            values={{
+              Project: project.displayRef,
+              Client: project.clientName ?? "—",
+              Location: project.location,
+              "Approved budget": money(project.approvedBudget),
+              Status: project.status,
+              "Start date": dateOf(project.startDate),
+              "Target date": dateOf(project.targetDate),
+              "Leader assigned": dateOf(project.assignmentDate),
+              ...(project.actualEndDate ? { "Actual end date": dateOf(project.actualEndDate) } : {}),
+            }}
+          />
           {canManage && (
-            <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("progressReportForm", project.id)}>
-              Submit daily progress report
+            <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("projectCompletionForm", project.id)}>
+              Update completion %
             </button>
           )}
-          <DataTable
-            headers={["Report", "Date", "Proposed", "Status"]}
-            rows={projectReports.map((r) => [
-              <OpenLink onClick={() => open("reports", r.id)}>{r.summary}</OpenLink>,
-              dateOf(r.date),
-              `${r.proposedCompletion}%`,
-              <Badge>{r.status}</Badge>,
-            ])}
-            empty="No progress reports submitted for this project."
-          />
         </>
       )}
 
@@ -315,11 +318,12 @@ function ProjectDetail({ project, account, data, open }) {
             </button>
           )}
           <DataTable
-            headers={["Task", "Worker", "Due", "Status"]}
+            headers={["Task", "Assigned crew", "Deadline", "Status"]}
+            rowKeys={projectTasks.map((t) => t.id)}
             rows={projectTasks.map((t) => [
               <OpenLink onClick={() => open("tasks", t.id)}>{t.name}</OpenLink>,
-              t.worker,
-              dateOf(t.due),
+              t.assignedWorkers?.length ? t.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
+              dateOf(t.deadlineDate),
               <Badge>{t.status}</Badge>,
             ])}
             empty="No tasks recorded for this project."
@@ -331,14 +335,14 @@ function ProjectDetail({ project, account, data, open }) {
         <>
           {canManage && (
             <div className="ws-portal-actions-row">
-              <button type="button" className="ad-secondary" onClick={() => open("consumptionForm", project.id)}>Log consumption</button>
+              <button type="button" className="ad-secondary" onClick={() => open("consumptionForm", `${project.id}:`)}>Log consumption</button>
               <button type="button" className="ad-primary" onClick={() => open("materialRequestForm", project.id)}>Request materials</button>
-              <button type="button" className="ad-secondary" onClick={() => open("surplusForm", project.id)}>Declare surplus</button>
             </div>
           )}
           <DataTable
-            headers={["Code", "Allocated", "Consumed", "Reserved", "Available", "Surplus"]}
-            rows={projectStocks.map((s) => [s.code, s.allocated, s.consumed, s.reserved, available(s), s.surplus])}
+            headers={["Code", "Allocated", "Consumed", "Remaining"]}
+            rowKeys={projectStocks.map((s) => `${s.projectId}:${s.materialCode}`)}
+            rows={projectStocks.map((s) => [s.materialCode, s.allocatedQuantity, s.consumedQuantity, s.remainingQuantity])}
             empty="No site stock allocated."
           />
         </>
@@ -346,54 +350,61 @@ function ProjectDetail({ project, account, data, open }) {
 
       {tab === "Inspections" && (
         <DataTable
-          headers={["Inspection", "Date", "Status"]}
+          headers={["Inspection", "Date", "Estimated cost", "Status"]}
+          rowKeys={projectInspections.map((i) => i.id)}
           rows={projectInspections.map((i) => [
-            <OpenLink onClick={() => open("inspections", i.id)}>{i.title}</OpenLink>,
+            <OpenLink onClick={() => open("inspections", i.id)}>{i.description}</OpenLink>,
             dateOf(i.date),
+            money(i.estimatedCost),
             <Badge>{i.status}</Badge>,
           ])}
           empty="No site inspections linked to this project."
         />
       )}
 
-      {tab === "Messages" && (
+      {tab === "Transfers" && (
         <DataTable
-          headers={["Conversation", "Contact", "Role"]}
-          rows={projectThreads.map((c) => [
-            <OpenLink onClick={() => open("conversations", c.id)}>{c.title}</OpenLink>,
-            c.contact,
-            c.role,
+          headers={["Transfer", "Type", "Materials", "Status"]}
+          rowKeys={projectTransfers.map((t) => t.id)}
+          rows={projectTransfers.map((t) => [
+            <OpenLink onClick={() => open("transfers", t.id)}>{t.displayRef}</OpenLink>,
+            itemLabel(t),
+            t.items.map((l) => `${l.materialCode} (${l.quantity})`).join(", "),
+            <Badge>{t.status}</Badge>,
           ])}
-          empty="No project-linked conversations."
+          empty="No material transfers linked to this project."
         />
       )}
     </>
   );
 }
 
+const itemLabel = (transfer) => transfer.type || "Material transfer";
+
 function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
-  const fullProject = data.assignedProjects.find((p) => p.id === task.project);
-  const contextProject = fullProject ?? data.taskContextProjects[task.project];
-  const isMain = engineerPolicy.isMainEngineer(fullProject, account.name);
-  const canUpdate = engineerPolicy.canUpdateTask(task, contextProject, account.name);
-  const canReassign = engineerPolicy.canReassignTask(task, fullProject, account.name);
+  const fullProject = data.assignedProjects.find((p) => p.id === task.projectId);
+  const contextProject = fullProject ?? data.taskContextProjects[task.projectId];
+  const isMain = engineerPolicy.isMainEngineer(fullProject, account.userId);
+  const canUpdate = engineerPolicy.canUpdateTask(task, contextProject, account.userId);
+  const canReassign = engineerPolicy.canReassignWorker(fullProject, account.userId);
+  const availableWorkers = (data.workers ?? []).filter((w) => w.accStatus === "Active" && w.availability && w.taskId == null);
 
   return (
     <>
       <Facts
         values={{
-          Task: task.id,
-          Project: `${contextProject?.name ?? task.project} (${task.project})`,
+          Task: task.displayRef,
+          Project: `${contextProject?.name ?? `PR-${task.projectId}`} (PR-${task.projectId})`,
           "Project status": contextProject?.status ?? "—",
-          ...(isMain ? {} : { "Main engineer": contextProject?.mainEngineer ?? "—" }),
           "Your scope": task.scopeRole,
-          "Assigned worker": task.worker,
-          "Due date": dateOf(task.due),
+          "Start date": dateOf(task.startDate),
+          "Deadline date": dateOf(task.deadlineDate),
+          "Assigned crew": task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
         }}
       />
       {!isMain && (
         <p className="en-readonly-note">
-          Task supervisor scope: you can update this task’s status and notes. Project-wide stock, requests, and reporting belong to the Main Engineer.
+          Task supervisor scope: you may update task status and description. Worker assignments and project stock belong to the Main Engineer.
         </p>
       )}
       {!canUpdate ? (
@@ -401,42 +412,84 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           Read-only · Tasks on {contextProject?.status ?? "inactive"} projects cannot be modified.
         </p>
       ) : (
-        <form
-          className="ws-portal-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            const values = Object.fromEntries(fields);
-            try {
-              apply({ action: "updateTask", id: task.id, values }, "Task updated in the demo.");
-              setFeedback("Task updated.");
-              setError("");
-            } catch (problem) {
-              setError(problem.message);
-              setFeedback("");
-            }
-          }}
-        >
-          <label>
-            Task status
-            <select name="status" defaultValue={task.status}>
-              {taskStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-          {canReassign && (
+        <>
+          <form
+            className="ws-portal-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              try {
+                await apply({ action: "updateTask", id: task.id, values: Object.fromEntries(fields) }, "Task updated.");
+                setFeedback("Task updated.");
+                setError("");
+              } catch (problem) {
+                setError(problem?.message || "Unable to update task.");
+                setFeedback("");
+              }
+            }}
+          >
             <label>
-              Reassign worker
-              <select name="worker" defaultValue={task.worker}>
-                {workers.map((w) => <option key={w.name} value={w.name}>{w.name} · {w.specialty}</option>)}
+              Task status
+              <select name="taskStatus" defaultValue={task.status}>
+                {taskStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </label>
+            <label>
+              Description
+              <textarea name="description" rows={3} maxLength={600} defaultValue={task.description ?? ""} />
+            </label>
+            <button type="submit" className="ad-primary ws-portal-fit">Save task update</button>
+          </form>
+
+          {canReassign && (
+            <div style={{ display: "grid", gap: "10px", marginTop: "8px" }}>
+              <h3>Single-task worker assignment</h3>
+              {(task.assignedWorkers ?? []).map((w) => (
+                <div key={w.userId} className="ws-portal-actions-row">
+                  <span>{w.name}</span>
+                  <button
+                    type="button"
+                    className="ad-secondary"
+                    onClick={async () => {
+                      try {
+                        await apply({ action: "assignWorkerTask", values: { workerUserId: w.userId, taskId: null } }, `${w.name} released.`);
+                        setFeedback(`${w.name} is now Available for assignment.`);
+                        setError("");
+                      } catch (problem) {
+                        setError(problem?.message || "Unable to release worker.");
+                      }
+                    }}
+                  >
+                    Release worker
+                  </button>
+                </div>
+              ))}
+              {availableWorkers.length > 0 && (
+                <form
+                  className="ws-portal-actions-row"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const workerUserId = Number(new FormData(event.currentTarget).get("workerUserId"));
+                    try {
+                      await apply({ action: "assignWorkerTask", values: { workerUserId, taskId: task.id } }, "Worker assigned to task.");
+                      setFeedback("Worker assigned to task.");
+                      setError("");
+                    } catch (problem) {
+                      setError(problem?.message || "Unable to assign worker.");
+                    }
+                  }}
+                >
+                  <select name="workerUserId" required defaultValue={availableWorkers[0].userId}>
+                    {availableWorkers.map((w) => (
+                      <option key={w.userId} value={w.userId}>{w.name} · {w.skills}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="ad-primary">Assign worker</button>
+                </form>
+              )}
+            </div>
           )}
-          <label>
-            Task supervision notes
-            <textarea name="notes" rows={3} maxLength={600} defaultValue={task.notes} />
-          </label>
-          <button type="submit" className="ad-primary ws-portal-fit">Save task update</button>
-        </form>
+        </>
       )}
     </>
   );
@@ -450,8 +503,8 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
   if (formConfigs[kind]) {
     let record = null;
     let prefill = {};
-    if (kind === "inspectionReportForm" || kind === "inspectionRescheduleForm") {
-      record = data.inspections.find((i) => i.id === id);
+    if (kind === "inspectionReportForm") {
+      record = data.inspections.find((i) => i.id === Number(id));
       if (!record) {
         return (
           <Dialog drawer title="Inspection unavailable" close={close}>
@@ -459,29 +512,28 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
           </Dialog>
         );
       }
-    } else if (kind === "consumptionForm" && id?.includes(":")) {
+    } else if (kind === "projectCompletionForm") {
+      record = data.assignedProjects.find((p) => p.id === Number(id));
+    } else if (kind === "consumptionForm" && typeof id === "string" && id.includes(":")) {
       prefill = { stockKey: id };
     } else if (id) {
-      prefill = { project: id };
+      prefill = { projectId: id };
     }
     return <RecordForm kind={kind} prefill={prefill} record={record} data={data} apply={apply} close={close} />;
   }
 
   const lookup = {
     projects: data.assignedProjects,
-    materials: data.stocks,
     tasks: data.tasks,
     inspections: data.inspections,
     materialRequests: data.materialRequests,
-    surplus: data.surplusDeclarations,
     transfers: data.incomingTransfers,
-    reports: data.progressReports,
     conversations: data.conversations,
   };
-  const record = lookup[kind]?.find((item) => (kind === "materials" ? item.site + ":" + item.code : item.id) === id);
+  const record = lookup[kind]?.find((item) => item.id === id);
 
   return (
-    <Dialog drawer title={record ? (record.title ?? record.name ?? record.id ?? record.site + " · " + record.code) : "Record unavailable"} close={close}>
+    <Dialog drawer title={record ? (record.title ?? record.name ?? record.description ?? record.displayRef) : "Record unavailable"} close={close}>
       <div className="ad-detail-body">
         {!record ? (
           <p className="ad-empty">This record is unavailable in your assigned Engineer scope.</p>
@@ -491,7 +543,6 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
             {error && <p className="cl-error" role="alert">{error}</p>}
 
-            {kind === "materials" && <Facts values={{Project: record.site, Material: record.code, Allocated: record.allocated, Consumed: record.consumed, Reserved: record.reserved, Available: available(record), "Confirmed surplus": record.surplus, "Ordinary consumption allowance": stockAllowance(data, record)}} />}
             {kind === "projects" && <ProjectDetail project={record} account={account} data={data} open={open} />}
             {kind === "tasks" && <TaskDetail task={record} account={account} data={data} apply={apply} setFeedback={setFeedback} setError={setError} />}
             {kind === "conversations" && <Conversation thread={record} apply={apply} />}
@@ -500,22 +551,21 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
               <>
                 <Facts
                   values={{
-                    Reference: record.id,
-                    Project: record.projectId,
+                    Reference: record.displayRef,
+                    Project: `${record.projectName ?? `PR-${record.projectId}`}`,
                     Location: record.location,
                     "Scheduled date": dateOf(record.date),
-                    ...(record.requestedDate ? { "Proposed adjustment": dateOf(record.requestedDate) } : {}),
-                    ...(record.result ? { Result: record.result } : {}),
+                    "Assigned on": dateOf(record.assignmentDate),
+                    "Estimated cost": money(record.estimatedCost),
                   }}
                 />
-                {record.summary && <><h3>Technical summary</h3><p>{record.summary}</p></>}
-                {engineerPolicy.canManageInspection(record, account.name, data.assignedProjects.find(p => p.id === record.projectId)) && (
+                <h3>Description</h3>
+                <p>{record.description}</p>
+                {record.notes && <><h3>Technical notes</h3><p>{record.notes}</p></>}
+                {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId)) && (
                   <div className="ws-portal-actions-row">
                     <button type="button" className="ad-primary" onClick={() => open("inspectionReportForm", record.id)}>
-                      Submit inspection report
-                    </button>
-                    <button type="button" className="ad-secondary" onClick={() => open("inspectionRescheduleForm", record.id)}>
-                      Propose date change
+                      Complete inspection
                     </button>
                   </div>
                 )}
@@ -523,66 +573,50 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             )}
 
             {kind === "materialRequests" && (
-              <Facts
-                values={{
-                  Request: record.id,
-                  Project: record.project,
-                  Material: `${material(record.code)?.name ?? record.code} (${record.code})`,
-                  Requested: `${record.qty} ${material(record.code)?.unit ?? ""}`,
-                  Fulfilled: `${record.fulfilled} ${material(record.code)?.unit ?? ""}`,
-                  "Needed by": dateOf(record.neededBy),
-                  Reason: record.reason,
-                  Approval: "Managed by WASLA administration",
-                }}
-              />
-            )}
-
-            {kind === "surplus" && (
-              <Facts
-                values={{
-                  Reference: record.id,
-                  Project: record.project,
-                  Material: `${material(record.code)?.name ?? record.code} (${record.code})`,
-                  "Declared quantity": `${record.qty} ${material(record.code)?.unit ?? ""}`,
-                  Submitted: dateOf(record.date),
-                  Approval: "Managed by WASLA administration",
-                }}
-              />
-            )}
-
-            {kind === "transfers" && (
-              <Facts
-                values={{
-                  Transfer: record.id,
-                  From: record.from,
-                  To: record.to,
-                  Material: `${material(record.code)?.name ?? record.code} (${record.code})`,
-                  Quantity: `${record.qty} ${material(record.code)?.unit ?? ""}`,
-                  "Linked request": record.request,
-                  Status: record.status,
-                }}
-              />
-            )}
-
-            {kind === "reports" && (
               <>
                 <Facts
                   values={{
-                    Report: record.id,
-                    Project: record.projectId,
-                    Author: record.author,
-                    Date: dateOf(record.date),
-                    "Proposed completion": `${record.proposedCompletion}%`,
-                    "Current official completion": `${data.assignedProjects.find((p) => p.id === record.projectId)?.officialCompletion ?? 0}%`,
-                    "Official at submission": record.officialCompletionAtSubmission == null ? "Not recorded" : record.officialCompletionAtSubmission + "%",
-                    "Crew on site": record.crewCount,
-                    Origin: record.isDemoSample ? "Demo sample" : "Submitted in session",
+                    Request: record.displayRef,
+                    Project: `PR-${record.projectId}`,
+                    Priority: record.priority,
+                    Submitted: dateOf(record.date),
+                    "Needed by": dateOf(record.neededByDate),
+                    Notes: record.notes ?? "—",
                   }}
                 />
-                <h3>Work summary</h3>
-                <p>{record.summary}</p>
-                {record.notes && <><h3>Notes / blockers</h3><p>{record.notes}</p></>}
-                {record.attachment && <><h3>Attachment</h3><Attachment file={record.attachment} /></>}
+                <DataTable
+                  headers={["Material", "Code", "Quantity"]}
+                  rowKeys={record.items.map((l) => l.materialCode)}
+                  rows={record.items.map((l) => [
+                    materialMeta(l.materialCode)?.name ?? l.materialCode,
+                    l.materialCode,
+                    `${l.quantity} ${materialMeta(l.materialCode)?.unitOfMeasure ?? ""}`,
+                  ])}
+                />
+              </>
+            )}
+
+            {kind === "transfers" && (
+              <>
+                <Facts
+                  values={{
+                    Transfer: record.displayRef,
+                    Type: record.type,
+                    Date: dateOf(record.date),
+                    Source: record.sourceProjectId ? `PR-${record.sourceProjectId}` : `WAR-${record.involvedWarehouseId}`,
+                    Destination: record.destinationProjectId ? `PR-${record.destinationProjectId}` : `WAR-${record.involvedWarehouseId}`,
+                    Status: record.status,
+                  }}
+                />
+                <DataTable
+                  headers={["Material", "Code", "Quantity"]}
+                  rowKeys={record.items.map((l) => l.materialCode)}
+                  rows={record.items.map((l) => [
+                    materialMeta(l.materialCode)?.name ?? l.materialCode,
+                    l.materialCode,
+                    `${l.quantity} ${materialMeta(l.materialCode)?.unitOfMeasure ?? ""}`,
+                  ])}
+                />
               </>
             )}
           </>

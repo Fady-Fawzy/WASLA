@@ -1,141 +1,182 @@
-// This file enforces Engineer permissions and applies isolated local demo commands.
-import { day, materials } from "../admin/demoData.js";
-import { available } from "../admin/operations.js";
-import { engineers, workers } from "./demoData.js";
+// This file enforces schema-aligned Engineer scopes, single Worker.Task_ID assignment and mutations.
+import { day } from "../admin/demoData.js";
+import {
+  groupMessagesIntoThreads,
+  mapMaterialTransferDto,
+  mapProjectDto,
+  mapProjectMaterialRequestDto,
+  mapProjectStockDto,
+  mapProjectTaskDto,
+  mapSiteInspectionDto,
+} from "../../services/api/mappers.js";
+import {
+  optionalString,
+  requireNonNegativeNumber,
+  requirePositiveId,
+  validateMessageInput,
+  validateProjectMaterialRequestInput,
+  validateProjectStockConsumption,
+  validateProjectTaskInput,
+  validateWorkerTaskAssignment,
+} from "../../services/schema/waslaSchema.js";
+import { engineerAccounts, materialsCatalog, staffDirectory } from "./demoData.js";
 
-export const inspectionResults = ["Suitable", "Needs follow-up", "Hold"];
 export const taskStatuses = ["Pending", "In progress", "Completed"];
+export const pmrPriorities = ["Normal", "High", "Urgent"];
+
+function nextIntId(rows) {
+  return rows.reduce((max, row) => Math.max(max, Number(row.id ?? 0)), 0) + 1;
+}
+
+function buildDirectoryMap(workers = []) {
+  const map = new Map();
+  for (const person of staffDirectory) map.set(person.userId, person);
+  for (const w of workers) map.set(w.userId, w);
+  return map;
+}
 
 export const engineerPolicy = {
   isProjectActive: (project) => Boolean(project && project.status === "In progress"),
-  isMainEngineer: (project, engineerName) => Boolean(project && project.engineer === engineerName),
-  canManageProject: (project, engineerName) =>
-    Boolean(engineerPolicy.isMainEngineer(project, engineerName) && engineerPolicy.isProjectActive(project)),
-  canUpdateTask: (task, project, engineerName) =>
-    Boolean(task && project && engineerPolicy.isProjectActive(project) && (task.supervisor === engineerName || project.engineer === engineerName)),
-  canReassignTask: (task, project, engineerName) =>
-    Boolean(task && engineerPolicy.canManageProject(project, engineerName)),
-  canViewInspection: (inspection, engineerName, project) =>
-    Boolean(inspection && inspection.engineer === engineerName &&
-      (inspection.projectId == null || engineerPolicy.isMainEngineer(project, engineerName))),
-  canManageInspection: (inspection, engineerName, project) =>
-    Boolean(engineerPolicy.canViewInspection(inspection, engineerName, project) &&
-      inspection.status !== "Completed" &&
-      (inspection.projectId == null || engineerPolicy.canManageProject(project, engineerName))),
+  isMainEngineer: (project, engineerId) => Boolean(project && project.leaderEngId === engineerId),
+  canManageProject: (project, engineerId) =>
+    Boolean(engineerPolicy.isMainEngineer(project, engineerId) && engineerPolicy.isProjectActive(project)),
+  canUpdateTask: (task, project, engineerId) =>
+    Boolean(
+      task &&
+        project &&
+        engineerPolicy.isProjectActive(project) &&
+        (task.supervisorEngId === engineerId || project.leaderEngId === engineerId),
+    ),
+  canReassignWorker: (project, engineerId) => Boolean(engineerPolicy.canManageProject(project, engineerId)),
+  canViewInspection: (inspection, engineerId, project) =>
+    Boolean(
+      inspection &&
+        inspection.projectId != null &&
+        (inspection.condEngineerId === engineerId || engineerPolicy.isMainEngineer(project, engineerId)),
+    ),
+  canCompleteInspection: (inspection, engineerId, project) =>
+    Boolean(
+      inspection &&
+        inspection.projectId != null &&
+        inspection.condEngineerId === engineerId &&
+        inspection.status !== "Completed" &&
+        engineerPolicy.isProjectActive(project),
+    ),
 };
 
 function requireEngineer(engineerId) {
-  const engineer = engineers.find((entry) => entry.id === engineerId);
-  if (!engineer) throw Error("This engineer profile is unavailable in the demo workspace.");
+  const engineer = engineerAccounts.find((entry) => entry.userId === engineerId);
+  if (!engineer) throw Error("This engineer account is unavailable.");
   return engineer;
 }
 
-function required(value, message) {
-  if (typeof value !== "string" || !value.trim()) throw Error(message);
-  return value.trim();
-}
-
-function requireDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))) {
-    throw Error("Enter a valid date.");
-  }
-  if (new Date(value).toISOString().slice(0, 10) !== value) throw Error("Enter a valid date.");
-  return value;
-}
-
-
-export function stockAllowance(state, stock) {
-  if (!stock) throw Error("Invalid inventory: stock record is missing.");
-  const quantities = [stock.allocated, stock.consumed, stock.reserved, stock.surplus];
-  if (quantities.some(q => typeof q !== "number" || !Number.isFinite(q) || q < 0)) {
-    throw Error("Invalid inventory: stock quantities must be finite and non-negative.");
-  }
-  const pending = state.surplusDeclarations.filter(r =>
-    r.project === stock.site && r.code === stock.code && ["Pending review", "Pending"].includes(r.status));
-  if (pending.some(r => typeof r.qty !== "number" || !Number.isFinite(r.qty) || r.qty <= 0)) {
-    throw Error("Invalid inventory: pending surplus quantity.");
-  }
-  const balance = available(stock);
-  const protectedQuantity = stock.surplus + pending.reduce((sum, r) => sum + r.qty, 0);
-  if (balance < 0 || protectedQuantity > balance) throw Error("Invalid inventory: protected surplus exceeds available stock.");
-  return balance - protectedQuantity;
-}
-
-export function notificationTarget(data, notice) {
-  const collections = {projects: data.assignedProjects, tasks: data.tasks, inspections: data.inspections,
-    materialRequests: data.materialRequests, surplus: data.surplusDeclarations, transfers: data.incomingTransfers,
-    reports: data.progressReports, conversations: data.conversations, materials: data.stocks};
-  return collections[notice.kind]?.find(r =>
-    (notice.kind === "materials" ? r.site + ":" + r.code : r.id) === notice.recordId) ?? null;
-}
-
-function numeric(value, label) {
-  if (!["string", "number"].includes(typeof value) || (typeof value === "string" && !value.trim()) ||
-    !Number.isFinite(Number(value))) throw Error("Enter a valid " + label + ".");
-  return Number(value);
-}
-
-// Freeze only view records. Immutable command results retain structural sharing.
 function immutableView(value) {
-  if (!value || typeof value !== "object" || Object.isFrozen(value) ||
-      (typeof File !== "undefined" && value instanceof File)) return value;
+  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
   Object.values(value).forEach(immutableView);
   return Object.freeze(value);
 }
 
-export function engineerView(state, engineerId) {
+export function engineerView(state, engineerId, today = day()) {
   const engineer = structuredClone(requireEngineer(engineerId));
-  state.stocks.forEach(stock => stockAllowance(state, stock));
-  const assignedProjects = state.projects.filter((project) => engineerPolicy.isMainEngineer(project, engineer.name));
-  const assignedIds = new Set(assignedProjects.map((project) => project.id));
+  const directory = buildDirectoryMap(state.workers);
+  const materialsByCode = Object.fromEntries(materialsCatalog.map((m) => [m.code, m]));
+
+  const assignedProjects = state.projects
+    .filter((p) => engineerPolicy.isMainEngineer(p, engineerId))
+    .map((p) => ({
+      ...mapProjectDto(p),
+      clientName: p.clientName ?? null,
+    }));
+  const assignedProjectIds = new Set(assignedProjects.map((p) => p.id));
 
   const tasks = state.tasks
-    .filter((task) => assignedIds.has(task.project) || task.supervisor === engineer.name)
-    .map((task) => ({
-      ...task,
-      scopeRole: assignedIds.has(task.project) ? "Main engineer" : "Task supervisor",
-    }));
+    .filter((t) => assignedProjectIds.has(t.projectId) || t.supervisorEngId === engineerId)
+    .map((t) => {
+      const mapped = mapProjectTaskDto(t, { workers: state.workers, today });
+      return {
+        ...mapped,
+        status: mapped.taskStatus,
+        supervisorName: directory.get(mapped.supervisorEngId)?.name ?? "—",
+        scopeRole: assignedProjectIds.has(mapped.projectId) ? "Main engineer" : "Task supervisor",
+      };
+    });
 
   const taskContextProjects = {};
-  for (const task of tasks) {
-    if (assignedIds.has(task.project) || taskContextProjects[task.project]) continue;
-    const project = state.projects.find((item) => item.id === task.project);
-    if (project) {
-      taskContextProjects[project.id] = {
-        id: project.id,
-        name: project.name,
-        location: project.location,
-        status: project.status,
-        mainEngineer: project.engineer,
+  for (const t of tasks) {
+    if (assignedProjectIds.has(t.projectId) || taskContextProjects[t.projectId]) continue;
+    const proj = state.projects.find((p) => p.id === t.projectId);
+    if (proj) {
+      taskContextProjects[proj.id] = {
+        id: proj.id,
+        displayRef: proj.displayRef ?? `PR-${proj.id}`,
+        name: proj.name,
+        location: proj.location,
+        status: proj.status,
+        leaderEngId: proj.leaderEngId,
+        mainEngineerName: directory.get(proj.leaderEngId)?.name ?? "—",
       };
     }
   }
 
-  const inspections = state.inspections.filter((item) => engineerPolicy.canViewInspection(item, engineer.name, state.projects.find(p => p.id === item.projectId)));
-  const stocks = state.stocks.filter((item) => assignedIds.has(item.site));
-  const materialRequests = state.materialRequests.filter((item) => assignedIds.has(item.project));
-  const surplusDeclarations = state.surplusDeclarations.filter((item) => assignedIds.has(item.project));
-  const incomingTransfers = state.incomingTransfers.filter((item) => assignedIds.has(item.to));
-  const progressReports = state.progressReports.filter((item) => assignedIds.has(item.projectId));
-
-  const conversations = state.conversations
-    .filter((thread) => thread.participants.includes(engineer.name))
-    .map((thread) => {
-      const contact = thread.participants.find((name) => name !== engineer.name) ?? "WASLA";
+  const inspections = state.inspections
+    .map((si) => mapSiteInspectionDto(si))
+    .filter((si) => {
+      const proj = state.projects.find((p) => p.id === si.projectId);
+      return engineerPolicy.canViewInspection(si, engineerId, proj);
+    })
+    .map((si) => {
+      const proj = state.projects.find((p) => p.id === si.projectId);
       return {
-        ...thread,
-        contact,
-        unread: Boolean(thread.unreadBy?.[engineer.name]),
-        messages: thread.messages.map((msg) => ({
-          ...msg,
-          receive: msg.author !== engineer.name,
-        })),
+        ...si,
+        projectName: proj?.name ?? `PR-${si.projectId}`,
+        location: proj?.location ?? "—",
+        conductorName: directory.get(si.condEngineerId)?.name ?? "—",
       };
     });
 
-  const visibleWorkerNames = new Set(tasks.map((task) => task.worker));
-  const crew = workers.filter((worker) => visibleWorkerNames.has(worker.name)).map(worker => ({ ...worker }));
-  const notifications = state.notifications.filter((item) => item.engineerId === engineerId);
+  const stocks = state.stocks
+    .filter((s) => assignedProjectIds.has(s.projectId))
+    .map((s) => {
+      const mapped = mapProjectStockDto(s);
+      const mat = materialsByCode[mapped.materialCode];
+      return {
+        ...mapped,
+        materialName: mat?.name ?? mapped.materialCode,
+        unit: mat?.unitOfMeasure ?? "",
+      };
+    });
+
+  const materialRequests = state.materialRequests
+    .filter((r) => assignedProjectIds.has(r.projectId))
+    .map((r) => mapProjectMaterialRequestDto(r));
+
+  const incomingTransfers = state.incomingTransfers
+    .map((t) => mapMaterialTransferDto(t))
+    .filter((t) => assignedProjectIds.has(t.destinationProjectId) || assignedProjectIds.has(t.sourceProjectId));
+
+  const visibleTaskIds = new Set(tasks.map((t) => t.id));
+  const crew = state.workers
+    .filter((w) => w.accStatus === "Active" && (assignedProjectIds.size > 0 ? (w.taskId == null || visibleTaskIds.has(w.taskId)) : visibleTaskIds.has(w.taskId)))
+    .map((w) => structuredClone(w));
+
+  const conversations = groupMessagesIntoThreads(state.messages, engineerId, directory);
+  const recipients = [
+    ...staffDirectory.filter((s) => s.userId !== engineerId),
+    ...state.workers.filter((w) => w.accStatus === "Active"),
+  ];
+
+  // Derive read-only activity summary directly from SQL entities (no Notification table in schema.txt).
+  const activityItems = [
+    ...tasks
+      .filter((t) => t.isOverdue)
+      .map((t) => ({ id: `eng-act-t-${t.id}`, kind: "tasks", recordId: t.id, title: `${t.displayRef} overdue · ${t.name}`, date: t.deadlineDate })),
+    ...inspections
+      .filter((i) => i.status !== "Completed")
+      .map((i) => ({ id: `eng-act-i-${i.id}`, kind: "inspections", recordId: i.id, title: `${i.displayRef} scheduled inspection`, date: i.date })),
+    ...materialRequests
+      .filter((r) => r.status === "Pending")
+      .map((r) => ({ id: `eng-act-r-${r.id}`, kind: "materialRequests", recordId: r.id, title: `${r.displayRef} pending review`, date: r.date })),
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   return immutableView({
     engineer,
@@ -145,331 +186,257 @@ export function engineerView(state, engineerId) {
     inspections,
     stocks,
     materialRequests,
-    surplusDeclarations,
     incomingTransfers,
-    progressReports,
-    conversations,
     crew,
-    notifications,
+    conversations,
+    recipients,
+    activityItems,
+    workers: structuredClone(state.workers),
+    engineers: structuredClone(engineerAccounts),
   });
 }
 
-const activityForAction = {
-  submitInspectionReport: ["inspections", "Inspection report submitted"],
-  requestInspectionReschedule: ["inspections", "Inspection date adjustment proposed"],
-  createTask: ["tasks", "Site task created"],
-  updateTask: ["tasks", "Task updated"],
-  logConsumption: ["materials", "Site material consumption logged"],
-  submitMaterialRequest: ["materialRequests", "Material request submitted for review"],
-  declareSurplus: ["surplus", "Material surplus declared for review"],
-  submitProgressReport: ["reports", "Daily progress report submitted"],
-  message: ["conversations", "Message sent"],
-};
-
-export function updateEngineerDemo(state, engineerId, command) {
-  const engineer = requireEngineer(engineerId);
-  state.stocks.forEach(stock => stockAllowance(state, stock));
-  const next = applyEngineerAction(state, engineer, command);
-  const activity = activityForAction[command.action];
-  if (!activity) return next;
-
-  const [kind, label] = activity;
-  const recordId = command.id ?? next._lastCreatedId ?? "";
-  const cleanState = { ...next };
-  delete cleanState._lastCreatedId;
-  return {
-    ...cleanState,
-    notifications: [
-      {
-        id: "EN-" + (200 + cleanState.notifications.length),
-        engineerId,
-        kind,
-        recordId,
-        title: recordId ? `${label} · ${recordId}` : label,
-        date: day(),
-        unread: false,
-      },
-      ...cleanState.notifications,
-    ],
-  };
+function resolveRecipientId(id, values, conversations) {
+  if (values?.recipientId != null && values.recipientId !== "") return Number(values.recipientId);
+  if (typeof id === "string" && id.startsWith("THREAD-")) return Number(id.slice("THREAD-".length));
+  const found = conversations.find((t) => t.id === id);
+  return found ? found.counterpartyId : Number(id);
 }
 
-function applyEngineerAction(state, engineer, { action, id, values = {} }) {
-  const findProject = (projectId) => state.projects.find((project) => project.id === projectId);
+export function updateEngineerDemo(state, engineerId, { action, id, values = {} }) {
+  requireEngineer(engineerId);
+  const directory = buildDirectoryMap(state.workers);
+  const findProject = (projectId) => state.projects.find((p) => p.id === Number(projectId));
+
   const requireManagedProject = (projectId) => {
     const project = findProject(projectId);
-    if (!project || !engineerPolicy.isMainEngineer(project, engineer.name)) {
+    if (!project || !engineerPolicy.isMainEngineer(project, engineerId)) {
       throw Error("Only the assigned Main Engineer can manage operations for this project.");
     }
     if (!engineerPolicy.isProjectActive(project)) {
-      throw Error(`Project ${project.id} is ${project.status} and is read-only until reactivated by an administrator.`);
+      throw Error(`Project PR-${project.id} is ${project.status} and is read-only.`);
     }
     return project;
   };
 
   switch (action) {
-    case "submitInspectionReport": {
-      const inspection = state.inspections.find((item) => item.id === id && item.engineer === engineer.name);
-      if (!engineerPolicy.canManageInspection(inspection, engineer.name, findProject(inspection?.projectId))) {
-        throw Error("This inspection is unavailable for reporting.");
+    case "completeInspection": {
+      const siId = requirePositiveId(id, "Site inspection");
+      const inspection = state.inspections.find((si) => si.id === siId);
+      const project = inspection ? findProject(inspection.projectId) : null;
+      if (!engineerPolicy.canCompleteInspection(inspection, engineerId, project)) {
+        throw Error("This inspection is unavailable for completion in your scope.");
       }
-      if (!inspectionResults.includes(values.result)) {
-        throw Error("Select an inspection result.");
-      }
-      const summary = required(values.summary, "Enter a technical inspection summary.");
+      const notes = optionalString(values.notes, "Inspection notes");
+      const estimatedCost = requireNonNegativeNumber(values.estimatedCost ?? inspection.estimatedCost, "Estimated cost");
       return {
         ...state,
-        inspections: state.inspections.map((item) =>
-          item === inspection ? { ...item, status: "Completed", result: values.result, summary } : item,
+        inspections: state.inspections.map((si) =>
+          si.id === siId ? { ...si, status: "Completed", notes, estimatedCost } : si,
         ),
       };
     }
 
-    case "requestInspectionReschedule": {
-      const inspection = state.inspections.find((item) => item.id === id && item.engineer === engineer.name);
-      if (!engineerPolicy.canManageInspection(inspection, engineer.name, findProject(inspection?.projectId))) {
-        throw Error("This inspection can no longer be rescheduled.");
-      }
-      const requestedDate = requireDate(values.requestedDate);
-      return {
-        ...state,
-        inspections: state.inspections.map((item) => (item === inspection ? { ...item, requestedDate } : item)),
-      };
-    }
+    case "requestInspectionReschedule":
+      throw Error("Inspection reschedule proposals are unsupported; update scheduled dates only with Administration approval.");
 
     case "createTask": {
-      const project = requireManagedProject(values.project);
-      const name = required(values.name, "Enter a task title.");
-      const workerName = required(values.worker, "Assign a worker from the site crew.");
-      if (!workers.some((worker) => worker.name === workerName)) {
-        throw Error("Choose a valid worker from the directory.");
+      const project = requireManagedProject(values.projectId ?? values.project);
+      const supervisorId = Number(values.supervisorEngId || engineerId);
+      if (!engineerAccounts.some((e) => e.userId === supervisorId)) {
+        throw Error("Choose a valid Engineer as Task Supervisor.");
       }
-      const due = requireDate(values.due);
-      const priority = values.priority === "High" ? "High" : "Normal";
-      const notes = typeof values.notes === "string" ? values.notes.trim() : "";
-      const newId = "TSK-" + (200 + state.tasks.length);
+      const clean = validateProjectTaskInput({
+        projectId: project.id,
+        name: values.name,
+        description: values.description,
+        startDate: values.startDate ?? day(),
+        deadlineDate: values.deadlineDate ?? values.due,
+        supervisorEngId: supervisorId,
+        taskStatus: "Pending",
+      });
+      const newTaskId = nextIntId(state.tasks);
       const newTask = {
-        id: newId,
-        project: project.id,
-        name,
-        supervisor: engineer.name,
-        worker: workerName,
-        due,
-        assigned: day(),
-        done: false,
-        status: "Pending",
-        priority,
-        notes,
+        id: newTaskId,
+        displayRef: `PT-${newTaskId}`,
+        projectId: clean.projectId,
+        name: clean.name,
+        description: clean.description,
+        startDate: clean.startDate,
+        deadlineDate: clean.deadlineDate,
+        taskStatus: clean.taskStatus,
+        supervisorEngId: clean.supervisorEngId,
       };
-      return {
-        ...state,
-        _lastCreatedId: newId,
-        tasks: [newTask, ...state.tasks],
-      };
+
+      let nextWorkers = state.workers;
+      if (values.workerUserId != null && values.workerUserId !== "") {
+        const wId = requirePositiveId(values.workerUserId, "Worker");
+        const target = state.workers.find((w) => w.userId === wId);
+        if (!target) throw Error("Worker not found.");
+        const assignment = validateWorkerTaskAssignment(
+          { taskId: newTaskId, assignmentDate: day() },
+          target,
+        );
+        nextWorkers = state.workers.map((w) =>
+          w.userId === wId
+            ? { ...w, taskId: assignment.taskId, assignmentDate: assignment.assignmentDate, availability: false }
+            : w,
+        );
+      }
+
+      return { ...state, tasks: [newTask, ...state.tasks], workers: nextWorkers };
     }
 
     case "updateTask": {
-      const task = state.tasks.find((item) => item.id === id);
-      const project = task ? findProject(task.project) : null;
-      if (!engineerPolicy.canUpdateTask(task, project, engineer.name)) {
-        throw Error("This task cannot be updated in its project's current state or your assigned role.");
+      const taskId = requirePositiveId(id, "Project task");
+      const task = state.tasks.find((t) => t.id === taskId);
+      const project = task ? findProject(task.projectId) : null;
+      if (!engineerPolicy.canUpdateTask(task, project, engineerId)) {
+        throw Error("This task cannot be updated in its project's current state or your scope.");
       }
-      const nextStatus = values.status ?? task.status;
+      const nextStatus = values.taskStatus ?? values.status ?? task.taskStatus;
       if (!taskStatuses.includes(nextStatus)) {
         throw Error("Choose a valid task status.");
       }
-      let nextWorker = task.worker;
-      if (values.worker && values.worker !== task.worker) {
-        if (!engineerPolicy.canReassignTask(task, project, engineer.name)) {
-          throw Error("Only the Main Engineer can reassign workers on this project.");
-        }
-        if (!workers.some((worker) => worker.name === values.worker)) {
-          throw Error("Choose a valid worker from the directory.");
-        }
-        nextWorker = values.worker;
-      }
-      const nextNotes = typeof values.notes === "string" ? values.notes.trim() : task.notes;
+      const nextDescription = values.description !== undefined
+        ? optionalString(values.description, "Task description")
+        : task.description;
       return {
         ...state,
-        tasks: state.tasks.map((item) =>
-          item === task
-            ? { ...item, status: nextStatus, done: nextStatus === "Completed", worker: nextWorker, notes: nextNotes }
-            : item,
+        tasks: state.tasks.map((t) =>
+          t.id === taskId ? { ...t, taskStatus: nextStatus, description: nextDescription } : t,
+        ),
+      };
+    }
+
+    case "assignWorkerTask": {
+      const workerUserId = requirePositiveId(values.workerUserId ?? id, "Worker");
+      const worker = state.workers.find((w) => w.userId === workerUserId);
+      if (!worker) throw Error("Worker not found.");
+
+      const nextTaskId = values.taskId == null || values.taskId === "" ? null : Number(values.taskId);
+      const task = nextTaskId != null ? state.tasks.find((t) => t.id === nextTaskId) : state.tasks.find((t) => t.id === worker.taskId);
+      if (nextTaskId != null && !task) throw Error("Target task not found.");
+      if (nextTaskId == null && !task) throw Error("Worker is not currently assigned to a task.");
+      const project = findProject(task.projectId);
+      if (!engineerPolicy.canReassignWorker(project, engineerId)) {
+        throw Error("Only the Main Engineer on an active project can assign or release workers.");
+      }
+
+      const clean = validateWorkerTaskAssignment(
+        { taskId: nextTaskId, assignmentDate: nextTaskId != null ? (values.assignmentDate ?? day()) : null },
+        worker,
+      );
+      return {
+        ...state,
+        workers: state.workers.map((w) =>
+          w.userId === workerUserId
+            ? {
+                ...w,
+                taskId: clean.taskId,
+                assignmentDate: clean.assignmentDate,
+                availability: clean.taskId == null ? w.accStatus === "Active" : false,
+              }
+            : w,
         ),
       };
     }
 
     case "logConsumption": {
-      const project = requireManagedProject(values.project);
-      const stock = state.stocks.find((item) => item.site === project.id && item.code === values.code);
+      const project = requireManagedProject(values.projectId ?? values.project);
+      const code = values.materialCode ?? values.code;
+      const stock = state.stocks.find((s) => s.projectId === project.id && s.materialCode === code);
       if (!stock) throw Error("This material is not allocated to the selected project.");
-      const qty = numeric(values.qty, "quantity");
-      if (!Number.isFinite(qty) || qty <= 0) throw Error("Enter a positive consumed quantity.");
-      const consumable = stockAllowance(state, stock);
-      if (qty > consumable) {
-        throw Error(`Consumed quantity cannot exceed unprotected site stock (${consumable}).`);
-      }
+      const clean = validateProjectStockConsumption(
+        { projectId: project.id, materialCode: code, delta: values.delta ?? values.qty },
+        stock,
+      );
       return {
         ...state,
-        _lastCreatedId: `${project.id}:${stock.code}`,
-        stocks: state.stocks.map((item) => (item === stock ? { ...item, consumed: item.consumed + qty } : item)),
+        stocks: state.stocks.map((s) =>
+          s === stock ? { ...s, consumedQuantity: clean.consumedQuantity } : s,
+        ),
       };
     }
 
     case "submitMaterialRequest": {
-      const project = requireManagedProject(values.project);
-      if (!materials.some((item) => item.code === values.code)) {
-        throw Error("Choose a valid material.");
+      const project = requireManagedProject(values.projectId ?? values.project);
+      const rawItems = Array.isArray(values.items)
+        ? values.items
+        : values.materialCode
+          ? [{ materialCode: values.materialCode, quantity: values.quantity }]
+          : [];
+      const clean = validateProjectMaterialRequestInput({
+        projectId: project.id,
+        priority: values.priority ?? "Normal",
+        date: values.date ?? day(),
+        neededByDate: values.neededByDate ?? values.neededBy,
+        notes: values.notes ?? values.reason,
+        items: rawItems,
+      });
+      for (const line of clean.items) {
+        if (!materialsCatalog.some((m) => m.code === line.materialCode)) {
+          throw Error(`Unknown material code ${line.materialCode}.`);
+        }
       }
-      const qty = numeric(values.qty, "quantity");
-      if (!Number.isFinite(qty) || qty <= 0) throw Error("Enter a positive requested quantity.");
-      const neededBy = requireDate(values.neededBy);
-      const reason = required(values.reason, "Provide a reason for the material request.");
-      const newId = "MR-" + (200 + state.materialRequests.length);
+      const nextId = nextIntId(state.materialRequests);
       return {
         ...state,
-        _lastCreatedId: newId,
         materialRequests: [
           {
-            id: newId,
-            project: project.id,
-            code: values.code,
-            qty,
-            fulfilled: 0,
-            status: "Pending review",
-            neededBy,
-            reason,
-            date: day(),
+            id: nextId,
+            displayRef: `PMR-${nextId}`,
+            projectId: clean.projectId,
+            status: "Pending",
+            priority: clean.priority,
+            date: clean.date,
+            neededByDate: clean.neededByDate,
+            notes: clean.notes,
+            items: clean.items,
           },
           ...state.materialRequests,
         ],
       };
     }
 
-    case "declareSurplus": {
-      const project = requireManagedProject(values.project);
-      const stock = state.stocks.find((item) => item.site === project.id && item.code === values.code);
-      if (!stock) throw Error("This material is not allocated to the selected project.");
-      const qty = numeric(values.qty, "quantity");
-      const maxUndeclared = stockAllowance(state, stock);
-      if (!Number.isFinite(qty) || qty <= 0) throw Error("Enter a positive surplus quantity.");
-      if (qty > maxUndeclared) {
-        throw Error(`Declared surplus cannot exceed undeclared available stock (${Math.max(0, maxUndeclared)}).`);
-      }
-      const newId = "SUR-" + (200 + state.surplusDeclarations.length);
+    case "updateProjectCompletion": {
+      const project = requireManagedProject(id ?? values.projectId);
+      const pct = requireNonNegativeNumber(values.completionPercent, "Completion percentage");
+      if (pct > 100) throw Error("Completion percentage must be between 0 and 100.");
       return {
         ...state,
-        _lastCreatedId: newId,
-        surplusDeclarations: [
-          {
-            id: newId,
-            project: project.id,
-            code: values.code,
-            qty,
-            date: day(),
-            status: "Pending review",
-            title: `Declare surplus ${values.code} (${project.name})`,
-          },
-          ...state.surplusDeclarations,
-        ],
+        projects: state.projects.map((p) =>
+          p.id === project.id ? { ...p, completionPercent: Number(pct.toFixed(2)) } : p,
+        ),
       };
     }
 
-    case "submitProgressReport": {
-      const project = requireManagedProject(values.projectId);
-      const reportDate = requireDate(values.date);
-      const summary = required(values.summary, "Describe the completed site work.");
-      const proposedCompletion = numeric(values.proposedCompletion, "completion percentage");
-      if (!Number.isFinite(proposedCompletion) || proposedCompletion < 0 || proposedCompletion > 100) {
-        throw Error("Proposed completion must be between 0 and 100.");
-      }
-      const crewCount = numeric(values.crewCount, "worker count");
-      if (!Number.isInteger(crewCount) || crewCount < 0) {
-        throw Error("Enter a valid non-negative crew count.");
-      }
-      const notes = typeof values.notes === "string" ? values.notes.trim() : "";
-      const newId = "PRG-" + (200 + state.progressReports.length);
-      return {
-        ...state,
-        _lastCreatedId: newId,
-        progressReports: [
-          {
-            id: newId,
-            projectId: project.id,
-            author: engineer.name,
-            date: reportDate,
-            summary,
-            officialCompletionAtSubmission: project.officialCompletion,
-            proposedCompletion: Math.round(proposedCompletion),
-            crewCount,
-            notes,
-            attachment: values.attachment || null,
-            status: "Pending review",
-            isDemoSample: false,
-          },
-          ...state.progressReports,
-        ],
-      };
-    }
+    case "declareSurplus":
+      throw Error("Material surplus declarations are not supported in the approved database schema.");
+
+    case "submitProgressReport":
+      throw Error("Daily progress report history tables do not exist in WASLA_DB; update Project.Pcompletion_percent directly.");
 
     case "message": {
-      const thread = state.conversations.find((item) => item.id === id && item.participants.includes(engineer.name));
-      if (!thread) throw Error("This conversation is unavailable in your demo workspace.");
-      const text = required(values.text, "Write a message.");
-      if (text.length > 2000) throw Error("Write a message of 1–2000 characters.");
-      const message = {
-        id: thread.id + "-" + thread.messages.length,
-        author: engineer.name,
-        date: new Date().toISOString(),
-        text,
+      const conversations = groupMessagesIntoThreads(state.messages, engineerId, directory);
+      const recipientId = resolveRecipientId(id, values, conversations);
+      if (!directory.has(recipientId)) throw Error("Choose a valid WASLA recipient.");
+      const clean = validateMessageInput({
+        senderId: engineerId,
+        recipientId,
+        subject: values.subject,
+        body: values.text ?? values.body,
+      });
+      const nextMsg = {
+        id: nextIntId(state.messages),
+        subject: clean.subject,
+        body: clean.body,
+        sentTime: new Date().toISOString().slice(0, 19) + "Z",
+        senderId: clean.senderId,
+        recipientId: clean.recipientId,
       };
-      return {
-        ...state,
-        conversations: state.conversations.map((item) =>
-          item === thread
-            ? {
-                ...item,
-                unreadBy: { ...item.unreadBy, [engineer.name]: false },
-                messages: [...item.messages, message],
-              }
-            : item,
-        ),
-      };
+      return { ...state, messages: [...state.messages, nextMsg] };
     }
-
-    case "readConversation": {
-      const thread = state.conversations.find((item) => item.id === id && item.participants.includes(engineer.name));
-      if (!thread) throw Error("This conversation is unavailable.");
-      return {
-        ...state,
-        conversations: state.conversations.map((item) =>
-          item === thread ? { ...item, unreadBy: { ...item.unreadBy, [engineer.name]: false } } : item,
-        ),
-      };
-    }
-
-    case "notification": {
-      const notice = state.notifications.find((item) => item.id === id && item.engineerId === engineer.id);
-      if (!notice || !notificationTarget(engineerView(state, engineer.id), notice)) throw Error("This notification is unavailable.");
-      return {
-        ...state,
-        notifications: state.notifications.map((item) => (item === notice ? { ...item, unread: false } : item)),
-      };
-    }
-
-    case "notifications":
-      return {
-        ...state,
-        notifications: state.notifications.map((item) =>
-          item.engineerId === engineer.id ? { ...item, unread: false } : item,
-        ),
-      };
-
-    case "preferences":
-      return {
-        ...state,
-        preferences: { ...state.preferences, [engineer.id]: values },
-      };
 
     default:
       throw Error("This action is unavailable.");

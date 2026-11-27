@@ -72,6 +72,6 @@ function AppRoutes() {
   if (!admin && !client && !engineer && !worker) return <AuthEntry />;
   const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : WorkerPage;
   return <Suspense fallback={<p role="status">Loading workspace…</p>}>
-    {engineer || worker ? <WorkerDemoSession><Workspace /></WorkerDemoSession> : <Workspace />}
+    {worker ? <WorkerDemoSession><Workspace /></WorkerDemoSession> : <Workspace />}
   </Suspense>;
 }
