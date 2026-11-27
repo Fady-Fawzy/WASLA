@@ -361,11 +361,10 @@ function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitc
               section === "messages" ? <Messages {...props} /> :
               ["profile", "settings"].includes(section) ? <Account section={section} {...props} /> :
               section === "unsupported-payments" ? (
-                <Panel title="Client payments are not supported by WASLA_DB">
+                <Panel title="Client payments unavailable">
                   <div className="ad-detail-body">
                     <p>
-                      In the approved SQL Server schema (<code>dbo.Payment</code>), payments are tied strictly to accepted{" "}
-                      <code>SupplierOffer</code> records and verifying Administrators. Client-to-WASLA payment records do not exist in this schema.
+                      In the approved database schema, payment records apply strictly to accepted supplier material offers verified by WASLA Administration. Client-side payment submissions are omitted.
                     </p>
                     <Link className="ad-primary cl-fit" to="/client">Return to overview</Link>
                   </div>

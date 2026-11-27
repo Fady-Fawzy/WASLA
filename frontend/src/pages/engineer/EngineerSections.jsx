@@ -203,7 +203,7 @@ export function Projects({ data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Assigned Projects</h1>
-          <p>Projects where you are Leader_eng_id (Main Engineer). On-hold and completed projects stay visible but read-only.</p>
+          <p>Projects where you are assigned as Main Engineer. On-hold and completed projects stay visible but read-only.</p>
         </div>
       </header>
       <Panel title={`${tab} projects`} extra={<span className="ws-portal-record-total">{rows.length} of {data.assignedProjects.length}</span>}>
