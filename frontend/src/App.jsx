@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
+import { AuthProvider } from "./context/AuthContext";
 import { plannedAreas } from "./routes/plannedAreas";
 import LogoIntro from "./components/auth/LogoIntro";
 import AuthLayout from "./pages/auth/AuthLayout";
@@ -50,6 +51,14 @@ function AuthEntry() {
 }
 
 export default function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  );
+}
+
+function AppRoutes() {
   const admin = useMatch("/admin/*");
   const client = useMatch("/client/*");
   const engineer = useMatch("/engineer/*");

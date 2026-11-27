@@ -1,16 +1,16 @@
-// Collects public account details and the fields required for each account type.
+// Collects schema-aligned registration details for Client and Supplier accounts.
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Loader2, LockKeyhole, Mail, Truck, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, FileText, Loader2, LockKeyhole, Mail, MapPin, Phone, Truck, UserRound } from "lucide-react";
+import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import PasswordToggle from "./PasswordToggle";
 
-const TEXT_LIMIT = 250;
-const PASSWORD_GUIDANCE = "Use at least 10 characters, including a letter and a number.";
+const PASSWORD_GUIDANCE = "Use 10–128 characters, including at least one letter and one number.";
 const PASSWORD_PATTERN = String.raw`(?=.*\p{L})(?=.*\p{Nd}).{10,128}`;
 const NON_BLANK = String.raw`.*\S.*`;
 const ACCOUNT_TYPES = [
-  { value: "Client", label: "Client", description: "Start and manage construction projects.", icon: Building2 },
-  { value: "Supplier", label: "Supplier", description: "Apply to supply materials to WASLA projects.", icon: Truck },
-  { value: "Applicant", label: "Job applicant", description: "Apply as an engineer, worker or administrative staff member.", icon: BriefcaseBusiness },
+  { value: "Client", label: "Client", description: "Submit work requests and manage approved construction projects.", icon: Building2 },
+  { value: "Supplier", label: "Supplier", description: "Respond to company material requests with formal supplier offers.", icon: Truck },
+  { value: "Applicant", label: "Job applicant", description: "Unsupported in current schema — staff accounts are created by WASLA Administration.", icon: BriefcaseBusiness, unsupported: true },
 ];
 
 function RegistrationField({
@@ -40,34 +40,19 @@ function RegistrationField({
 function registrationDetails(form, accountType) {
   const fields = new FormData(form);
   const text = (name) => (fields.get(name) ?? "").trim();
-  const details = {
+  const base = {
     name: text("name"),
     email: text("email"),
     password: fields.get("password"),
     phone: text("phone"),
     type: accountType,
+    address: text("address"),
   };
-
-  if (accountType === "Client") {
-    return {
-      ...details,
-      clientType: text("clientType"),
-      companyName: text("companyName"),
-      address: text("address"),
-    };
-  }
 
   if (accountType === "Supplier") {
-    return { ...details, companyName: text("companyName"), address: text("address") };
+    return { ...base, taxRegNo: text("taxRegNo") };
   }
-
-  return {
-    ...details,
-    position: text("position"),
-    skills: text("skills"),
-    experience: Number(text("experience")),
-    coverLetter: text("coverLetter"),
-  };
+  return base;
 }
 
 function validateRegistration(form) {
@@ -101,7 +86,6 @@ function focusField(field) {
 export default function SignUpForm({ onSubmit }) {
   const [step, setStep] = useState("type");
   const [accountType, setAccountType] = useState("");
-  const [clientType, setClientType] = useState("Individual");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -111,7 +95,7 @@ export default function SignUpForm({ onSubmit }) {
   const pendingInvalidField = useRef(null);
   const previousStep = useRef(step);
   const choosingType = step === "type";
-  const submitsApplication = accountType !== "Client";
+  const isSupplier = accountType === "Supplier";
   const accountLabel = ACCOUNT_TYPES.find(({ value }) => value === accountType)?.label;
 
   useLayoutEffect(() => {
@@ -151,6 +135,13 @@ export default function SignUpForm({ onSubmit }) {
         form.querySelector("[name=type]").focus();
         return;
       }
+      if (accountType === "Applicant") {
+        setNotice({
+          error: true,
+          message: "Job applicant registration is unsupported by the approved 29-table SQL schema. Administrator, Engineer, and Worker accounts are provisioned by WASLA Administration.",
+        });
+        return;
+      }
       setStep("details");
       return;
     }
@@ -164,7 +155,7 @@ export default function SignUpForm({ onSubmit }) {
     }
 
     if (typeof onSubmit !== "function") {
-      setNotice({ message: submitsApplication ? "Application submission is not connected yet." : "Account creation is not connected yet." });
+      setNotice({ message: "Registration is currently unavailable." });
       return;
     }
 
@@ -173,19 +164,22 @@ export default function SignUpForm({ onSubmit }) {
     setNotice(null);
 
     try {
-      await onSubmit(details);
+      const result = await onSubmit(details);
       form.reset();
       setAccountType("");
-      setClientType("Individual");
       setShowPassword(false);
       setStep("type");
-      setNotice({ message: submitsApplication ? "Your application was submitted." : "Your registration was submitted." });
-    } catch {
+      setNotice({
+        message: typeof result?.message === "string"
+          ? result.message
+          : isSupplier
+            ? "Supplier registration submitted with Pending status."
+            : "Client registration submitted with Pending status.",
+      });
+    } catch (error) {
       setNotice({
         error: true,
-        message: submitsApplication
-          ? "We couldn’t submit your application. Please try again."
-          : "We couldn’t create your account. Please try again.",
+        message: error?.message || "We couldn’t complete your registration. Please try again.",
       });
     } finally {
       setIsSubmitting(false);
@@ -194,7 +188,6 @@ export default function SignUpForm({ onSubmit }) {
 
   function selectAccountType(event) {
     setAccountType(event.target.value);
-    setClientType("Individual");
     setErrors({});
     setNotice(null);
   }
@@ -263,12 +256,24 @@ export default function SignUpForm({ onSubmit }) {
       <fieldset className="signup-fields" hidden={choosingType} disabled={choosingType || isSubmitting}>
         <div className="signup-pair">
           <RegistrationField
-            name="name" label="Full name" icon={UserRound} autoComplete="name"
-            maxLength={TEXT_LIMIT} pattern={NON_BLANK} error={errors.name} required
+            name="name"
+            label={isSupplier ? "Supplier name" : "Full name"}
+            icon={UserRound}
+            autoComplete={isSupplier ? "organization" : "name"}
+            maxLength={FIELD_LIMITS.Uname}
+            pattern={NON_BLANK}
+            error={errors.name}
+            required
           />
           <RegistrationField
-            name="email" label="Email address" icon={Mail} type="email"
-            autoComplete="email" maxLength={TEXT_LIMIT} error={errors.email} required
+            name="email"
+            label="Email address"
+            icon={Mail}
+            type="email"
+            autoComplete="email"
+            maxLength={FIELD_LIMITS.Uemail}
+            error={errors.email}
+            required
           />
         </div>
 
@@ -279,7 +284,7 @@ export default function SignUpForm({ onSubmit }) {
             icon={LockKeyhole}
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
-            maxLength={128}
+            maxLength={FIELD_LIMITS.UpasswordMax}
             pattern={PASSWORD_PATTERN}
             title={PASSWORD_GUIDANCE}
             aria-describedby="signup-password-hint"
@@ -293,66 +298,57 @@ export default function SignUpForm({ onSubmit }) {
             )}
           />
           <RegistrationField
-            name="confirmPassword" label="Confirm password" type="password"
-            autoComplete="new-password" maxLength={128} error={errors.confirmPassword} required
+            name="confirmPassword"
+            label="Confirm password"
+            type="password"
+            autoComplete="new-password"
+            maxLength={FIELD_LIMITS.UpasswordMax}
+            error={errors.confirmPassword}
+            required
           />
         </div>
         <p className="signup-hint" id="signup-password-hint">{PASSWORD_GUIDANCE}</p>
 
-        {accountType === "Client" && (
-          <div className="signup-pair">
-            <RegistrationField
-              name="clientType" label="Client type" as="select" value={clientType}
-              onChange={(event) => setClientType(event.target.value)} error={errors.clientType} required
-            >
-              <option value="Individual">Individual</option>
-              <option value="Corporate">Company or organization</option>
-            </RegistrationField>
-            {clientType === "Corporate" && (
-              <RegistrationField name="companyName" label="Company name" autoComplete="organization" maxLength={TEXT_LIMIT} optional />
-            )}
-          </div>
+        {isSupplier && (
+          <RegistrationField
+            name="taxRegNo"
+            label="Tax registration number"
+            icon={FileText}
+            maxLength={FIELD_LIMITS.Stax_reg_no}
+            pattern={NON_BLANK}
+            error={errors.taxRegNo}
+            required
+          />
         )}
 
-        {accountType === "Supplier" && (
-          <div className="signup-role-details" key="supplier-company">
-            <RegistrationField
-              name="companyName" label="Company name" autoComplete="organization"
-              maxLength={TEXT_LIMIT} pattern={NON_BLANK} aria-describedby="signup-supplier-hint" error={errors.companyName} required
-            />
-            <p className="signup-hint" id="signup-supplier-hint">WASLA reviews supplier applications before granting supplier access.</p>
-          </div>
-        )}
+        <RegistrationField
+          key={accountType || "address"}
+          name="address"
+          label={isSupplier ? "Business address" : "Address"}
+          icon={MapPin}
+          autoComplete="street-address"
+          maxLength={FIELD_LIMITS.Caddress}
+          pattern={NON_BLANK}
+          error={errors.address}
+          required
+        />
 
-        {accountType === "Applicant" && (
-          <div className="signup-role-details">
-            <RegistrationField
-              name="position" label="Position" as="select" defaultValue=""
-              aria-describedby="signup-position-hint" error={errors.position} required
-            >
-              <option value="" disabled>Select a position</option>
-              <option value="Engineer">Engineer</option>
-              <option value="Worker">Worker</option>
-              <option value="Administrative">Administrative staff</option>
-            </RegistrationField>
-            <p className="signup-hint" id="signup-position-hint">WASLA reviews job applications before granting staff access.</p>
-          </div>
-        )}
+        <p className="signup-hint">
+          New registrations start in <strong>Pending</strong> status until reviewed by a WASLA Administrator.
+        </p>
 
         <details className="signup-additional">
           <summary>Additional details <span className="signup-optional">Optional</span></summary>
           <div className="signup-role-details">
-            <RegistrationField name="phone" label="Phone number" type="tel" autoComplete="tel" maxLength={TEXT_LIMIT} />
-            {(accountType === "Client" || accountType === "Supplier") && (
-              <RegistrationField key={accountType} name="address" label="Address" autoComplete="street-address" maxLength={TEXT_LIMIT} />
-            )}
-            {accountType === "Applicant" && (
-              <>
-                <RegistrationField name="skills" label="Skills" maxLength={TEXT_LIMIT} />
-                <RegistrationField name="experience" label="Years of experience" type="number" min={0} max={60} error={errors.experience} />
-                <RegistrationField name="coverLetter" label="Cover letter" as="textarea" rows={3} maxLength={4000} />
-              </>
-            )}
+            <RegistrationField
+              name="phone"
+              label="Phone number"
+              icon={Phone}
+              type="tel"
+              autoComplete="tel"
+              maxLength={FIELD_LIMITS.Uphone_number}
+              error={errors.phone}
+            />
           </div>
         </details>
       </fieldset>
@@ -365,9 +361,9 @@ export default function SignUpForm({ onSubmit }) {
         )}
         <button type="submit" className="signin-button" disabled={isSubmitting}>
           {isSubmitting ? (
-            <><Loader2 size={18} className="signin-spinner" aria-hidden="true" /> {submitsApplication ? "Sending application…" : "Creating account…"}</>
+            <><Loader2 size={18} className="signin-spinner" aria-hidden="true" /> Submitting…</>
           ) : (
-            <>{choosingType ? "Continue" : submitsApplication ? "Send application" : "Create account"} <ArrowRight size={18} aria-hidden="true" /></>
+            <>{choosingType ? "Continue" : isSupplier ? "Submit supplier registration" : "Create client account"} <ArrowRight size={18} aria-hidden="true" /></>
           )}
         </button>
       </div>

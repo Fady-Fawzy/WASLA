@@ -1,11 +1,12 @@
 // Renders the sign-in fields, client-side validation, and form feedback.
 import { useRef, useState } from "react";
 import { Mail, LockKeyhole, ArrowRight, Loader2 } from "lucide-react";
+import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import PasswordToggle from "./PasswordToggle";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function LoginForm({ onSubmit, onForgotPassword }) {
+function LoginForm({ onSubmit, onForgotPassword, sessionError = "", isDevPreview = false }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -23,6 +24,8 @@ function LoginForm({ onSubmit, onForgotPassword }) {
 
     if (!trimmedEmail) {
       nextErrors.email = "Enter your email address.";
+    } else if (trimmedEmail.length > FIELD_LIMITS.Uemail) {
+      nextErrors.email = `Email address cannot exceed ${FIELD_LIMITS.Uemail} characters.`;
     } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
       nextErrors.email = "Enter a valid email address.";
     }
@@ -75,9 +78,10 @@ function LoginForm({ onSubmit, onForgotPassword }) {
 
     try {
       await onSubmit({ email: trimmedEmail, password, rememberMe });
+      setPassword("");
     } catch (error) {
       setNotice({
-        type: "error",
+        type: error?.isPendingBackend ? "info" : "error",
         message: error?.message || "Unable to sign in. Please try again.",
       });
     } finally {
@@ -85,17 +89,30 @@ function LoginForm({ onSubmit, onForgotPassword }) {
     }
   }
 
-  function handleForgotPassword() {
-    if (typeof onForgotPassword === "function") {
-      onForgotPassword(email.trim());
+  async function handleForgotPassword() {
+    if (typeof onForgotPassword !== "function") {
+      setNotice({
+        type: "info",
+        message: "Password recovery is not connected yet.",
+      });
       return;
     }
 
-    setNotice({
-      type: "info",
-      message: "Password recovery is not connected yet.",
-    });
+    try {
+      await onForgotPassword(email.trim());
+      setNotice({
+        type: "info",
+        message: "If this email is registered, recovery instructions follow the Backend auth policy.",
+      });
+    } catch (error) {
+      setNotice({
+        type: error?.isPendingBackend ? "info" : "error",
+        message: error?.message || "Password recovery is currently unavailable.",
+      });
+    }
   }
+
+  const displayedNotice = notice ?? (sessionError ? { type: "error", message: sessionError } : null);
 
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -118,6 +135,7 @@ function LoginForm({ onSubmit, onForgotPassword }) {
               inputMode="email"
               placeholder="you@example.com"
               autoComplete="email"
+              maxLength={FIELD_LIMITS.Uemail}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -148,6 +166,7 @@ function LoginForm({ onSubmit, onForgotPassword }) {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
+              maxLength={FIELD_LIMITS.UpasswordMax}
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
@@ -211,12 +230,21 @@ function LoginForm({ onSubmit, onForgotPassword }) {
       </button>
 
       <p
-        className={`signin-notice${notice ? ` signin-notice--${notice.type}` : ""}`}
-        role={notice?.type === "error" ? "alert" : "status"}
-        aria-live={notice?.type === "error" ? "assertive" : "polite"}
+        className={`signin-notice${displayedNotice ? ` signin-notice--${displayedNotice.type}` : ""}`}
+        role={displayedNotice?.type === "error" ? "alert" : "status"}
+        aria-live={displayedNotice?.type === "error" ? "assertive" : "polite"}
       >
-        {notice?.message || ""}
+        {displayedNotice?.message || ""}
       </p>
+
+      {isDevPreview && (
+        <p className="signup-hint">
+          Dev preview accounts (any password): <code>nour.hassan@wasla.example</code> (Admin),{" "}
+          <code>projects@northline.example</code> (Client), <code>omar.sami@wasla.example</code> (Engineer),{" "}
+          <code>sales@atlas.example</code> (Supplier), <code>tarek.zaki@wasla.example</code> (Worker). Blocked checks:{" "}
+          <code>office@stoneworks.example</code> (Pending), <code>hany.samir@wasla.example</code> (Inactive).
+        </p>
+      )}
     </form>
   );
 }
