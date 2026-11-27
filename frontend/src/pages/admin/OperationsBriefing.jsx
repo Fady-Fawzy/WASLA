@@ -11,17 +11,17 @@ import {
   MapPin,
 } from "lucide-react";
 import sitePhoto from "../../assets/construction-sunset.webp";
-import { day, tasks } from "./demoData";
+import { day, tasks as defaultTasks } from "./demoData";
 import { can, dateText, money, pending } from "./operations";
 import { adminPath } from "./navigation";
 
-function ProjectBrief({ projects, open }) {
+function ProjectBrief({ projects, taskList, open }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const project = projects[selected] ?? projects[0];
   if (!project) return null;
-  const remaining = tasks
-    .filter((t) => t.project === project.id && !t.done)
+  const remaining = taskList
+    .filter((t) => t.project === project.id && !t.done && t.status !== "Completed")
     .sort((a, b) => a.due.localeCompare(b.due));
   const next = remaining[0];
   const change = (step) => setSelected((selected + step + projects.length) % projects.length);
@@ -126,7 +126,7 @@ export default function OperationsBriefing({ db, profile, records, jump, open })
         </Link>
       </div>
       {can(profile, "Projects") ? (
-        <ProjectBrief projects={db.projects} open={open} />
+        <ProjectBrief projects={db.projects} taskList={db.tasks ?? defaultTasks} open={open} />
       ) : (
         <section className="ad-site-brief ad-finance-brief" aria-label="Payment briefing">
           <small>Awaiting verification</small>

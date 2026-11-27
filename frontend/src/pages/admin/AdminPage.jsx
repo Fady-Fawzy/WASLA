@@ -1,4 +1,4 @@
-// This page connects the admin navigation, overview and local demo state.
+// This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -18,13 +18,27 @@ import {
   Menu,
   Search,
 } from "lucide-react";
+import WorkspaceGate from "../../components/common/WorkspaceGate";
+import { Dialog, Panel } from "../../components/DashboardUI";
+import { useAuth } from "../../context/AuthContext";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
+import {
+  accountService,
+  complaintService,
+  inspectionService,
+  inventoryService,
+  messageService,
+  paymentService,
+  procurementService,
+  projectService,
+} from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand } from "../../services/demoWorkspace";
 import logo from "../../assets/wasla-auth-logo.webp";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
 import { clients, day, kinds, materials, staff, suppliers } from "./demoData";
 import { can, dateText, pending, profiles } from "./operations";
-import { adminPath, groups } from "./navigation";
+import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
 import { ReviewQueue } from "./Reviews";
 import {
   Metrics,
@@ -37,7 +51,6 @@ import {
 import Reports from "./Reports";
 import { Module } from "./Modules";
 import { Details } from "./Details";
-import { Dialog } from "../../components/DashboardUI";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
@@ -150,9 +163,9 @@ function GlobalSearch({ projects, records, profile, open }) {
     ...records.map((r) => ["record", r.id, r.title + " · " + r.who]),
     ...(can(profile, "People")
       ? [
-          ...clients.map((c) => ["client", c.name, c.type]),
-          ...staff.map((s) => ["staff", s.name, s.specialty]),
-          ...suppliers.map((s) => ["supplier", s.name, s.contact]),
+          ...clients.map((c) => ["client", c.name, c.address]),
+          ...staff.map((s) => ["staff", s.name, `${s.role} · ${s.specialty}`]),
+          ...suppliers.map((s) => ["supplier", s.name, `${s.taxRegNo} · ${s.address}`]),
         ]
       : []),
     ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name]) : []),
@@ -248,23 +261,84 @@ function GlobalSearch({ projects, records, profile, open }) {
     </>
   );
 }
+
 export default function AdminPage() {
+  const auth = useAuth();
+
+  if (auth.mode === "api") {
+    if (auth.status === "loading") return <WorkspaceGate kind="loading" />;
+    if (auth.status !== "authenticated" || !auth.user) return <WorkspaceGate kind="sign-in-required" detail={auth.error || undefined} />;
+    if (auth.user.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
+    if (auth.user.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
+    if (auth.user.role !== "Administrator") return <WorkspaceGate kind="role-restricted" />;
+    return <AdminApiShell auth={auth} />;
+  }
+
+  if (auth.user?.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
+  if (auth.user?.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
+  return <AdminPreviewShell auth={auth} />;
+}
+
+function AdminApiShell({ auth }) {
+  const resource = useAsyncResource(async (signal) => {
+    const [accounts, projPage, inspPage, matPage, warPage, cmrPage, payPage, cmpPage, threads] = await Promise.all([
+      accountService.listAccounts({ mode: "api", signal }),
+      projectService.listProjects({ mode: "api", signal }),
+      inspectionService.listInspections({ mode: "api", signal }),
+      inventoryService.listMaterials({ mode: "api", signal }),
+      inventoryService.listWarehouses({ mode: "api", signal }),
+      procurementService.listCompanyMaterialRequests({ mode: "api", signal }),
+      paymentService.listPayments({ mode: "api", signal }),
+      complaintService.listComplaints({ mode: "api", signal }),
+      messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
+    ]);
+    return {
+      users: accounts.items,
+      projects: projPage.items,
+      inspections: inspPage.items,
+      materials: matPage.items,
+      warehouses: warPage.items,
+      companyRequests: cmrPage.items,
+      payments: payPage.items,
+      complaints: cmpPage.items,
+      conversations: threads,
+    };
+  }, [auth.user.userId]);
+
+  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  if (resource.error) {
+    return (
+      <WorkspaceGate
+        kind={resource.error.isPendingBackend ? "pending-backend" : "sign-in-required"}
+        detail={resource.error.message}
+        secondaryAction={<button type="button" className="ad-secondary" onClick={resource.reload}>Retry connection</button>}
+      />
+    );
+  }
+  return <WorkspaceGate kind="pending-backend" detail="Connected endpoints await full admin mutation handlers." />;
+}
+
+function AdminPreviewShell({ auth }) {
   const { pathname } = useLocation();
   const navigate = useNavigate(),
     reduced = useReducedMotion();
+  const initialProfileKey = auth.user?.role === "Administrator" && auth.user?.administrator?.department === "Finance" ? "finance" : "ceo";
   const [db, setDb] = useState(() => createDemoWorkspace("admin")),
-    [profileKey, setProfileKey] = useState("ceo"),
+    [profileKey, setProfileKey] = useState(initialProfileKey),
     [selection, setSelection] = useState(null),
     [mobile, setMobile] = useState(false),
     [notice, setNotice] = useState("");
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
   const profile = profiles[profileKey];
+  const normalizedPath = pathname.replace(/\/$/, "");
+  const legacyNotice = legacyUnsupportedPaths[normalizedPath];
   const current =
-    groups.flatMap((g) => g[2]).find((l) => adminPath(l) === pathname.replace(/\/$/, "")) ?? "Unknown page";
+    groups.flatMap((g) => g[2]).find((l) => adminPath(l) === normalizedPath) ?? (legacyNotice ? legacyNotice.title : "Unknown page");
   const overview = current === "Overview";
-  const permitted = overview || groups.some(([g, , labels]) => labels.includes(current) && can(profile, g));
-  const records = db.records.filter((r) => can(profile, kinds[r.kind][1]));
+  const permitted = overview || Boolean(legacyNotice) || groups.some(([g, , labels]) => labels.includes(current) && can(profile, g));
+  const records = db.records.filter((r) => kinds[r.kind] && can(profile, kinds[r.kind][1]));
+
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1));
     if (target) target.scrollIntoView();
@@ -288,7 +362,7 @@ export default function AdminPage() {
       type,
       id,
       reviewIds,
-      person: type === "staff" ? staff.find((s) => s.name === id) : undefined,
+      person: type === "staff" ? (db.users ?? staff).find((s) => s.name === id) : undefined,
     });
   }
   function closeDetails() {
@@ -382,6 +456,16 @@ export default function AdminPage() {
                     <small>{p.role}</small>
                   </button>
                 ))}
+                {auth.user && (
+                  <button
+                    onClick={() => {
+                      profileMenu.current.open = false;
+                      auth.signOut();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                )}
               </div>
             </details>
           </div>
@@ -422,13 +506,35 @@ export default function AdminPage() {
                 {can(profile, "Management") && <Reports db={db} />}
               </motion.div>
             </>
+          ) : legacyNotice ? (
+            <>
+              <h1>{legacyNotice.title}</h1>
+              <Panel title="Schema boundary notice">
+                <div className="ad-detail-body">
+                  <p className="ad-empty">{legacyNotice.message}</p>
+                  <Link className="ad-primary" to={legacyNotice.targetPath}>{legacyNotice.targetLabel}</Link>
+                </div>
+              </Panel>
+            </>
           ) : (
             <>
               <h1>{current}</h1>
               <div className="ad-stack">
                 {permitted ? (
-                  <Module key={current + profileKey} name={current} db={db} open={open} profile={profile}
-                    command={command => setDb(executeDemoCommand("admin", db, profile, command))} />
+                  <Module
+                    key={current + profileKey}
+                    name={current}
+                    db={db}
+                    open={open}
+                    profile={profile}
+                    command={(command) => {
+                      const next = executeDemoCommand("admin", db, profile, command);
+                      setDb(next);
+                      if (command.action === "setAccountStatus") {
+                        setNotice(`Account #${command.id} set to ${command.status}.`);
+                      }
+                    }}
+                  />
                 ) : (
                   <p className="ad-empty">
                     This page is unavailable for this demo profile.{" "}
@@ -439,17 +545,23 @@ export default function AdminPage() {
             </>
           )}
           <footer className="ad-footer">
-            WASLA Administration <span>Demonstration data · Changes last until refresh</span>
+            WASLA Administration <span>Development Schema Preview · In-memory only (not persisted to SQL Server)</span>
           </footer>
         </main>
       </div>
-      <PhoneNavigation items={[
-        { label: "Overview", icon: LayoutDashboard, to: adminPath("Overview") },
-        ...(can(profile, "Projects")
-          ? [{ label: "Projects", icon: Building2, to: adminPath("Projects") }]
-          : can(profile, "Finance") ? [{ label: "Payments", icon: Wallet, to: adminPath("Payments") }] : []),
-        { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox" },
-      ]} onMenu={() => setMobile(true)} menuOpen={mobile} />
+      <PhoneNavigation
+        items={[
+          { label: "Overview", icon: LayoutDashboard, to: adminPath("Overview") },
+          ...(can(profile, "Projects")
+            ? [{ label: "Projects", icon: Building2, to: adminPath("Projects") }]
+            : can(profile, "Finance")
+              ? [{ label: "Payments", icon: Wallet, to: adminPath("Payments") }]
+              : []),
+          { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox" },
+        ]}
+        onMenu={() => setMobile(true)}
+        menuOpen={mobile}
+      />
       {selection?.type === "inbox" ? (
         <ReviewInbox records={records} open={open} close={closeDetails} />
       ) : (

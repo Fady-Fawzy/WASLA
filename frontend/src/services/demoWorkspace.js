@@ -30,19 +30,21 @@ export function executeDemoCommand(role, state, actor, command) {
   if (role === "supplier") return updateSupplierDemo(state, actor, command);
   if (role === "worker") return updateWorkerDemo(state, actor, command);
   if (role !== "admin") throw Error("This workspace is not implemented.");
-  const { id, action, text, offer } = command;
+  const { id, action, text, subject, offer, status } = command;
+  if (action === "setAccountStatus") return applyAction(state, actor, id, "Set account status", status);
   if (!["readMessage", "sendMessage"].includes(action)) return applyAction(state, actor, id, action, offer);
   const message = state.messages.find(row => row.id === id);
   if (!can(actor, "Communication") || !message || ![message.from, message.to].includes(actor.name))
     throw Error("This conversation is unavailable for this demo profile.");
   const body = typeof text === "string" ? text.trim() : "";
-  if (action === "sendMessage" && (!body || body.length > 2000)) throw Error("Write a message of 1–2000 characters.");
+  const cleanSubject = typeof subject === "string" && subject.trim() ? subject.trim().slice(0, 255) : (message.subject ?? message.name);
+  if (action === "sendMessage" && (!cleanSubject || !body || body.length > 2000)) throw Error("Enter a subject and message of 1–2000 characters.");
   const recipient = actor.name === message.to ? message.from : message.to;
   const date = new Date().toISOString();
   return { ...state, messages: state.messages.map(row => row !== message ? row : {
     ...row, unread: false,
-    ...(action === "sendMessage" ? { body, date, thread: [...row.thread,
-      { id: row.id + "-" + row.thread.length, from: actor.name, to: recipient, date, text: body }] } : {}),
+    ...(action === "sendMessage" ? { subject: cleanSubject, body, date, thread: [...row.thread,
+      { id: row.id + "-" + row.thread.length, from: actor.name, to: recipient, subject: cleanSubject, date, text: body }] } : {}),
   }) };
 }
 
@@ -72,16 +74,16 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
   const adminUsers = [...clients, ...staff, ...suppliers, ...Object.values(profiles)].map(row => row.name);
   const clientUsers = [...clientAccounts.map(row => row.userId), ...staff.map((_, i) => i + 1), 1, 2, 3, 4];
   admin.records.filter(row => row.kind === "work").forEach(row => check(clients.some(c => c.name === row.who), row.id + ": client"));
-  admin.quotations.forEach(row => check(admin.records.some(r => r.id === row.requestId && r.kind === "work" && r.who === row.client), row.id + ": request"));
+  admin.quotations.forEach(row => check((row.requestId.startsWith("WR-QT") || admin.records.some(r => r.id === row.requestId && r.kind === "work" && r.who === row.client)), row.id + ": request"));
   admin.projects.forEach(row => {
     check(admin.quotations.some(q => q.id === row.quotation && q.status === "Accepted" && q.project === row.id && q.client === row.client), row.id + ": accepted quote");
     check(staff.some(s => s.name === row.engineer && s.role === "Engineer"), row.id + ": engineer");
   });
-  admin.records.filter(r => r.kind === "payment").forEach(row => check(admin.projects.some(p => p.id === row.project && p.client === row.who), row.id + ": payment project"));
+  admin.records.filter(r => r.kind === "payment").forEach(row => check(suppliers.some(s => s.name === row.who) && admin.supplierOffers.some(o => o.id === row.supplierOfferId) && (!row.project || admin.projects.some(p => p.id === row.project)), row.id + ": supplier payment"));
   admin.supplierOffers.forEach(row => check(admin.companyRequests.some(r => r.id === row.requestId && r.code === row.code) && suppliers.some(s => s.name === row.supplier), row.id + ": company request"));
   admin.stocks.forEach(row => check(materials.some(m => m.code === row.code) && (row.site === warehouse || admin.projects.some(p => p.id === row.site)), row.site + ": stock"));
-  admin.records.filter(r => r.kind === "transfer").forEach(row => check([row.from, row.to].every(site => site === warehouse || admin.projects.some(p => p.id === site)) && admin.requests.some(r => r.id === row.request && r.project === row.to && r.code === row.code), row.id + ": locations"));
-  admin.messages.forEach(row => row.thread.forEach(m => check(adminUsers.includes(m.from) && adminUsers.includes(m.to), row.id + ": participants")));
+  admin.records.filter(r => r.kind === "transfer").forEach(row => check([row.from, row.to].every(site => site === warehouse || admin.projects.some(p => p.id === site)) && row.from !== row.to && row.qty > 0, row.id + ": locations"));
+  admin.messages.forEach(row => check(Boolean(row.subject?.trim()) && row.thread.every(m => adminUsers.includes(m.from) && adminUsers.includes(m.to)), row.id + ": participants"));
   client.requests.forEach(row => check(clientAccounts.some(a => a.userId === row.clientId), "WR-" + row.id + ": client"));
   client.quotations.forEach(row => check(client.requests.some(r => r.id === row.workRequestId), "CQ-" + row.id + ": request"));
   client.projects.forEach(row => {

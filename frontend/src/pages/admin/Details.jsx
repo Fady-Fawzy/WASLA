@@ -1,24 +1,23 @@
-// This drawer shows a record and confirms changes before applying them.
+// This drawer shows a schema-aligned admin record and confirms decisions before applying them.
 import { useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileCheck2 } from "lucide-react";
-import { clients, kinds, procurement, suppliers, tasks } from "./demoData";
-import { actions, available, dateText, material, money, siteName, stockAt } from "./operations";
+import { kinds, procurement, tasks as defaultTasks } from "./demoData";
+import { actions, available, dateText, material, money, resolveDetailTarget, siteName, stockAt } from "./operations";
 import { Badge, DataTable, Dialog, Facts, Progress } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
 function TransferJourney({ db, row }) {
-  const unit = material(row.code).unit;
+  const unit = material(row.code)?.unit ?? "";
   const stages = ["Pending", "Approved", "Dispatched", "Received"];
   const source = stockAt(db, row.from, row.code);
   const destination = stockAt(db, row.to, row.code);
   const stage = stages.indexOf(row.status);
   const stepText = {
-    Pending: "Approval reserves " + row.qty + " " + unit + " at the source.",
-    Approved: "Dispatch releases the reservation and deducts " + row.qty + " " + unit + " from the source.",
-    Dispatched:
-      "Confirm receipt to add " + row.qty + " " + unit + " to the destination and fulfill the request.",
-    Received: "The destination balance and material request include this delivery.",
+    Pending: "Approve this transfer after verifying " + available(source) + " " + unit + " is available at source.",
+    Approved: "Dispatch deducts " + row.qty + " " + unit + " from the source balance.",
+    Dispatched: "Confirm receipt to credit " + row.qty + " " + unit + " to the destination balance.",
+    Received: "Stock movement recorded at both source and destination.",
     Rejected: "This transfer was declined.",
   };
   return (
@@ -51,32 +50,33 @@ function TransferJourney({ db, row }) {
     </section>
   );
 }
+
 function Receipt({ row }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="ad-proof">
       <button className="ad-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
-        <FileCheck2 size={16} /> {visible ? "Hide" : "View"} sample transfer receipt
+        <FileCheck2 size={16} /> {visible ? "Hide" : "View"} payment verification summary
       </button>
       {visible && (
         <svg
           viewBox="0 0 420 150"
           role="img"
-          aria-label={"Sample payment receipt for " + row.fields["Transaction reference"]}
+          aria-label={"Payment verification summary for " + (row.fields?.["Transaction reference"] ?? row.id)}
         >
           <rect width="420" height="150" rx="8" fill="#f4eee6" />
           <g fill="#0b2d4d" fontFamily="system-ui">
             <text x="22" y="34" fontSize="15">
-              DEMONSTRATION RECEIPT
+              SUPPLIER PAYMENT RECORD
             </text>
             <text x="22" y="72" fontSize="26">
               {money(row.amount)}
             </text>
             <text x="22" y="103">
-              {row.fields["Transaction reference"]}
+              {row.fields?.["Transaction reference"] ?? row.id} · {row.supplierOfferId ?? ""}
             </text>
             <text x="22" y="128">
-              {row.fields["Payment date"]} · {row.who}
+              {row.fields?.["Payment date"]} · {row.who}
             </text>
           </g>
         </svg>
@@ -84,9 +84,10 @@ function Receipt({ row }) {
     </div>
   );
 }
+
 function ProjectDetails({ db, p }) {
-  const teamTasks = tasks.filter((t) => t.project === p.id);
-  const client = clients.find((c) => c.name === p.client);
+  const teamTasks = (db.tasks ?? defaultTasks).filter((t) => t.project === p.id);
+  const client = (db.users ?? []).find((u) => u.role === "Client" && u.name === p.client);
   return (
     <>
       <Badge>{p.status}</Badge>
@@ -96,11 +97,9 @@ function ProjectDetails({ db, p }) {
         values={{
           Location: p.location,
           Client: p.client,
-          "Client contact": client?.email,
+          "Client email": client?.email ?? "—",
           "Main engineer": p.engineer,
-          Team: [...new Set([p.engineer, ...teamTasks.flatMap((t) => [t.supervisor, t.worker])])].join(
-            ", ",
-          ),
+          Team: [...new Set([p.engineer, ...teamTasks.flatMap((t) => [t.supervisor, t.worker].filter(Boolean))])].join(", "),
           Start: dateText(p.start),
           Target: dateText(p.end),
           "Approved budget": money(p.budget),
@@ -109,33 +108,52 @@ function ProjectDetails({ db, p }) {
       />
       <h3>Tasks & deadlines</h3>
       <DataTable
-        headers={["Task", "Supervisor", "Worker", "Due"]}
-        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker, dateText(t.due)])}
+        headers={["Task", "Supervisor", "Worker", "Status", "Due"]}
+        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker ?? "Unassigned", t.status, dateText(t.due)])}
       />
-      <h3>Material allocation</h3>
+      <h3>Project stock</h3>
       <DataTable
-        headers={["Code", "Allocated", "Consumed"]}
-        rows={db.stocks.filter((s) => s.site === p.id).map((s) => [s.code, s.allocated, s.consumed])}
+        headers={["Code", "Allocated", "Consumed", "Remaining"]}
+        rows={db.stocks.filter((s) => s.site === p.id).map((s) => [s.code, s.allocated, s.consumed, available(s)])}
       />
-      <h3>Material requests</h3>
+      <h3>Project material requests</h3>
       <DataTable
-        headers={["Ref.", "Code", "Required", "Fulfilled"]}
-        rows={db.requests.filter((r) => r.project === p.id).map((r) => [r.id, r.code, r.qty, r.fulfilled])}
+        headers={["Ref.", "Priority", "Items", "Needed by", "Status"]}
+        rows={db.requests
+          .filter((r) => r.project === p.id)
+          .map((r) => [
+            r.id,
+            r.priority ?? "Normal",
+            (r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => `${i.code}: ${i.qty}`).join(", "),
+            r.neededBy ? dateText(r.neededBy) : "—",
+            r.status ?? "Pending",
+          ])}
       />
-      <h3>Payment history</h3>
+      <h3>Linked supplier payments</h3>
       <DataTable
-        headers={["Payment", "Date", "Amount", "Status"]}
+        headers={["Payment", "Supplier", "Offer", "Amount", "Status"]}
         rows={db.records
           .filter((r) => r.kind === "payment" && r.project === p.id)
-          .map((r) => [r.id, dateText(r.date), money(r.amount), r.status])}
+          .map((r) => [r.fields?.["Transaction reference"] ?? r.id, r.who, r.supplierOfferId ?? "—", money(r.amount), r.status])}
       />
     </>
   );
 }
+
 export function Details({ selection, db, onClose, commit, notice, open }) {
   const [confirm, setConfirm] = useState(null),
     [error, setError] = useState(""),
     [offer, setOffer] = useState("");
+  const target = resolveDetailTarget(selection, db);
+  if (!target.found) {
+    return (
+      <Dialog drawer title={target.title} close={onClose}>
+        <div className="ad-detail-body">
+          <p className="ad-empty">{target.message}</p>
+        </div>
+      </Dialog>
+    );
+  }
   const { type, id, reviewIds } = selection;
   const position = reviewIds?.indexOf(id) ?? -1;
   let confirmationText = "Apply this decision to " + id + " in the local demo?";
@@ -143,8 +161,10 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     body,
     availableActions = [];
   if (type === "record") {
-    const r = db.records.find((r) => r.id === id);
-    if (confirm === "Reject") confirmationText = "Mark “" + r.title + "” (" + id + ") as rejected?";
+    const r = target.item;
+    const req = r.kind === "offer" ? db.companyRequests.find((request) => request.reviewId === r.id) : null;
+    if (confirm === "Reject") confirmationText = "Mark “" + r.title + "” (" + id + ") as rejected / inactive?";
+    else if (confirm === "Activate") confirmationText = "Activate " + r.who + " so this account can sign in and access WASLA?";
     else if (confirm === "Select offer") {
       const choice = db.supplierOffers.find((option) => option.id === offer);
       if (choice)
@@ -156,43 +176,41 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           ") for " +
           money(choice.qty * choice.price) +
           " on " +
-          procurement.id +
+          (req?.id ?? procurement.id) +
           "?";
     } else if (confirm === "Verify")
       confirmationText =
-        "Mark " +
+        "Mark supplier payment " +
         money(r.amount) +
-        " for " +
-        siteName(db, r.project) +
-        " as verified against transaction " +
-        r.fields["Transaction reference"] +
+        " to " +
+        r.who +
+        " as verified against reference " +
+        (r.fields?.["Transaction reference"] ?? id) +
         "?";
     else if (confirm && r.kind === "transfer") {
-      const amount = r.qty + " " + material(r.code).unit + " of " + r.code;
+      const amount = r.qty + " " + (material(r.code)?.unit ?? "") + " of " + r.code;
       const source = siteName(db, r.from);
       const destination = siteName(db, r.to);
       confirmationText =
         {
-          Approve: "Reserve " + amount + " at " + source + " for " + destination + "?",
-          Dispatch: "Dispatch " + amount + " from " + source + " and deduct it from source stock?",
-          "Confirm receipt":
-            "Add " + amount + " to " + destination + " and fulfill this quantity on " + r.request + "?",
+          Approve: "Approve transfer of " + amount + " from " + source + " to " + destination + "?",
+          Dispatch: "Dispatch " + amount + " and deduct it from " + source + "?",
+          "Confirm receipt": "Confirm receipt and add " + amount + " to " + destination + "?",
         }[confirm] ?? confirmationText;
     }
-    title = kinds[r.kind][0] + " · " + id;
+    title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
     const fields = { ...r.fields };
     if (r.project) fields.Project = siteName(db, r.project);
     if (r.amount) fields.Amount = money(r.amount);
-    if (r.code)
+    if (r.code) {
+      const mat = material(r.code);
       Object.assign(fields, {
-        Material: material(r.code).name,
+        Material: mat?.name ?? r.code,
         "Material code": r.code,
-        Quantity: r.qty + " " + material(r.code).unit,
+        Quantity: r.qty + " " + (mat?.unit ?? ""),
       });
-    if (r.kind === "transfer")
-      Object.assign(fields, {
-        "Material request": r.request,
-      });
+    }
+    if (r.transferType) fields["Transfer type"] = r.transferType;
     for (const entry of r.history ?? []) fields[entry.action] = dateText(entry.date) + " · " + entry.by;
     if (r.reviewer) fields["Reviewed by"] = r.reviewer;
     if (r.offer) fields["Selected offer"] = r.offer;
@@ -204,7 +222,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
         {r.kind === "transfer" && <TransferJourney db={db} row={r} />}
         <Facts
           values={{
-            "Requester / project": r.who,
+            "Entity / Requester": r.who,
             Submitted: dateText(r.date),
             Priority: r.priority,
             ...fields,
@@ -214,10 +232,10 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
         {r.kind === "offer" && (
           <>
             <h3>Compare supplier offers</h3>
-            <p>Target {money(procurement.target)} / t</p>
+            <p>Target {money((req ?? procurement).target)} / {material((req ?? procurement).code)?.unit ?? "t"}</p>
             <OfferComparison
-              request={db.companyRequests.find(request => request.reviewId === r.id)}
-              offers={db.supplierOffers.filter(o => o.requestId === r.who)}
+              request={req ?? procurement}
+              offers={db.supplierOffers.filter((o) => o.requestId === r.who)}
               selected={r.offer ?? offer}
               onSelect={availableActions.length ? setOffer : undefined}
             />
@@ -226,34 +244,56 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
       </>
     );
   } else if (type === "project") {
-    const p = db.projects.find((p) => p.id === id);
+    const p = target.item;
     title = p.id;
     body = <ProjectDetails db={db} p={p} />;
   } else if (type === "message") {
-    const m = db.messages.find((m) => m.id === id);
-    title = m.name;
+    const m = target.item;
+    title = m.subject ?? m.name;
     body = (
       <>
-        <Facts values={{ From: m.from, To: m.to, Date: new Date(m.date).toLocaleString("en-GB"), Reference: m.id, Status: m.unread ? "Unread" : "Read" }} />
+        <Facts values={{ From: m.from, To: m.to, Subject: m.subject ?? m.name, Date: new Date(m.date).toLocaleString("en-GB"), Reference: m.id }} />
         <p>{m.body}</p>
       </>
     );
   } else if (type === "companyRequest" || type === "supplierOffer") {
-    const offerRow = type === "supplierOffer" ? db.supplierOffers.find(o => o.id === id) : null;
-    const request = db.companyRequests.find(r => r.id === (offerRow?.requestId ?? id));
-    const review = db.records.find(r => r.id === request.reviewId);
+    const { offer: offerRow, request, review } = target;
+    const mat = material(request.code);
+    const unit = mat?.unit ?? "";
+    const offerStatus = offerRow
+      ? procurementView(db).offers.find((o) => o.id === offerRow.id)?.status ?? "Submitted"
+      : review?.status ?? "Open";
     title = (offerRow ? "Supplier offer · " : "Company request · ") + id;
-    body = <>
-      <Badge>{offerRow ? procurementView(db).offers.find(o => o.id === offerRow.id).status : review.status}</Badge>
-      <Facts values={{ Request: request.id, Material: material(request.code).name, Code: request.code,
-        Quantity: (offerRow?.qty ?? request.qty) + " " + material(request.code).unit,
-        "Target unit price": money(request.target), "Requested by": request.requestedBy, "Request date": dateText(request.date),
-        ...(offerRow ? { Supplier: offerRow.supplier, "Unit price": money(offerRow.price), "Total price": money(offerRow.qty * offerRow.price),
-          "Valid until": dateText(offerRow.valid), "Selected offer": review.offer ?? "None" } : {}) }} />
-      <button className="ad-secondary" onClick={() => open("record", review.id)}>Review request offers</button>
-    </>;
+    body = (
+      <>
+        <Badge>{offerStatus}</Badge>
+        <Facts
+          values={{
+            Request: request.id,
+            Warehouse: request.warehouse ?? "Central warehouse",
+            Material: mat?.name ?? request.code,
+            Code: request.code,
+            "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+            "Requested by": request.requestedBy,
+            Issued: dateText(request.date),
+            Closing: request.closingDate ? dateText(request.closingDate) : "Open",
+            ...(offerRow
+              ? {
+                  Supplier: offerRow.supplier,
+                  "Offered quantity": offerRow.qty + " " + unit,
+                  "Unit price": money(offerRow.price),
+                  "Total price": money(offerRow.qty * offerRow.price),
+                  "Valid until": dateText(offerRow.valid),
+                  "Selected offer": review?.offer ?? "None",
+                }
+              : {}),
+          }}
+        />
+        {review && <button className="ad-secondary" onClick={() => open("record", review.id)}>Review request offers</button>}
+      </>
+    );
   } else if (type === "quotation") {
-    const q = db.quotations.find((q) => q.id === id);
+    const q = target.item;
     title = "Quotation · " + id;
     body = (
       <>
@@ -263,7 +303,9 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
             Client: q.client,
             Location: q.location,
             Status: q.status,
-            "Approved budget": money(q.budget),
+            "Proposed total": money(q.budget),
+            "Valid until": dateText(q.end),
+            Summary: q.summary ?? "—",
             "Linked project": q.project ?? "Awaiting creation",
           }}
         />
@@ -271,10 +313,10 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     );
     if (q.status === "Accepted" && !q.project) availableActions = ["Create project"];
   } else if (type === "client") {
-    const c = clients.find((c) => c.name === id);
+    const c = target.item;
     body = (
       <>
-        <Facts values={{ Type: c.type, Email: c.email }} />
+        <Facts values={{ Address: c.address, Email: c.email, Phone: c.phone ?? "—", Status: c.accStatus ?? "Active" }} />
         <h3>Work history</h3>
         <Facts
           values={{
@@ -295,64 +337,88 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
                   ...db.quotations.filter((q) => q.client === id).map((q) => q.id),
                 ]),
               ].join(", ") || "None",
-            Payments:
-              db.records
-                .filter((r) => r.kind === "payment" && r.who === id)
-                .map((r) => r.id + " · " + money(r.amount))
-                .join(", ") || "None",
           }}
         />
       </>
     );
   } else if (type === "supplier") {
-    const s = suppliers.find((s) => s.name === id);
+    const s = target.item;
+    const offerList = db.supplierOffers.filter((o) => o.supplier === s.name).map((o) => o.id).join(", ") || "None";
     body = (
       <Facts
         values={{
-          Contact: s.contact,
+          "Tax registration": s.taxRegNo,
+          Rating: s.rating != null ? `${s.rating} / 5` : "Unrated",
+          Address: s.address,
           Email: s.email,
-          Material: material(s.code).name,
-          Code: s.code,
-          Stock: s.stock + " t",
-          "Unit price": money(s.price),
+          Phone: s.phone ?? "—",
+          Status: s.accStatus ?? "Active",
+          "Submitted offers": offerList,
         }}
       />
     );
   } else if (type === "material") {
-    const m = material(id);
+    const m = target.item;
     title = m.name;
     body = (
       <>
         <Facts values={{ Code: m.code, Unit: m.unit }} />
         <DataTable
-          headers={["Location", "Available", "Reserved", "Surplus"]}
+          headers={["Location", "Allocated", "Consumed", "Available / Remaining"]}
           rows={db.stocks
             .filter((s) => s.code === id)
-            .map((s) => [siteName(db, s.site), available(s), s.reserved, s.surplus])}
+            .map((s) => [siteName(db, s.site), s.allocated ?? "—", s.consumed ?? "—", available(s)])}
         />
       </>
     );
   } else if (type === "staff") {
-    const s = selection.person;
-    body = (
-      <Facts
-        values={{
-          Role: s.role,
-          Specialty: s.specialty,
-          Experience: s.years + " years",
-          Availability: s.available ? "Available" : "Assigned",
-          "Assigned projects":
-            [
-              ...new Set([
-                ...db.projects.filter((p) => p.engineer === id).map((p) => p.id),
-                ...tasks.filter((t) => t.supervisor === id || t.worker === id).map((t) => t.project),
-              ]),
-            ].join(", ") || "None",
-          Inspection: s.inspection ?? "None",
-        }}
-      />
-    );
+    const s = target.item;
+    const taskList = db.tasks ?? defaultTasks;
+    if (s.role === "Engineer") {
+      body = (
+        <Facts
+          values={{
+            Role: s.role,
+            Specialization: s.specialty,
+            Experience: `${s.years ?? 0} years`,
+            Email: s.email ?? "—",
+            Phone: s.phone ?? "—",
+            "Assigned projects (Main)": db.projects.filter((p) => p.engineer === id).map((p) => p.id).join(", ") || "None",
+            "Supervised tasks": taskList.filter((t) => t.supervisor === id).map((t) => `${t.id} · ${t.name}`).join(", ") || "None",
+            "Account status": s.accStatus ?? "Active",
+          }}
+        />
+      );
+    } else if (s.role === "Worker") {
+      const assignedTask = taskList.find((t) => t.worker === s.name);
+      body = (
+        <Facts
+          values={{
+            Role: s.role,
+            Skills: s.specialty ?? "—",
+            Availability: s.available ? "Available" : "Assigned",
+            "Single assigned task": assignedTask ? `${assignedTask.id} · ${assignedTask.name}` : "None",
+            "Assignment date": s.assignmentDate ? dateText(s.assignmentDate) : "—",
+            Email: s.email ?? "—",
+            "Account status": s.accStatus ?? "Active",
+          }}
+        />
+      );
+    } else {
+      body = (
+        <Facts
+          values={{
+            Role: s.role,
+            Title: s.title ?? "—",
+            Department: s.department ?? "—",
+            Email: s.email ?? "—",
+            "Account status": s.accStatus ?? "Active",
+          }}
+        />
+      );
+    }
   }
+
   function execute() {
     try {
       commit(id, confirm, offer);
@@ -363,6 +429,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
       setConfirm(null);
     }
   }
+
   return (
     <Dialog drawer title={title} close={onClose}>
       {position >= 0 && (

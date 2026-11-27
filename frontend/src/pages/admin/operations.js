@@ -1,5 +1,5 @@
-// These helpers calculate balances and apply the demo review decisions.
-import { day, kinds, materials, warehouse } from "./demoData.js";
+// These helpers enforce SQL-aligned stock balances, account lifecycle transitions and admin review decisions.
+import { clients, day, kinds, materials, staff, suppliers, warehouse } from "./demoData.js";
 
 export const profiles = {
   ceo: { name: "Nour Hassan", role: "CEO / Super Admin", initials: "NH", groups: null },
@@ -9,52 +9,43 @@ export const can = (profile, group) => profile.groups === null || profile.groups
 export const pending = (item) => ["Pending", "Open"].includes(item.status);
 export const reviewOrder = (a, b) =>
   Number(b.priority === "High") - Number(a.priority === "High") || a.date.localeCompare(b.date);
-export const available = (s) => (s ? s.allocated - s.consumed - s.reserved : 0);
+
+export const available = (s) => {
+  if (!s) return 0;
+  if (s.availableQuantity != null) return s.availableQuantity;
+  return Number((Number(s.allocated ?? 0) - Number(s.consumed ?? 0)).toFixed(3));
+};
+
 export const material = (code) => materials.find((m) => m.code === code);
 export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
 export const dateText = (d) =>
-  new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", {
+  new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
 export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
-export const overdue = (task) => !task.done && task.due < day();
+
+export const overdue = (task) => {
+  const isDone = task.taskStatus ? task.taskStatus === "Completed" : Boolean(task.done);
+  const due = task.deadlineDate ?? task.due;
+  return Boolean(!isDone && due && due < day());
+};
+
 export function stockAt(db, site, code) {
   return db.stocks.find((s) => s.site === site && s.code === code);
 }
-export function shortage(db, request) {
-  const outstanding = request.qty - request.fulfilled;
-  const committed = db.records
-    .filter((r) => r.request === request.id && ["Approved", "Dispatched"].includes(r.status))
-    .reduce((n, r) => n + r.qty, 0);
-  const needed = Math.max(0, outstanding - committed);
-  const surplus = db.stocks
-    .filter((s) => s.code === request.code && s.site !== warehouse && s.site !== request.project)
-    .reduce((n, s) => n + Math.min(s.surplus, available(s)), 0);
-  const central = available(stockAt(db, warehouse, request.code));
-  const transfer = Math.min(needed, surplus);
-  const fromWarehouse = Math.min(needed - transfer, central);
-  return {
-    outstanding,
-    committed,
-    surplus,
-    central,
-    transfer,
-    fromWarehouse,
-    procure: needed - transfer - fromWarehouse,
-  };
-}
+
 export function actions(item) {
   if (item.kind === "transfer" && item.status === "Approved") return ["Dispatch"];
   if (item.kind === "transfer" && item.status === "Dispatched") return ["Confirm receipt"];
   if (!pending(item)) return [];
   if (item.kind === "complaint") return ["Resolve"];
-  const positive = { job: "Accept", payment: "Verify", offer: "Select offer" };
+  const positive = { account: "Activate", payment: "Verify", offer: "Select offer" };
   return [positive[item.kind] ?? "Approve", "Reject"];
 }
 
-export function applyAction(db, profile, id, action, offerId) {
+export function applyAction(db, profile, id, action, option) {
   if (action === "Create project") {
     const q = db.quotations.find((q) => q.id === id);
     if (!can(profile, "Projects") || q?.status !== "Accepted" || q.project)
@@ -64,8 +55,10 @@ export function applyAction(db, profile, id, action, offerId) {
       id: "PR-" + db.nextProject,
       quotation: q.id,
       start: day(),
+      assignmentDate: day(),
+      actualEnd: null,
       completion: 0,
-      status: "Planning",
+      status: "In progress",
     };
     return {
       ...db,
@@ -74,11 +67,39 @@ export function applyAction(db, profile, id, action, offerId) {
       quotations: db.quotations.map((row) => (row === q ? { ...q, project: project.id } : row)),
     };
   }
+
+  if (action === "Set account status") {
+    if (!can(profile, "Management") && !can(profile, "People")) {
+      throw Error("Account status updates require People or Management access.");
+    }
+    const nextStatus = option;
+    if (!["Active", "Inactive"].includes(nextStatus)) {
+      throw Error("Account status transition must target Active or Inactive.");
+    }
+    const targetUser = (db.users ?? []).find((u) => u.userId === Number(id));
+    if (!targetUser) throw Error("User account not found.");
+    const users = db.users.map((u) => {
+      if (u.userId !== Number(id)) return u;
+      if (u.role === "Worker" && nextStatus === "Inactive") {
+        return { ...u, accStatus: "Inactive", available: false, taskId: null, assignmentDate: null };
+      }
+      return { ...u, accStatus: nextStatus };
+    });
+    const tasks =
+      targetUser.role === "Worker" && nextStatus === "Inactive"
+        ? (db.tasks ?? []).map((t) => (t.worker === targetUser.name ? { ...t, worker: null, assigned: null } : t))
+        : db.tasks;
+    return { ...db, users, tasks };
+  }
+
   const item = db.records.find((r) => r.id === id);
   if (!item || !can(profile, kinds[item.kind][1]) || !actions(item).includes(action))
     throw Error("This action is unavailable.");
+
   const stocks = db.stocks.map((s) => ({ ...s }));
-  const requests = db.requests.map((r) => ({ ...r }));
+  let users = db.users ? db.users.map((u) => ({ ...u })) : undefined;
+  let supplierOffers = db.supplierOffers.map((o) => ({ ...o }));
+
   const next = {
     ...item,
     reviewer: profile.name,
@@ -87,63 +108,157 @@ export function applyAction(db, profile, id, action, offerId) {
   };
   const statuses = {
     Approve: "Approved",
+    Activate: "Approved",
     Reject: "Rejected",
     Verify: "Verified",
-    Accept: "Accepted",
     Resolve: "Resolved",
     Dispatch: "Dispatched",
     "Confirm receipt": "Received",
     "Select offer": "Selected",
   };
   next.status = statuses[action];
+
+  if (item.kind === "account" && users && item.userId != null) {
+    const targetStatus = action === "Activate" ? "Active" : "Inactive";
+    users = users.map((u) => (u.userId === item.userId ? { ...u, accStatus: targetStatus } : u));
+  }
+
+  if (item.kind === "payment" && action === "Verify") {
+    next.verificationDate = day();
+  }
+
   if (action === "Select offer") {
-    const selected = db.supplierOffers.find((o) => o.id === offerId);
-    const request = db.companyRequests.find(r => r.id === item.who && r.reviewId === item.id);
-    if (!selected || !request || selected.requestId !== request.id || selected.code !== request.code || selected.valid < day())
+    const selected = supplierOffers.find((o) => o.id === option);
+    const request = db.companyRequests.find((r) => r.id === item.who && r.reviewId === item.id);
+    if (!selected || !request || selected.requestId !== request.id || selected.valid < day())
       throw Error("Choose a valid supplier offer for this request.");
     next.offer = selected.id;
+    supplierOffers = supplierOffers.map((o) =>
+      o.requestId === request.id ? { ...o, status: o.id === selected.id ? "Accepted" : o.status } : o,
+    );
   }
-  if (item.kind === "surplus" && action === "Approve") {
-    const source = stocks.find((s) => s.site === item.project && s.code === item.code);
-    if (!source || item.qty <= 0 || item.qty > available(source) - source.surplus)
-      throw Error("Not enough undeclared stock at this project.");
-    source.surplus += item.qty;
-  }
+
   if (item.kind === "transfer" && action !== "Reject") {
     const source = stocks.find((s) => s.site === item.from && s.code === item.code);
-    const request = requests.find((r) => r.id === item.request);
     if (
       !source ||
-      !request ||
       item.from === item.to ||
-      request.project !== item.to ||
-      request.code !== item.code ||
       !Number.isFinite(item.qty) ||
       item.qty <= 0
-    )
+    ) {
       throw Error("Check the material code, locations and quantity.");
+    }
     if (action === "Approve") {
-      if (item.qty > available(source) || (source.site !== warehouse && item.qty > source.surplus))
-        throw Error("The source has insufficient transferable stock.");
-      const plan = shortage(db, request);
-      if (item.qty > plan.outstanding - plan.committed)
-        throw Error("This quantity exceeds the outstanding request.");
-      source.reserved += item.qty;
-      if (source.site !== warehouse) source.surplus -= item.qty;
+      if (item.qty > available(source)) {
+        throw Error("The source has insufficient available stock.");
+      }
     } else if (action === "Dispatch") {
-      if (source.reserved < item.qty || source.allocated - source.consumed < item.qty)
-        throw Error("Reserved stock is insufficient for dispatch.");
-      source.reserved -= item.qty;
-      source.allocated -= item.qty;
+      if (item.qty > available(source)) {
+        throw Error("Source stock is insufficient for dispatch.");
+      }
+      if (source.availableQuantity != null) {
+        source.availableQuantity = Number((source.availableQuantity - item.qty).toFixed(3));
+      } else {
+        source.allocated = Number((source.allocated - item.qty).toFixed(3));
+      }
     } else {
       let dest = stocks.find((s) => s.site === item.to && s.code === item.code);
       if (!dest) {
-        dest = { site: item.to, code: item.code, allocated: 0, consumed: 0, reserved: 0, surplus: 0 };
+        dest = item.to === warehouse
+          ? { site: warehouse, warehouseId: 1, code: item.code, availableQuantity: 0 }
+          : { site: item.to, code: item.code, allocated: 0, consumed: 0 };
         stocks.push(dest);
       }
-      dest.allocated += item.qty;
-      request.fulfilled += item.qty;
+      if (dest.availableQuantity != null) {
+        dest.availableQuantity = Number((dest.availableQuantity + item.qty).toFixed(3));
+      } else {
+        dest.allocated = Number((dest.allocated + item.qty).toFixed(3));
+      }
     }
   }
-  return { ...db, stocks, requests, records: db.records.map((r) => (r === item ? next : r)) };
+
+  return {
+    ...db,
+    stocks,
+    supplierOffers,
+    ...(users ? { users } : {}),
+    records: db.records.map((r) => (r === item ? next : r)),
+  };
+}
+
+export function resolveDetailTarget(selection, db) {
+  if (!selection || !selection.type) {
+    return { found: false, title: "Record unavailable", message: "This record is unavailable in the current workspace." };
+  }
+  const { type, id } = selection;
+  switch (type) {
+    case "record": {
+      const item = db.records.find((r) => r.id === id);
+      return item && kinds[item.kind]
+        ? { found: true, type, item }
+        : { found: false, title: "Record unavailable", message: "This record is unavailable in the current workspace." };
+    }
+    case "project": {
+      const item = db.projects.find((p) => p.id === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Project unavailable", message: "This project is unavailable in the current workspace." };
+    }
+    case "message": {
+      const item = db.messages.find((m) => m.id === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Message unavailable", message: "This conversation is unavailable in the current workspace." };
+    }
+    case "companyRequest": {
+      const request = db.companyRequests.find((r) => r.id === id);
+      if (!request) {
+        return { found: false, title: "Company request unavailable", message: "This company request is unavailable in the current workspace." };
+      }
+      const review = db.records.find((r) => r.id === request.reviewId) ?? null;
+      return { found: true, type, request, review };
+    }
+    case "supplierOffer": {
+      const offer = db.supplierOffers.find((o) => o.id === id);
+      const request = offer ? db.companyRequests.find((r) => r.id === offer.requestId) : null;
+      if (!offer || !request) {
+        return { found: false, title: "Supplier offer unavailable", message: "This supplier offer is unavailable in the current workspace." };
+      }
+      const review = db.records.find((r) => r.id === request.reviewId) ?? null;
+      return { found: true, type, offer, request, review };
+    }
+    case "quotation": {
+      const item = db.quotations.find((q) => q.id === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Quotation unavailable", message: "This quotation is unavailable in the current workspace." };
+    }
+    case "client": {
+      const item = clients.find((c) => c.name === id || c.id === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Client unavailable", message: "This client is unavailable in the current workspace." };
+    }
+    case "supplier": {
+      const fromUsers = (db.users ?? []).find((u) => u.role === "Supplier" && (u.name === id || u.displayRef === id));
+      const item = fromUsers ?? suppliers.find((s) => s.name === id || s.id === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Supplier unavailable", message: "This supplier is unavailable in the current workspace." };
+    }
+    case "material": {
+      const item = material(id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Material unavailable", message: "This material is unavailable in the current workspace." };
+    }
+    case "staff": {
+      const item = selection.person ?? (db.users ?? []).find((s) => ["Engineer", "Worker", "Administrator"].includes(s.role) && s.name === id) ?? staff.find((s) => s.name === id);
+      return item
+        ? { found: true, type, item }
+        : { found: false, title: "Staff profile unavailable", message: "This staff profile is unavailable in the current workspace." };
+    }
+    default:
+      return { found: false, title: "Record unavailable", message: "This record is unavailable in the current workspace." };
+  }
 }

@@ -401,9 +401,6 @@
   min-width: 0;
   container-type: inline-size;
 }
-.ad-compare .ad-compare-hint {
-  display: none;
-}
 .ad-compare-tools {
   display: flex;
   align-items: center;
@@ -473,24 +470,6 @@
 }
 .ad-detail-body .ad-compare {
   padding: 0;
-}
-@container (max-width: 439px) {
-  .ad-compare .ad-compare-hint {
-    display: block;
-    margin-bottom: 8px;
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .ad-compare table {
-    min-width: 440px;
-  }
-  .ad-compare tr > :first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    width: 108px;
-    background: var(--paper);
-  }
 }
 @media (max-width: 800px) {
   .ad-briefing {

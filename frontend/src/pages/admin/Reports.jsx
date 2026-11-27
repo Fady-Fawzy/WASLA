@@ -1,5 +1,6 @@
+// This panel renders schema-aligned operational charts without fabricated surplus or reservation metrics.
 import { useState } from "react";
-import { materials, staff, tasks, warehouse } from "./demoData";
+import { materials, staff, tasks as defaultTasks, warehouse } from "./demoData";
 import { available, overdue, siteName } from "./operations";
 import { Panel } from "../../components/DashboardUI";
 
@@ -29,6 +30,7 @@ function ReportChart({ name, rows }) {
 
 export default function Reports({ db }) {
   const [topic, setTopic] = useState("Projects & staff");
+  const taskList = db.tasks ?? defaultTasks;
   const projectStocks = db.stocks.filter((stock) => stock.site !== warehouse);
   const stocks = (name, list, key) =>
     materials.map((m) => [
@@ -43,28 +45,28 @@ export default function Reports({ db }) {
       ["Project completion (%)", db.projects.map((p) => [p.id, p.completion])],
       [
         "Overdue tasks",
-        db.projects.map((p) => [p.id, tasks.filter((t) => t.project === p.id && overdue(t)).length]),
+        db.projects.map((p) => [p.id, taskList.filter((t) => t.project === p.id && overdue(t)).length]),
       ],
       [
-        "Staff assignments",
+        "Active staff assignments",
         staff.map((s) => [
           s.name,
-          tasks.filter((t) => !t.done && [t.supervisor, t.worker].includes(s.name)).length,
+          taskList.filter((t) => !t.done && t.status !== "Completed" && [t.supervisor, t.worker].includes(s.name)).length,
         ]),
       ],
     ],
     Materials: [
-      ...stocks("Consumption", projectStocks, "consumed"),
-      ...stocks("Surplus", projectStocks, "surplus"),
+      ...stocks("Site consumption", projectStocks, "consumed"),
+      ...stocks("Site remaining stock", projectStocks, "available"),
       ...stocks(
-        "Warehouse stock",
+        "Warehouse available",
         db.stocks.filter((s) => s.site === warehouse),
         "available",
       ),
       ["Material transfers", counts(db.records.filter((r) => r.kind === "transfer").map((r) => r.status))],
     ],
     Finance: [
-      ["Payment verification", counts(db.records.filter((r) => r.kind === "payment").map((r) => r.status))],
+      ["Supplier payment verification", counts(db.records.filter((r) => r.kind === "payment").map((r) => r.status))],
     ],
   };
   return (

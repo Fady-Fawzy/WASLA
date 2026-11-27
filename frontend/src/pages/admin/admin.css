@@ -1931,7 +1931,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 .ad-compare { container-type: inline-size; min-width: 0; }
 .ad-comparison-cards { display: none; }
 @container (max-width: 600px) {
-  .ad-compare > .ad-compare-scroll, .ad-compare > .ad-compare-hint { display: none; }
+  .ad-compare > .ad-compare-scroll { display: none; }
   .ad-comparison-cards { display: grid; gap: 12px; }
   .ad-comparison-cards article { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
   .ad-comparison-cards dl { display: grid; gap: 8px; margin: 12px 0 0; }

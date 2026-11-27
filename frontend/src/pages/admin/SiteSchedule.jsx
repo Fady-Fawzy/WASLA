@@ -1,15 +1,18 @@
-// This panel shows the site tasks that need attention this week.
+// This panel shows the site tasks from ProjectTask that need attention this week.
 import { useState } from "react";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
-import { day, tasks } from "./demoData";
-import { dateText, siteName } from "./operations";
+import { day, tasks as defaultTasks } from "./demoData";
+import { dateText, overdue, siteName } from "./operations";
 
 export default function SiteSchedule({ db, open }) {
   const today = day();
   const end = day(6);
-  const openTasks = tasks.filter((task) => !task.done).sort((a, b) => a.due.localeCompare(b.due));
+  const taskList = db.tasks ?? defaultTasks;
+  const openTasks = taskList
+    .filter((task) => !task.done && task.status !== "Completed")
+    .sort((a, b) => a.due.localeCompare(b.due));
   const periods = {
-    Overdue: openTasks.filter((task) => task.due < today),
+    Overdue: openTasks.filter((task) => overdue(task)),
     "Next 7 days": openTasks.filter((task) => task.due >= today && task.due <= end),
   };
   const [period, setPeriod] = useState(periods.Overdue.length ? "Overdue" : "Next 7 days");
@@ -34,7 +37,7 @@ export default function SiteSchedule({ db, open }) {
         {periods[period].map((task) => {
           const date = new Date(task.due + "T12:00:00");
           return (
-            <li key={task.project + task.name}>
+            <li key={task.id ?? task.project + task.name}>
               <button
                 onClick={() => open("project", task.project)}
                 aria-label={task.name + ", " + siteName(db, task.project) + ", due " + dateText(task.due)}

@@ -1,50 +1,75 @@
-// These checks cover stock movement, review limits and project creation.
+// These checks cover SQL-aligned stock transfers, account lifecycle, project creation and detail resolution.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialData } from "./demoData.js";
-import { applyAction, available, profiles, shortage, stockAt } from "./operations.js";
+import { initialData, warehouse } from "./demoData.js";
+import { applyAction, available, profiles, resolveDetailTarget, stockAt } from "./operations.js";
 
 const move = (db, action) => applyAction(db, profiles.ceo, "MT-028", action);
-test("approval reserves stock, dispatch moves it out, and receipt fulfills the request once", () => {
+
+test("transfer approval, dispatch and receipt update exact source and destination balances without reservations", () => {
   const db = initialData();
+  const initialWarehouse = available(stockAt(db, warehouse, "ST-016"));
+  const initialProject = available(stockAt(db, "PR-101", "ST-016"));
+
   const approved = move(db, "Approve");
-  const balance = (db) => stockAt(db, "PR-102", "ST-016");
-  assert.equal(available(balance(db)) - available(balance(approved)), 8);
-  assert.equal(balance(db).allocated, balance(approved).allocated);
-  assert.equal(shortage(approved, approved.requests[0]).committed, 8);
+  assert.equal(available(stockAt(approved, warehouse, "ST-016")), initialWarehouse);
+
   const sent = move(approved, "Dispatch");
-  assert.equal(balance(db).allocated - balance(sent).allocated, 8);
-  assert.equal(sent.requests[0].fulfilled, 6);
+  assert.equal(available(stockAt(sent, warehouse, "ST-016")), initialWarehouse - 12);
+
   const received = move(sent, "Confirm receipt");
-  assert.equal(stockAt(received, "PR-101", "ST-016").allocated, 36);
-  assert.equal(received.requests[0].fulfilled, 14);
+  assert.equal(available(stockAt(received, "PR-101", "ST-016")), initialProject + 12);
+  assert.equal("reserved" in stockAt(received, "PR-101", "ST-016"), false);
+  assert.equal("surplus" in stockAt(received, "PR-101", "ST-016"), false);
   assert.throws(() => move(received, "Confirm receipt"));
 });
-test("invalid quantity, code, stock, stage and permissions cannot alter balances", () => {
-  for (const patch of [{ qty: 0 }, { qty: 50 }, { code: "CM-042" }, { to: "PR-102" }]) {
+
+test("invalid quantities, stock deficits, stages and finance role boundaries reject cleanly", () => {
+  for (const patch of [{ qty: 0 }, { qty: 500 }, { to: warehouse }]) {
     const db = initialData();
     db.records[0] = { ...db.records[0], ...patch };
     assert.throws(() => move(db, "Approve"));
-    assert.equal(stockAt(db, "PR-102", "ST-016").reserved, 0);
   }
   const db = initialData();
   assert.throws(() => move(db, "Dispatch"));
   assert.throws(() => applyAction(db, profiles.finance, "MT-028", "Approve"));
-  assert.deepEqual(shortage(db, db.requests[0]), {
-    outstanding: 26,
-    committed: 0,
-    surplus: 8,
-    central: 12,
-    transfer: 8,
-    fromWarehouse: 12,
-    procure: 6,
-  });
+  assert.equal(available(stockAt(db, warehouse, "CM-042")), 120);
 });
+
+test("account lifecycle activates Pending users and clears Worker Task_ID on deactivation", () => {
+  const db = initialData();
+  const activated = applyAction(db, profiles.ceo, "ACC-010", "Activate");
+  assert.equal(activated.users.find((u) => u.userId === 10).accStatus, "Active");
+
+  const deactivated = applyAction(activated, profiles.ceo, 11, "Set account status", "Inactive");
+  const tarek = deactivated.users.find((u) => u.userId === 11);
+  assert.equal(tarek.accStatus, "Inactive");
+  assert.equal(tarek.taskId, null);
+  assert.equal(tarek.available, false);
+  assert.equal(deactivated.tasks.find((t) => t.id === "PT-101").worker, null);
+  assert.throws(() => applyAction(db, profiles.finance, 11, "Set account status", "Inactive"));
+});
+
 test("a new project needs an accepted quotation that has not already been used", () => {
   const db = initialData();
   const create = (state) => applyAction(state, profiles.ceo, "QT-019", "Create project");
-  assert.throws(() => create({ ...db, quotations: [{ ...db.quotations[0], status: "Draft" }] }));
+  assert.throws(() => create({ ...db, quotations: [{ ...db.quotations[0], status: "Pending" }] }));
   const next = create(db);
   assert.equal(next.projects.at(-1).id, next.quotations[0].project);
   assert.throws(() => create(next));
+});
+
+test("resolveDetailTarget handles valid and missing or invalid IDs gracefully", () => {
+  const db = initialData();
+  assert.equal(resolveDetailTarget(null, db).found, false);
+  assert.equal(resolveDetailTarget({ type: "unknown", id: "X" }, db).found, false);
+  for (const type of ["record", "project", "message", "companyRequest", "supplierOffer", "quotation", "client", "supplier", "material", "staff"]) {
+    assert.equal(resolveDetailTarget({ type, id: "DOES-NOT-EXIST" }, db).found, false);
+  }
+  assert.equal(resolveDetailTarget({ type: "record", id: "MT-028" }, db).found, true);
+  assert.equal(resolveDetailTarget({ type: "record", id: "ACC-010" }, db).found, true);
+  assert.equal(resolveDetailTarget({ type: "project", id: "PR-101" }, db).found, true);
+  assert.equal(resolveDetailTarget({ type: "supplierOffer", id: "OF-041" }, db).found, true);
+  assert.equal(resolveDetailTarget({ type: "material", id: "ST-016" }, db).found, true);
+  assert.equal(resolveDetailTarget({ type: "staff", id: "Omar Sami" }, db).found, true);
 });

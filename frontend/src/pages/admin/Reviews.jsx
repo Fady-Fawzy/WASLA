@@ -1,21 +1,20 @@
-// This panel brings the different approval queues into one review list.
+// This panel brings the schema-aligned admin approval queues into one review list.
 import { useSearchParams } from "react-router";
 import { useId, useState } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
-  BriefcaseBusiness,
   Building2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   CreditCard,
-  Layers,
+  Flag,
   MessageSquareWarning,
   PackageSearch,
-  Truck,
-  Flag,
   SlidersHorizontal,
+  Truck,
+  UserCheck,
 } from "lucide-react";
 import { day, kinds } from "./demoData";
 import { dateText, pending, reviewOrder } from "./operations";
@@ -25,12 +24,12 @@ const icons = {
   work: Building2,
   payment: CreditCard,
   transfer: ArrowLeftRight,
-  job: BriefcaseBusiness,
+  account: UserCheck,
   registration: Truck,
-  surplus: Layers,
   offer: PackageSearch,
   complaint: MessageSquareWarning,
 };
+
 export function ReviewQueue({ records, open }) {
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -41,6 +40,7 @@ export function ReviewQueue({ records, open }) {
   const activeFilters =
     Number(urgent) + Number(type !== "All request types") + Number(status !== "Awaiting decision");
   const page = Math.max(0, parseInt(params.get("page") || "1", 10) - 1) || 0;
+
   function changeFilter(key, value) {
     const next = new URLSearchParams(params);
     next.delete("page");
@@ -48,10 +48,11 @@ export function ReviewQueue({ records, open }) {
     else next.delete(key);
     setParams(next, { preventScrollReset: true });
   }
+
   const rows = records.filter(
     (r) =>
       (status === "All statuses" || (status === "Awaiting decision" ? pending(r) : r.status === status)) &&
-      (type === "All request types" || kinds[r.kind][0] === type) &&
+      (type === "All request types" || kinds[r.kind]?.[0] === type) &&
       (!urgent || r.priority === "High"),
   );
   rows.sort(reviewOrder);
@@ -59,6 +60,7 @@ export function ReviewQueue({ records, open }) {
   const last = Math.max(0, Math.ceil(rows.length / limit) - 1);
   const current = Math.min(page, last);
   const start = current * limit;
+
   return (
     <section className="ad-panel ad-queue" id="decisions" tabIndex={-1}>
       <header className="ad-panel-head">
@@ -93,7 +95,7 @@ export function ReviewQueue({ records, open }) {
           label="Request type"
           value={type}
           onChange={(v) => changeFilter("type", v === "All request types" ? null : v)}
-          options={["All request types", ...new Set(records.map((r) => kinds[r.kind][0]))]}
+          options={["All request types", ...new Set(records.map((r) => kinds[r.kind]?.[0]).filter(Boolean))]}
         />
         <button
           className="ad-priority-toggle"
@@ -106,14 +108,14 @@ export function ReviewQueue({ records, open }) {
       {!!rows.length && (
         <div className="ad-queue-labels">
           <span>Request / Reference</span>
-          <span>Requester or project</span>
+          <span>Requester or entity</span>
           <span>Submitted</span>
           <span>{status === "Awaiting decision" ? "Priority" : "Priority / status"}</span>
           <span />
         </div>
       )}
       {rows.slice(start, start + limit).map((r) => {
-        const Icon = icons[r.kind];
+        const Icon = icons[r.kind] ?? ClipboardCheck;
         const days = Math.round((Date.parse(day()) - Date.parse(r.date)) / 86400000);
         return (
           <div key={r.id} className="ad-review-row" data-urgent={pending(r) && r.priority === "High"}>
@@ -124,7 +126,7 @@ export function ReviewQueue({ records, open }) {
               <div>
                 <strong>{r.title}</strong>
                 <small>
-                  {r.id} · {kinds[r.kind][0]}
+                  {r.id} · {kinds[r.kind]?.[0]}
                 </small>
               </div>
             </div>

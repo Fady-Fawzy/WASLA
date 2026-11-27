@@ -1,6 +1,6 @@
-// The sidebar destinations reuse overview data for focused local views.
-import { clients, suppliers, staff, materials, tasks, warehouse } from "./demoData";
-import { available, dateText, profiles, siteName } from "./operations";
+// The sidebar destinations reuse overview data for schema-aligned administrative modules.
+import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouse, warehouses as defaultWarehouses } from "./demoData";
+import { available, dateText, profiles } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -9,53 +9,62 @@ import {
 } from "./OverviewPanels";
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
-import { DataTable, OpenLink, Panel } from "../../components/DashboardUI";
+import { Badge, DataTable, OpenLink, Panel } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
+import { siteName } from "./operations";
 
 export function Module({ name, db, open, profile, command }) {
   const kind = {
     "Work Requests": "work",
-    "Job Applications": "job",
+    "Pending Accounts": "account",
     "Material Transfers": "transfer",
-    "Material Surplus": "surplus",
   };
   if (kind[name])
     return <ReviewQueue key={name} records={db.records.filter((r) => r.kind === kind[name])} open={open} />;
   if (name === "Projects") return <Projects db={db} open={open} />;
-  if (name === "Staff") return <StaffDirectory open={open} />;
+  if (name === "Staff") return <StaffDirectory db={db} open={open} />;
   if (name === "Payments") return <Finance db={db} open={open} />;
   if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
   if (name === "Reports") return <Reports db={db} />;
-  if (name === "Project Material Requests") return <Inventory db={db} open={open} />;
+  if (name === "Project Material Requests")
+    return <Inventory key={name} db={db} open={open} initialTab="Material requests" />;
+
   let headers, rows;
   switch (name) {
     case "Clients":
-      headers = ["Client", "Type", "Contact"];
+      headers = ["Client", "Address", "Email", "Phone", "Status"];
       rows = clients.map((c) => [
         <OpenLink onClick={() => open("client", c.name)}>{c.name}</OpenLink>,
-        c.type,
+        c.address,
         c.email,
+        c.phone ?? "—",
+        <Badge>{c.accStatus ?? "Active"}</Badge>,
       ]);
       break;
-    case "Suppliers":
+    case "Suppliers": {
+      const supplierList = (db.users ?? []).filter((u) => u.role === "Supplier");
+      const list = supplierList.length ? supplierList : defaultSuppliers;
       return (
         <>
           <Panel title="Supplier directory">
             <DataTable
-              headers={["Supplier", "Contact", "Material code"]}
-              rows={suppliers.map((s) => [
+              headers={["Supplier", "Tax registration", "Rating", "Business address", "Status"]}
+              rows={list.map((s) => [
                 <OpenLink onClick={() => open("supplier", s.name)}>{s.name}</OpenLink>,
-                s.contact,
-                s.code,
+                s.taxRegNo,
+                s.rating != null ? `${s.rating} / 5` : "Unrated",
+                s.address,
+                <Badge>{s.accStatus ?? "Active"}</Badge>,
               ])}
             />
           </Panel>
-          <ReviewQueue records={db.records.filter((r) => r.kind === "registration")} open={open} />
+          <ReviewQueue records={db.records.filter((r) => r.kind === "account")} open={open} />
         </>
       );
+    }
     case "Materials":
       headers = ["Material", "Code", "Unit"];
       rows = materials.map((m) => [
@@ -64,47 +73,119 @@ export function Module({ name, db, open, profile, command }) {
         m.unit,
       ]);
       break;
-    case "Warehouses":
+    case "Warehouses": {
+      const warRows = db.warehouses ?? defaultWarehouses;
+      const stockRows = db.stocks.filter((s) => s.site === warehouse);
+      return (
+        <>
+          <Panel title="Warehouses">
+            <DataTable
+              headers={["Reference", "Name", "Address", "Capacity", "Phone"]}
+              rows={warRows.map((w) => [w.displayRef, w.name, w.address, w.capacity, w.phone ?? "—"])}
+            />
+          </Panel>
+          <Panel title="Warehouse available stock">
+            <DataTable
+              headers={["Warehouse", "Material", "Available quantity"]}
+              rows={stockRows.map((s) => [
+                siteName(db, s.site),
+                <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
+                available(s),
+              ])}
+            />
+          </Panel>
+        </>
+      );
+    }
     case "Project Stock":
-      headers = ["Location", "Material", "Available", "Reserved"];
+      headers = ["Project", "Material", "Allocated", "Consumed", "Remaining"];
       rows = db.stocks
-        .filter((s) => (s.site === warehouse) === (name === "Warehouses"))
+        .filter((s) => s.site !== warehouse)
         .map((s) => [
           siteName(db, s.site),
           <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
+          s.allocated,
+          s.consumed,
           available(s),
-          s.reserved,
         ]);
       break;
-    case "Site Inspections":
-      headers = ["Inspection / location", "Assigned engineer"];
-      rows = staff.filter((s) => s.inspection).map((s) => [s.inspection, s.name]);
+    case "Site Inspections": {
+      const inspList = db.inspections ?? defaultInspections;
+      headers = ["Inspection", "Project", "Description", "Conductor", "Scheduled", "Estimated cost", "Status"];
+      rows = inspList.map((si) => [
+        si.id,
+        siteName(db, si.project),
+        si.description,
+        si.engineer,
+        dateText(si.date),
+        `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
+        <Badge>{si.status}</Badge>,
+      ]);
       break;
-    case "Tasks & Assignments":
-      headers = ["Task", "Project", "Supervisor", "Worker", "Assigned", "Due"];
-      rows = tasks.map((t) => [
-        t.name,
+    }
+    case "Tasks & Assignments": {
+      const taskList = db.tasks ?? defaultTasks;
+      headers = ["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"];
+      rows = taskList.map((t) => [
+        `${t.id} · ${t.name}`,
         siteName(db, t.project),
         t.supervisor,
-        t.worker,
-        dateText(t.assigned),
+        t.worker ?? "Unassigned",
+        <Badge>{t.status}</Badge>,
+        t.assigned ? dateText(t.assigned) : "—",
         dateText(t.due),
       ]);
       break;
+    }
     case "Quotations":
-      headers = ["Quotation", "Project brief", "Client", "Status", "Project"];
+      headers = ["Quotation", "Summary / Brief", "Client", "Valid until", "Status", "Project"];
       rows = db.quotations.map((q) => [
         <OpenLink onClick={() => open("quotation", q.id)}>{q.id}</OpenLink>,
         q.name,
         q.client,
-        q.status,
+        dateText(q.end),
+        <Badge>{q.status}</Badge>,
         q.project ?? "Awaiting creation",
       ]);
       break;
-    case "User Accounts & Permissions":
-      headers = ["Demo profile", "Responsibility", "Visible groups"];
-      rows = Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"]);
-      break;
+    case "User Accounts & Permissions": {
+      const userList = db.users ?? [];
+      return (
+        <>
+          <Panel title="User account directory (Active / Pending / Inactive)">
+            <p className="ad-note">
+              Roles and permissions are derived from each account subtype and administrator department. Deactivating a user preserves historical records and clears active worker task links.
+            </p>
+            <DataTable
+              headers={["User ID", "Name", "Role", "Email", "Status", "Lifecycle action"]}
+              rows={userList.map((u) => {
+                const nextStatus = u.accStatus === "Active" ? "Inactive" : "Active";
+                return [
+                  u.displayRef ?? `USR-${u.userId}`,
+                  u.name,
+                  u.role,
+                  u.email,
+                  <Badge>{u.accStatus}</Badge>,
+                  <button
+                    type="button"
+                    className={u.accStatus === "Active" ? "ad-secondary" : "ad-primary"}
+                    onClick={() => command({ action: "setAccountStatus", id: u.userId, status: nextStatus })}
+                  >
+                    {u.accStatus === "Active" ? "Deactivate" : "Activate"}
+                  </button>,
+                ];
+              })}
+            />
+          </Panel>
+          <Panel title="Administrator scope profiles">
+            <DataTable
+              headers={["Demo profile", "Title", "Visible workspace groups"]}
+              rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
+            />
+          </Panel>
+        </>
+      );
+    }
     default:
       return (
         <Panel title="Page unavailable">
