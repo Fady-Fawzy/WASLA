@@ -6,7 +6,7 @@ import PasswordToggle from "./PasswordToggle";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function LoginForm({ onSubmit, onForgotPassword, sessionError = "", isDevPreview = false }) {
+function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -236,15 +236,6 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "", isDevPreview
       >
         {displayedNotice?.message || ""}
       </p>
-
-      {isDevPreview && (
-        <p className="signup-hint">
-          Dev preview accounts (any password): <code>nour.hassan@wasla.example</code> (Admin),{" "}
-          <code>projects@northline.example</code> (Client), <code>omar.sami@wasla.example</code> (Engineer),{" "}
-          <code>sales@atlas.example</code> (Supplier), <code>tarek.zaki@wasla.example</code> (Worker). Blocked checks:{" "}
-          <code>office@stoneworks.example</code> (Pending), <code>hany.samir@wasla.example</code> (Inactive).
-        </p>
-      )}
     </form>
   );
 }

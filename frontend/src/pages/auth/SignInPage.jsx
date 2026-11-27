@@ -37,7 +37,6 @@ function SignInPage({ onSignIn, onForgotPassword }) {
       onSubmit={handleSignIn}
       onForgotPassword={handleForgotPassword}
       sessionError={auth.error}
-      isDevPreview={auth.isDevPreview}
     />
   );
 }

@@ -63,6 +63,9 @@
   - `GET /api/v1/auth/me` — Returns authenticated active `UserAccountDto` (including resolved `role` + subtype payload).
   - `POST /api/v1/auth/sign-out` — Clears session.
   - `POST /api/v1/auth/forgot-password` — Optional reset flow (returns `Pending Backend` if unimplemented).
+- **Local Development Preview Accounts (`DEV === true` only, omitted from the Sign In UI and disabled in production):**
+  - Active role accounts (any non-empty password in local dev preview): `nour.hassan@wasla.example` (`Administrator`), `projects@northline.example` (`Client`), `omar.sami@wasla.example` (`Engineer`), `sales@atlas.example` (`Supplier`), `tarek.zaki@wasla.example` (`Worker`).
+  - Blocked status check accounts: `office@stoneworks.example` (`Pending`), `hany.samir@wasla.example` (`Inactive`).
 - **Unsupported Features & Dependencies:** `Applicant` public sign-up is blocked in UI and validator because `schema.txt` has no `Applicant` or `JobApplication` table; internal staff are created by Administration.
 
 ### 3.2 Client Dashboard (`/client/*`)
