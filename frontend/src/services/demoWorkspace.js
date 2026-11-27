@@ -7,22 +7,27 @@ import { createEngineerDemo, engineerAccounts, materialsCatalog } from "../pages
 import { engineerView, updateEngineerDemo } from "../pages/engineer/engineerState.js";
 import { createWorkerDemo, staffDirectory as workerEngDirectory, workerAccounts } from "../pages/worker/demoData.js";
 import { workerView, updateWorkerDemo } from "../pages/worker/workerState.js";
+import { adminContacts as supplierAdmins, createSupplierDemo, materialsCatalog as supplierMaterials, supplierAccounts } from "../pages/supplier/demoData.js";
+import { supplierView, updateSupplierDemo } from "../pages/supplier/supplierState.js";
 
 export function createDemoWorkspace(role) {
   if (role === "admin") return initialData();
   if (role === "client") return createClientDemo();
   if (role === "engineer") return createEngineerDemo();
+  if (role === "supplier") return createSupplierDemo();
   if (role === "worker") return createWorkerDemo();
   throw Error("This workspace is not implemented.");
 }
 
 export const viewClientWorkspace = clientView;
 export const viewEngineerWorkspace = engineerView;
+export const viewSupplierWorkspace = supplierView;
 export const viewWorkerWorkspace = workerView;
 
 export function executeDemoCommand(role, state, actor, command) {
   if (role === "client") return updateDemo(state, actor, command);
   if (role === "engineer") return updateEngineerDemo(state, actor, command);
+  if (role === "supplier") return updateSupplierDemo(state, actor, command);
   if (role === "worker") return updateWorkerDemo(state, actor, command);
   if (role !== "admin") throw Error("This workspace is not implemented.");
   const { id, action, text, offer } = command;
@@ -61,7 +66,7 @@ export function filterModuleRows(rows, { query = "", status = "All statuses", so
       (sort === "Oldest first" ? 1 : -1) * String(a.date ?? a.issued).localeCompare(String(b.date ?? b.issued)));
 }
 
-export function auditDemoReferences(admin, client, engineer = null, worker = null) {
+export function auditDemoReferences(admin, client, engineer = null, worker = null, supplier = null) {
   const errors = [];
   const check = (valid, label) => { if (!valid) errors.push(label); };
   const adminUsers = [...clients, ...staff, ...suppliers, ...Object.values(profiles)].map(row => row.name);
@@ -124,6 +129,26 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
     worker.messages.forEach(m => {
       check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "worker MSG-" + m.id + ": message");
     });
+  }
+  if (supplier) {
+    const supplierIds = supplierAccounts.map(s => s.userId);
+    const adminIds = supplierAdmins.map(a => a.userId);
+    const validUsers = new Set([...supplierIds, ...adminIds]);
+    const matCodes = new Set(supplierMaterials.map(m => m.code));
+    supplier.companyRequests.forEach(cmr => {
+      cmr.items.forEach(line => {
+        check(matCodes.has(line.materialCode) && line.qty === undefined && line.quantity === undefined, "supplier CMR-" + cmr.id + ": request line");
+      });
+    });
+    supplier.supplierOffers.forEach(o => {
+      check(supplierIds.includes(o.supplierId) && supplier.companyRequests.some(cmr => cmr.id === o.companyMaterialRequestId), "supplier SO-" + o.id + ": offer");
+      o.items.forEach(line => check(matCodes.has(line.materialCode) && line.qty > 0, "supplier SO-" + o.id + ": line"));
+    });
+    supplier.payments.forEach(p => {
+      check(supplier.supplierOffers.some(o => o.id === p.supplierOfferId) && adminIds.includes(p.adminId), "supplier " + p.payRef + ": payment");
+    });
+    supplier.messages.forEach(m => check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "supplier MSG-" + m.id + ": message"));
+    supplier.complaints.forEach(c => check(supplierIds.includes(c.compUserId) && Boolean(c.subject?.trim()), "supplier CMP-" + c.id + ": complaint"));
   }
   return errors;
 }

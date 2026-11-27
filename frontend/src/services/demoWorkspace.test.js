@@ -1,7 +1,7 @@
 // These tests cover local module data, messaging and integration references.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences, viewEngineerWorkspace, viewWorkerWorkspace } from "./demoWorkspace.js";
+import { createDemoWorkspace, executeDemoCommand, procurementView, filterModuleRows, auditDemoReferences, viewEngineerWorkspace, viewSupplierWorkspace, viewWorkerWorkspace } from "./demoWorkspace.js";
 import { dateText, profiles } from "../pages/admin/operations.js";
 
 test("procurement keeps company requests and supplier offers linked and independently searchable", () => {
@@ -43,9 +43,9 @@ test("selection validates offer request and validity and updates only its review
   assert.ok(resolved.records.find(r => r.id === "CMP-008").updatedAt);
 });
 
-test("both demo workspaces contain valid required references", () => {
-  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client"), engineer = createDemoWorkspace("engineer"), worker = createDemoWorkspace("worker");
-  assert.deepEqual(auditDemoReferences(admin, client, engineer, worker), []);
+test("all role demo workspaces contain valid required references", () => {
+  const admin = createDemoWorkspace("admin"), client = createDemoWorkspace("client"), engineer = createDemoWorkspace("engineer"), worker = createDemoWorkspace("worker"), supplier = createDemoWorkspace("supplier");
+  assert.deepEqual(auditDemoReferences(admin, client, engineer, worker, supplier), []);
   const broken = { ...admin, quotations: admin.quotations.map(q => ({ ...q, requestId: "missing" })) };
   assert.ok(auditDemoReferences(broken, client).length > 0);
   for (const project of client.projects) {
@@ -55,6 +55,18 @@ test("both demo workspaces contain valid required references", () => {
     assert.equal(project.status, shared.status);
     assert.equal(client.quotations.find(q => q.id === project.clientQuotationId).proposedTotalAmount, shared.budget);
   }
+});
+
+test("supplier demo workspace exposes CMR target unit pricing and validates multi-line offers", () => {
+  const state = createDemoWorkspace("supplier");
+  const view = viewSupplierWorkspace(state, 8);
+  assert.equal(view.supplier.name, "Atlas Steel");
+  assert.equal(view.companyRequests[0].items[0].qty, undefined);
+  const next = executeDemoCommand("supplier", state, 8, {
+    action: "submitOffer",
+    values: { companyMaterialRequestId: 37, validityDays: 10, items: [{ materialCode: "CM-042", qty: 50, unitPrice: 242 }] },
+  });
+  assert.equal(viewSupplierWorkspace(next, 8).offers.length, view.offers.length + 1);
 });
 
 test("engineer demo workspace exposes scoped view and routes commands cleanly", () => {

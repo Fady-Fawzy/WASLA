@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useState } from "react";
-import { Link, useLocation, useMatch } from "react-router";
+import { useLocation, useMatch } from "react-router";
 import { AuthProvider } from "./context/AuthContext";
-import { plannedAreas } from "./routes/plannedAreas";
 import LogoIntro from "./components/auth/LogoIntro";
 import AuthLayout from "./pages/auth/AuthLayout";
 
@@ -9,6 +8,7 @@ const INTRO_LAST_SHOWN = "wasla.intro.lastShown";
 const AdminPage = lazy(() => import("./pages/admin/AdminPage"));
 const ClientPage = lazy(() => import("./pages/client/ClientPage"));
 const EngineerPage = lazy(() => import("./pages/engineer/EngineerPage"));
+const SupplierPage = lazy(() => import("./pages/supplier/SupplierPage"));
 const WorkerPage = lazy(() => import("./pages/worker/WorkerPage"));
 const INTRO_INTERVAL = 3 * 60 * 60 * 1000;
 
@@ -61,14 +61,9 @@ function AppRoutes() {
   const admin = useMatch("/admin/*");
   const client = useMatch("/client/*");
   const engineer = useMatch("/engineer/*");
+  const supplier = useMatch("/supplier/*");
   const worker = useMatch("/worker/*");
-  const { pathname } = useLocation();
-  const reserved = plannedAreas.find(area => ["Supplier"].includes(area.label) &&
-    (pathname === area.path || pathname.startsWith(area.path + "/")));
-  if (reserved) return <main style={{ padding: "2rem" }}><h1>{reserved.label} workspace</h1>
-    <p>This role is reserved for a future implementation. Authentication and permissions require backend integration.</p>
-    <Link to="/">Return to sign in</Link></main>;
-  if (!admin && !client && !engineer && !worker) return <AuthEntry />;
-  const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : WorkerPage;
+  if (!admin && !client && !engineer && !supplier && !worker) return <AuthEntry />;
+  const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : supplier ? SupplierPage : WorkerPage;
   return <Suspense fallback={<p role="status">Loading workspace…</p>}><Workspace /></Suspense>;
 }

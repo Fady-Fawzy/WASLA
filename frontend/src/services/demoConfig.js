@@ -19,6 +19,11 @@ export function workerDemoEnabled(environment = {}) {
     environment.VITE_DEMO_WORKER_SWITCHER !== "false";
 }
 
+export function supplierDemoEnabled(environment = {}) {
+  return environment.DEV === true && environment.PROD !== true &&
+    environment.VITE_DEMO_SUPPLIER_SWITCHER !== "false";
+}
+
 export function isDevPreviewEnabled(environment = env) {
   return environment?.DEV === true && environment?.PROD !== true &&
     environment?.VITE_DISABLE_SCHEMA_PREVIEW !== "true";
@@ -37,3 +42,4 @@ export function resolveRuntimeDataMode(search = "", environment = env) {
 
 export const ENABLE_DEMO_ENGINEER_SWITCHER = engineerDemoEnabled(env);
 export const ENABLE_DEMO_WORKER_SWITCHER = workerDemoEnabled(env);
+export const ENABLE_DEMO_SUPPLIER_SWITCHER = supplierDemoEnabled(env);
