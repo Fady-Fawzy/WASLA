@@ -1,6 +1,7 @@
 // These views keep procurement and communication destinations focused on schema-aligned records.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Conversation from "../../components/Conversation";
+import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
 import { dateText, material, money } from "./operations";
 import { OfferComparison } from "./OverviewPanels";
@@ -92,7 +93,11 @@ export function SupplierOffers({ db, open }) {
         />
       </Panel>
       <Panel title="Compare supplier offers" extra={review && <OpenLink onClick={() => open("record", review.id)}>Review request offers</OpenLink>}>
-        {requests.length > 1 && <Select label="Comparison request" value={requestId} onChange={setRequestId} options={requests.map((r) => r.id)} />}
+        {requests.length > 1 && (
+          <div className="ad-filters">
+            <Select label="Comparison request" value={requestId} onChange={setRequestId} options={requests.map((r) => r.id)} />
+          </div>
+        )}
         {request ? (
           <>
             <p className="ad-note">{request.id} · Target {money(request.target)} / {material(request.code)?.unit ?? "unit"}. Selection requires a valid offer and confirmation.</p>
@@ -119,7 +124,7 @@ export function Complaints({ db, open }) {
           r.who,
           dateText(r.date),
           <Badge>{r.status}</Badge>,
-          r.updatedAt ? new Date(r.updatedAt).toLocaleString("en-GB") : "Not recorded",
+          r.updatedAt ? formatDateTime(r.updatedAt) : "No updates yet",
         ])}
       />
       <p className="ad-note">Open a complaint to inspect supporting details and update its resolution status.</p>
@@ -129,9 +134,23 @@ export function Complaints({ db, open }) {
 
 export function MessageInbox({ db, profile, command, open }) {
   const [active, setActive] = useState(null);
+  const threadPanelRef = useRef(null);
   const rows = db.messages.filter((m) => [m.from, m.to].includes(profile.name)).map((m) => ({ ...m, status: m.unread ? "Unread" : "Read" }));
   const filters = useFilters(rows, ["id", "from", "to", "name", "subject", "body"]);
   const selected = rows.find((m) => m.id === active);
+  useEffect(() => {
+    if (!active || !threadPanelRef.current) return undefined;
+    const id = requestAnimationFrame(() => {
+      const el = threadPanelRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top > window.innerHeight * 0.65 || rect.bottom < 0) {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [active]);
   const thread = selected && {
     id: selected.id,
     contact: selected.from === profile.name ? selected.to : selected.from,
@@ -148,7 +167,7 @@ export function MessageInbox({ db, profile, command, open }) {
             <li key={m.id}>
               <button type="button" aria-pressed={active === m.id} onClick={() => { command({ action: "readMessage", id: m.id }); setActive(m.id); }}>
                 <span><b>{m.subject ?? m.name}</b><Badge>{m.status}</Badge></span>
-                <small>{m.from} → {m.to} · {new Date(m.date).toLocaleString("en-GB")}</small><p>{m.body}</p>
+                <small>{m.from} → {m.to} · {formatDateTime(m.date)}</small><p>{m.body}</p>
               </button>
             </li>
           ))}
@@ -156,13 +175,15 @@ export function MessageInbox({ db, profile, command, open }) {
         {!filters.rows.length && <p className="ad-empty">No matching conversations.</p>}
       </Panel>
       {selected ? (
-        <Panel title={selected.subject ?? selected.name} extra={<OpenLink onClick={() => open("message", selected.id)}>Message details</OpenLink>}>
-          <Conversation
-            key={selected.id}
-            thread={thread}
-            apply={(c) => command({ action: "sendMessage", id: selected.id, subject: c.values?.subject, text: c.values?.text })}
-          />
-        </Panel>
+        <div ref={threadPanelRef} style={{ scrollMarginTop: "72px" }}>
+          <Panel title={selected.subject ?? selected.name} extra={<OpenLink onClick={() => open("message", selected.id)}>Message details</OpenLink>}>
+            <Conversation
+              key={selected.id}
+              thread={thread}
+              apply={(c) => command({ action: "sendMessage", id: selected.id, subject: c.values?.subject, text: c.values?.text })}
+            />
+          </Panel>
+        </div>
       ) : (
         <p className="ad-note" role="status">Choose a conversation to read and reply.</p>
       )}

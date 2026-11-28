@@ -1,7 +1,7 @@
 // This panel renders schema-aligned operational charts without fabricated surplus or reservation metrics.
 import { useState } from "react";
-import { materials, staff, tasks as defaultTasks, warehouse } from "./demoData";
-import { available, overdue, siteName } from "./operations";
+import { materials, tasks as defaultTasks, warehouse } from "./demoData";
+import { activeStaffList, available, overdue, siteName } from "./operations";
 import { Panel } from "../../components/DashboardUI";
 
 function counts(values) {
@@ -17,13 +17,17 @@ function ReportChart({ name, rows }) {
   return (
     <div>
       <h3>{name}</h3>
-      {rows.map(([label, value]) => (
-        <div className="ad-bar" key={label}>
-          <span>{label}</span>
-          <meter min="0" max={max} value={value} aria-label={label} />
-          <b>{value}</b>
-        </div>
-      ))}
+      {rows.length ? (
+        rows.map(([label, value]) => (
+          <div className="ad-bar" key={label}>
+            <span>{label}</span>
+            <meter min="0" max={max} value={value} aria-label={label} />
+            <b>{value}</b>
+          </div>
+        ))
+      ) : (
+        <p className="ad-empty">No records available for this metric.</p>
+      )}
     </div>
   );
 }
@@ -49,7 +53,7 @@ export default function Reports({ db }) {
       ],
       [
         "Active staff assignments",
-        staff.map((s) => [
+        activeStaffList(db).map((s) => [
           s.name,
           taskList.filter((t) => !t.done && t.status !== "Completed" && [t.supervisor, t.worker].includes(s.name)).length,
         ]),
@@ -73,7 +77,7 @@ export default function Reports({ db }) {
     <Panel title="Management reports" id="reports">
       <div className="ad-tabs" aria-label="Report topics">
         {Object.keys(series).map((label) => (
-          <button key={label} aria-pressed={topic === label} onClick={() => setTopic(label)}>
+          <button key={label} type="button" aria-pressed={topic === label} onClick={() => setTopic(label)}>
             {label}
           </button>
         ))}

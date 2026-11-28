@@ -1,29 +1,15 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, Dialog, Facts, OpenLink, Progress } from "../../components/DashboardUI";
+import { Badge, DataTable, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
+import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
-import { dateText, money } from "../admin/operations";
-import { materialsCatalog } from "./demoData";
+import { money } from "../admin/operations";
 import { engineerPolicy, pmrPriorities, taskStatuses } from "./engineerState";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
-const materialMeta = (code) => materialsCatalog.find((m) => m.code === code);
-
-function Confirmation({ title, close, submit, children }) {
-  return (
-    <Dialog title={title} close={close}>
-      <div className="ad-detail-body">
-        <p>{children}</p>
-        <div className="ws-portal-actions-row">
-          <button type="button" className="ad-secondary" onClick={close}>Go back</button>
-          <button type="button" className="ad-primary" onClick={submit}>Confirm</button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
+const dateOf = (value) => formatDate(value);
+const materialMeta = (materials, code) => (materials ?? []).find((m) => m.code === code);
 
 const formConfigs = {
   taskForm: { title: "Create site task", action: "createTask", submit: "Review task", confirm: "Confirm new site task", success: "Site task created." },
@@ -43,9 +29,15 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const activeProjectIds = new Set(activeProjects.map((p) => p.id));
   const activeStocks = data.stocks.filter((s) => activeProjectIds.has(s.projectId) && s.remainingQuantity > 0);
   const availableWorkers = (data.workers ?? []).filter((w) => w.accStatus === "Active" && w.availability && w.taskId == null);
+  const matchedStock =
+    activeStocks.find((s) => `${s.projectId}:${s.materialCode}` === prefill?.stockKey) ??
+    activeStocks.find((s) => prefill?.stockKey && `${s.projectId}:` === prefill.stockKey) ??
+    activeStocks[0];
+  const defaultStockKey = matchedStock ? `${matchedStock.projectId}:${matchedStock.materialCode}` : "";
 
+  const materials = data.materials ?? [];
   const [selectedProject, setSelectedProject] = useState(Number(prefill?.projectId ?? activeProjects[0]?.id ?? 0));
-  const [pmrLines, setPmrLines] = useState([{ materialCode: materialsCatalog[0]?.code ?? "ST-016", quantity: "1" }]);
+  const [pmrLines, setPmrLines] = useState([{ materialCode: materials[0]?.code ?? "", quantity: "1" }]);
 
   async function submit(command) {
     if (submitting) return;
@@ -91,34 +83,51 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   }
 
   return (
-    <Dialog title={config.title} close={close}>
-      <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
+    <Dialog
+      compact={Boolean(pending)}
+      title={pending ? config.confirm : config.title}
+      close={pending ? () => { if (!submitting) setPending(null); } : close}
+    >
+      <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit} hidden={Boolean(pending)}>
         {kind === "taskForm" && (
           <>
             <label>
               Active project (Main engineer only)
-              <select name="projectId" required value={selectedProject} onChange={(e) => setSelectedProject(Number(e.target.value))}>
-                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.displayRef} · {p.name}</option>)}
-              </select>
+              <Select
+                name="projectId"
+                label="Active project (Main engineer only)"
+                required
+                value={selectedProject}
+                onChange={(val) => setSelectedProject(Number(val))}
+                options={activeProjects.map((p) => ({ value: p.id, label: `${p.displayRef} · ${p.name}` }))}
+              />
             </label>
             <label>Task title<input name="name" required maxLength={FIELD_LIMITS.PTname} /></label>
             <div className="ws-portal-form-grid">
               <label>
                 Task supervisor
-                <select name="supervisorEngId" required defaultValue={data.engineer.userId}>
-                  {(data.engineers ?? []).map((eng) => (
-                    <option key={eng.userId} value={eng.userId}>{eng.name} · {eng.specialization}</option>
-                  ))}
-                </select>
+                <Select
+                  name="supervisorEngId"
+                  label="Task supervisor"
+                  required
+                  defaultValue={data.engineer.userId}
+                  options={(data.engineers ?? []).map((eng) => ({
+                    value: eng.userId,
+                    label: `${eng.name} · ${eng.specialization}`,
+                  }))}
+                />
               </label>
               <label>
                 Initial worker (optional · available only)
-                <select name="workerUserId" defaultValue="">
-                  <option value="">Leave unassigned</option>
-                  {availableWorkers.map((w) => (
-                    <option key={w.userId} value={w.userId}>{w.name} · {w.skills}</option>
-                  ))}
-                </select>
+                <Select
+                  name="workerUserId"
+                  label="Initial worker (optional · available only)"
+                  defaultValue=""
+                  options={[
+                    { value: "", label: "Leave unassigned" },
+                    ...availableWorkers.map((w) => ({ value: w.userId, label: `${w.name} · ${w.skills}` })),
+                  ]}
+                />
               </label>
             </div>
             <div className="ws-portal-form-grid">
@@ -134,13 +143,17 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
             <p className="en-form-note">Only active Main Engineer project stock with remaining balance can be consumed.</p>
             <label>
               Project & material
-              <select name="stockKey" required defaultValue={prefill?.stockKey ?? (activeStocks[0] ? `${activeStocks[0].projectId}:${activeStocks[0].materialCode}` : "")}>
-                {activeStocks.map((s) => (
-                  <option key={`${s.projectId}:${s.materialCode}`} value={`${s.projectId}:${s.materialCode}`}>
-                    PR-{s.projectId} · {s.materialName} (Remaining: {s.remainingQuantity} {s.unit})
-                  </option>
-                ))}
-              </select>
+              <Select
+                name="stockKey"
+                label="Project & material"
+                required
+                defaultValue={defaultStockKey}
+                placeholder="No active project stock"
+                options={activeStocks.map((s) => ({
+                  value: `${s.projectId}:${s.materialCode}`,
+                  label: `PR-${s.projectId} · ${s.materialName} (Remaining: ${s.remainingQuantity} ${s.unit})`,
+                }))}
+              />
             </label>
             <label>Quantity consumed<input name="delta" type="number" min="0.001" step="0.001" required /></label>
           </>
@@ -150,56 +163,84 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
           <>
             <label>
               Active project (Main engineer only)
-              <select name="projectId" required value={selectedProject} onChange={(e) => setSelectedProject(Number(e.target.value))}>
-                {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.displayRef} · {p.name}</option>)}
-              </select>
+              <Select
+                name="projectId"
+                label="Active project (Main engineer only)"
+                required
+                value={selectedProject}
+                onChange={(val) => setSelectedProject(Number(val))}
+                options={activeProjects.map((p) => ({ value: p.id, label: `${p.displayRef} · ${p.name}` }))}
+              />
             </label>
             <div className="ws-portal-form-grid">
               <label>
                 Priority
-                <select name="priority" required defaultValue="Normal">
-                  {pmrPriorities.map((pr) => <option key={pr} value={pr}>{pr}</option>)}
-                </select>
+                <Select
+                  name="priority"
+                  label="Priority"
+                  required
+                  defaultValue="Normal"
+                  options={pmrPriorities}
+                />
               </label>
               <label>Needed by date<input name="neededByDate" type="date" required defaultValue={day(5)} /></label>
             </div>
-            <div style={{ display: "grid", gap: "8px" }}>
-              <small>Material lines</small>
-              {pmrLines.map((line, idx) => (
-                <div key={idx} className="ws-portal-form-grid">
-                  <select
-                    aria-label={`Material line ${idx + 1}`}
-                    value={line.materialCode}
-                    onChange={(e) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, materialCode: e.target.value } : r)))}
-                  >
-                    {materialsCatalog.map((m) => (
-                      <option key={m.code} value={m.code}>{m.name} ({m.code}) · {m.unitOfMeasure}</option>
-                    ))}
-                  </select>
-                  <div className="ws-portal-actions-row">
-                    <input
-                      aria-label={`Quantity line ${idx + 1}`}
-                      type="number"
-                      min="0.001"
-                      step="0.001"
-                      required
-                      value={line.quantity}
-                      onChange={(e) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))}
-                    />
-                    {pmrLines.length > 1 && (
-                      <button type="button" className="ad-secondary" onClick={() => setPmrLines((rows) => rows.filter((_, i) => i !== idx))}>
-                        Remove
-                      </button>
-                    )}
+            <div className="en-pmr-lines">
+              <div className="en-pmr-lines-head">
+                <small>Material lines</small>
+                <small>{pmrLines.length} {pmrLines.length === 1 ? "item" : "items"}</small>
+              </div>
+              {pmrLines.map((line, idx) => {
+                const selectedMat = materialMeta(materials, line.materialCode);
+                return (
+                  <div key={idx} className="en-pmr-line">
+                    <div className="en-pmr-line-top">
+                      <strong>Line {idx + 1}</strong>
+                      {pmrLines.length > 1 && (
+                        <button
+                          type="button"
+                          className="ad-secondary en-pmr-remove"
+                          onClick={() => setPmrLines((rows) => rows.filter((_, i) => i !== idx))}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <div className="en-pmr-line-grid">
+                      <label>
+                        Material
+                        <Select
+                          label={`Material line ${idx + 1}`}
+                          value={line.materialCode}
+                          onChange={(val) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, materialCode: val } : r)))}
+                          options={materials.map((m) => ({
+                            value: m.code,
+                            label: `${m.name} (${m.code}) · ${m.unitOfMeasure}`,
+                          }))}
+                        />
+                      </label>
+                      <label>
+                        Quantity{selectedMat?.unitOfMeasure ? ` (${selectedMat.unitOfMeasure})` : ""}
+                        <input
+                          aria-label={`Quantity line ${idx + 1}`}
+                          type="number"
+                          min="0.001"
+                          step="0.001"
+                          required
+                          value={line.quantity}
+                          onChange={(e) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)))}
+                        />
+                      </label>
+                    </div>
                   </div>
-                </div>
-              ))}
-              {pmrLines.length < materialsCatalog.length && (
+                );
+              })}
+              {pmrLines.length < materials.length && (
                 <button
                   type="button"
                   className="ad-secondary ws-portal-fit"
                   onClick={() => {
-                    const unused = materialsCatalog.find((m) => !pmrLines.some((l) => l.materialCode === m.code));
+                    const unused = materials.find((m) => !pmrLines.some((l) => l.materialCode === m.code));
                     if (unused) setPmrLines((rows) => [...rows, { materialCode: unused.code, quantity: "1" }]);
                   }}
                 >
@@ -233,11 +274,16 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
           <>
             <label>
               Recipient
-              <select name="recipientId" required defaultValue={data.recipients[0]?.userId ?? ""}>
-                {data.recipients.map((person) => (
-                  <option key={person.userId} value={person.userId}>{person.name} · {person.role}</option>
-                ))}
-              </select>
+              <Select
+                name="recipientId"
+                label="Recipient"
+                required
+                defaultValue={data.recipients[0]?.userId ?? ""}
+                options={data.recipients.map((person) => ({
+                  value: person.userId,
+                  label: `${person.name} · ${person.role}`,
+                }))}
+              />
             </label>
             <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
             <label>Message<textarea name="text" rows={4} required maxLength={2000} /></label>
@@ -245,17 +291,24 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         )}
 
         {kind === "consumptionForm" && activeStocks.length === 0 && <p role="status">No active project stock with remaining balance.</p>}
+        {kind === "materialRequestForm" && materials.length === 0 && <p role="status">No materials are available in the catalog yet.</p>}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
-          <button type="submit" className="ad-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0)}>
+          <button type="submit" className="ad-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0) || (kind === "materialRequestForm" && materials.length === 0)}>
             {submitting ? "Saving…" : config.submit}
           </button>
         </div>
       </form>
       {pending && (
-        <Confirmation title={config.confirm} close={() => setPending(null)} submit={() => submit(pending)}>
-          This action creates or completes a schema-aligned Engineer record in your workspace.
-        </Confirmation>
+        <div className="ad-detail-body">
+          <p>Please confirm that the details above are accurate before saving.</p>
+          <div className="ws-portal-actions-row">
+            <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
+            <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
+              {submitting ? "Saving…" : "Confirm"}
+            </button>
+          </div>
+        </div>
       )}
     </Dialog>
   );
@@ -430,9 +483,13 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           >
             <label>
               Task status
-              <select name="taskStatus" defaultValue={task.status}>
-                {taskStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+              <Select
+                key={task.id + ":" + task.status}
+                name="taskStatus"
+                label="Task status"
+                defaultValue={task.status}
+                options={taskStatuses}
+              />
             </label>
             <label>
               Description
@@ -442,10 +499,10 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           </form>
 
           {canReassign && (
-            <div style={{ display: "grid", gap: "10px", marginTop: "8px" }}>
+            <div className="en-worker-assign">
               <h3>Single-task worker assignment</h3>
               {(task.assignedWorkers ?? []).map((w) => (
-                <div key={w.userId} className="ws-portal-actions-row">
+                <div key={w.userId} className="ws-portal-actions-row en-worker-row">
                   <span>{w.name}</span>
                   <button
                     type="button"
@@ -466,7 +523,7 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
               ))}
               {availableWorkers.length > 0 && (
                 <form
-                  className="ws-portal-actions-row"
+                  className="ws-portal-form en-worker-assign-form"
                   onSubmit={async (event) => {
                     event.preventDefault();
                     const workerUserId = Number(new FormData(event.currentTarget).get("workerUserId"));
@@ -479,11 +536,19 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
                     }
                   }}
                 >
-                  <select name="workerUserId" required defaultValue={availableWorkers[0].userId}>
-                    {availableWorkers.map((w) => (
-                      <option key={w.userId} value={w.userId}>{w.name} · {w.skills}</option>
-                    ))}
-                  </select>
+                  <label className="en-worker-select-label">
+                    Available worker
+                    <Select
+                      name="workerUserId"
+                      label="Select available worker to assign"
+                      required
+                      defaultValue={availableWorkers[0].userId}
+                      options={availableWorkers.map((w) => ({
+                        value: w.userId,
+                        label: `${w.name} · ${w.skills}`,
+                      }))}
+                    />
+                  </label>
                   <button type="submit" className="ad-primary">Assign worker</button>
                 </form>
               )}
@@ -561,6 +626,8 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                 />
                 <h3>Description</h3>
                 <p>{record.description}</p>
+                {data.assignedProjects.some(project => project.id === record.projectId) &&
+                  <OpenLink onClick={() => open("projects", record.projectId)}>Open project and site details</OpenLink>}
                 {record.notes && <><h3>Technical notes</h3><p>{record.notes}</p></>}
                 {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId)) && (
                   <div className="ws-portal-actions-row">
@@ -588,9 +655,9 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                   headers={["Material", "Code", "Quantity"]}
                   rowKeys={record.items.map((l) => l.materialCode)}
                   rows={record.items.map((l) => [
-                    materialMeta(l.materialCode)?.name ?? l.materialCode,
+                    materialMeta(data.materials, l.materialCode)?.name ?? l.materialCode,
                     l.materialCode,
-                    `${l.quantity} ${materialMeta(l.materialCode)?.unitOfMeasure ?? ""}`,
+                    `${l.quantity} ${materialMeta(data.materials, l.materialCode)?.unitOfMeasure ?? ""}`,
                   ])}
                 />
               </>
@@ -612,9 +679,9 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                   headers={["Material", "Code", "Quantity"]}
                   rowKeys={record.items.map((l) => l.materialCode)}
                   rows={record.items.map((l) => [
-                    materialMeta(l.materialCode)?.name ?? l.materialCode,
+                    materialMeta(data.materials, l.materialCode)?.name ?? l.materialCode,
                     l.materialCode,
-                    `${l.quantity} ${materialMeta(l.materialCode)?.unitOfMeasure ?? ""}`,
+                    `${l.quantity} ${materialMeta(data.materials, l.materialCode)?.unitOfMeasure ?? ""}`,
                   ])}
                 />
               </>

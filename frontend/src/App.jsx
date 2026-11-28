@@ -1,7 +1,11 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useMatch } from "react-router";
+import { AccountExitContext } from "./hooks/useAccountExit";
 import { AuthProvider } from "./context/AuthContext";
+import { ENABLE_DEMO_SUPPLIER_SWITCHER, ENABLE_DEMO_WORKER_SWITCHER } from "./services/demoConfig";
 import LogoIntro from "./components/auth/LogoIntro";
+import WorkspaceGate from "./components/common/WorkspaceGate";
+import { ProtectedRoute, SystemStatusPage } from "./components/common/ProtectedRoute";
 import AuthLayout from "./pages/auth/AuthLayout";
 
 const INTRO_LAST_SHOWN = "wasla.intro.lastShown";
@@ -50,20 +54,72 @@ function AuthEntry() {
 }
 
 export default function App() {
+  const accountExitGuard = useRef(null);
   return (
     <AuthProvider>
-      <AppRoutes />
+      <AccountExitContext.Provider value={accountExitGuard}><AppRoutes /></AccountExitContext.Provider>
     </AuthProvider>
   );
 }
 
 function AppRoutes() {
+  const rootAuth = useMatch("/");
+  const signInRoute = useMatch("/auth/sign-in");
+  const signUpRoute = useMatch("/auth/sign-up");
+  const forgotRoute = useMatch("/auth/forgot-password");
+  const resetRoute = useMatch("/auth/reset-password");
+  const forbiddenRoute = useMatch("/forbidden");
+  const pendingRoute = useMatch("/account/pending");
+  const inactiveRoute = useMatch("/account/inactive");
+
   const admin = useMatch("/admin/*");
   const client = useMatch("/client/*");
   const engineer = useMatch("/engineer/*");
   const supplier = useMatch("/supplier/*");
   const worker = useMatch("/worker/*");
-  if (!admin && !client && !engineer && !supplier && !worker) return <AuthEntry />;
-  const Workspace = admin ? AdminPage : client ? ClientPage : engineer ? EngineerPage : supplier ? SupplierPage : WorkerPage;
-  return <Suspense fallback={<p role="status">Loading workspace…</p>}><Workspace /></Suspense>;
+
+  if (rootAuth || signInRoute || signUpRoute || forgotRoute || resetRoute) {
+    return <AuthEntry />;
+  }
+  if (forbiddenRoute) return <SystemStatusPage kind="forbidden" />;
+  if (pendingRoute) return <SystemStatusPage kind="pending-account" />;
+  if (inactiveRoute) return <SystemStatusPage kind="inactive-account" />;
+
+  if (admin) {
+    return (
+      <ProtectedRoute expectedRole="Administrator" allowDevUnauthenticated>
+        <Suspense fallback={<WorkspaceGate kind="loading" />}><AdminPage /></Suspense>
+      </ProtectedRoute>
+    );
+  }
+  if (client) {
+    return (
+      <ProtectedRoute expectedRole="Client" allowDevUnauthenticated>
+        <Suspense fallback={<WorkspaceGate kind="loading" />}><ClientPage /></Suspense>
+      </ProtectedRoute>
+    );
+  }
+  if (engineer) {
+    return (
+      <ProtectedRoute expectedRole="Engineer" allowDevUnauthenticated>
+        <Suspense fallback={<WorkspaceGate kind="loading" />}><EngineerPage /></Suspense>
+      </ProtectedRoute>
+    );
+  }
+  if (supplier) {
+    return (
+      <ProtectedRoute expectedRole="Supplier" allowDevUnauthenticated={ENABLE_DEMO_SUPPLIER_SWITCHER}>
+        <Suspense fallback={<WorkspaceGate kind="loading" />}><SupplierPage /></Suspense>
+      </ProtectedRoute>
+    );
+  }
+  if (worker) {
+    return (
+      <ProtectedRoute expectedRole="Worker" allowDevUnauthenticated={ENABLE_DEMO_WORKER_SWITCHER}>
+        <Suspense fallback={<WorkspaceGate kind="loading" />}><WorkerPage /></Suspense>
+      </ProtectedRoute>
+    );
+  }
+
+  return <SystemStatusPage kind="not-found" />;
 }

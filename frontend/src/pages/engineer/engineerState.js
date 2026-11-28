@@ -185,6 +185,7 @@ export function engineerView(state, engineerId, today = day()) {
     tasks,
     inspections,
     stocks,
+    materials: structuredClone(materialsCatalog),
     materialRequests,
     incomingTransfers,
     crew,

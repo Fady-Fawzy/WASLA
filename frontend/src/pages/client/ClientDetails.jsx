@@ -1,12 +1,14 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useState } from "react";
-import { Badge, DataTable, Dialog, Facts, OpenLink, Progress } from "../../components/DashboardUI";
+import { Badge, DataTable, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { dateText, money } from "../admin/operations";
+import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
+import { money } from "../admin/operations";
 import { Conversation } from "./ClientSections";
+import QuotationNextStep from "../../components/QuotationNextStep";
 import { clientPolicy } from "./clientState";
 
-const dateOf = (date) => (date ? dateText(String(date).slice(0, 10)) : "—");
+const dateOf = (date) => formatDate(date);
 const nameOf = (choices, id, key = "title") => choices.find((item) => item.id === id)?.[key] ?? "—";
 
 const forms = {
@@ -15,21 +17,21 @@ const forms = {
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
 };
 
-function Confirmation({ title, close, submit, children }) {
+function Confirmation({ title, close, submit, busy = false, children }) {
   return (
-    <Dialog title={title} close={close}>
+    <Dialog compact title={title} close={close}>
       <div className="ad-detail-body">
         <p>{children}</p>
         <div className="cl-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Go back</button>
-          <button type="button" className="ad-primary" onClick={submit}>Confirm</button>
+          <button type="button" className="ad-secondary" disabled={busy} onClick={close}>Go back</button>
+          <button type="button" className="ad-primary" disabled={busy} onClick={submit}>{busy ? "Saving…" : "Confirm"}</button>
         </div>
       </div>
     </Dialog>
   );
 }
 
-function RecordForm({ kind, record, data, apply, close }) {
+function RecordForm({ kind, record, data, apply, close, subject }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -66,8 +68,12 @@ function RecordForm({ kind, record, data, apply, close }) {
   }
 
   return (
-    <Dialog title={title} close={close}>
-      <form className="ad-detail-body cl-form" onSubmit={review}>
+    <Dialog
+      compact={Boolean(pending)}
+      title={pending ? config.confirm : title}
+      close={pending ? () => { if (!submitting) setPending(null); } : close}
+    >
+      <form className="ad-detail-body cl-form" onSubmit={review} hidden={Boolean(pending)}>
         {kind === "requestForm" && (
           <>
             <label>Request title<input name="title" required maxLength={FIELD_LIMITS.WRtitle} defaultValue={record?.title ?? ""} /></label>
@@ -85,13 +91,18 @@ function RecordForm({ kind, record, data, apply, close }) {
           <>
             <label>
               Recipient
-              <select name="recipientId" required defaultValue={data.recipients[0]?.userId ?? ""}>
-                {data.recipients.map((person) => (
-                  <option key={person.userId} value={person.userId}>{person.name} · {person.role}</option>
-                ))}
-              </select>
+              <Select
+                name="recipientId"
+                label="Recipient"
+                required
+                defaultValue={data.recipients[0]?.userId ?? ""}
+                options={data.recipients.map((person) => ({
+                  value: person.userId,
+                  label: `${person.name} · ${person.role}`,
+                }))}
+              />
             </label>
-            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
+            <label>Subject<input name="subject" required defaultValue={subject} maxLength={FIELD_LIMITS.Msubject} /></label>
             <label>Message<textarea name="text" required rows={4} maxLength={2000} /></label>
           </>
         )}
@@ -103,20 +114,37 @@ function RecordForm({ kind, record, data, apply, close }) {
         </div>
       </form>
       {pending && (
-        <Confirmation title={config.confirm} close={() => setPending(null)} submit={() => submit(pending)}>
-          This action creates a schema-aligned record in your current workspace.
-        </Confirmation>
+        <div className="ad-detail-body">
+          <p>Please confirm that the details above are accurate before submitting.</p>
+          <div className="cl-actions">
+            <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
+            <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
+              {submitting ? "Saving…" : "Confirm"}
+            </button>
+          </div>
+        </div>
       )}
     </Dialog>
   );
 }
 
-function ProjectDetail({ record, account, open }) {
+function ProjectDetail({ record, account, data, open }) {
   const [tab, setTab] = useState("Overview");
   const tabs = ["Overview", "Tasks", "Team", "Materials"];
   const tasks = record.tasks ?? [];
   const team = record.team ?? [];
   const stocks = record.stocks ?? [];
+  const today = localIsoDate();
+  const visits = data.inspections.filter(item => item.projectId === record.id && toIsoDatePart(item.date));
+  const nextVisit = visits.filter(item => item.status === "Scheduled" && toIsoDatePart(item.date) >= today)
+    .sort((a, b) => toIsoDatePart(a.date).localeCompare(toIsoDatePart(b.date)))[0];
+  const latest = [
+    [record.actualEndDate, "Project completed"], [record.assignmentDate, "Main engineer assigned"],
+    ...visits.filter(item => item.status === "Completed").map(item => [item.date, "Site inspection"]),
+  ].filter(([date]) => {
+    const part = toIsoDatePart(date);
+    return part && part <= today;
+  }).sort(([a], [b]) => toIsoDatePart(b).localeCompare(toIsoDatePart(a)))[0];
 
   return (
     <>
@@ -126,7 +154,9 @@ function ProjectDetail({ record, account, open }) {
 
       {tab === "Overview" && (
         <>
-          <div style={{ display: "grid", gap: "6px" }}>
+          {latest && <div className="ws-next-step"><strong>Latest recorded milestone</strong><p>{latest[1]} · {dateOf(latest[0])}</p></div>}
+          {nextVisit && <OpenLink onClick={() => open("inspections", nextVisit.id)}>Next inspection · {dateOf(nextVisit.date)}</OpenLink>}
+          <div className="ws-progress-pair">
             <small>Official completion</small>
             <Progress value={record.completionPercent} />
           </div>
@@ -181,7 +211,7 @@ function ProjectDetail({ record, account, open }) {
 }
 
 function DetailContent({ kind, record, data, account, open, confirm, apply }) {
-  if (kind === "projects") return <ProjectDetail record={record} account={account} open={open} />;
+  if (kind === "projects") return <ProjectDetail record={record} account={account} data={data} open={open} />;
   if (kind === "conversations") return <Conversation thread={record} apply={apply} />;
 
   if (kind === "requests") {
@@ -197,6 +227,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             Status: record.status,
           }}
         />
+        {data.recipients.length > 0 && <OpenLink onClick={() => open("newMessageForm", undefined, record.displayRef + " · " + record.title)}>Message about this request</OpenLink>}
         {editable && (
           <div className="cl-actions">
             <button type="button" className="ad-primary" onClick={() => open("requestForm", record.id)}>Edit request</button>
@@ -243,6 +274,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
     );
     return (
       <>
+        <QuotationNextStep client status={record.decisionStatus} project={project} expired={record.isExpired} superseded={acceptedSibling} />
         {record.summary && <p>{record.summary}</p>}
         <Facts
           values={{
@@ -254,14 +286,8 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             Status: record.decisionStatus,
           }}
         />
-        {record.decisionStatus === "Accepted" && (
-          project
-            ? <OpenLink onClick={() => open("projects", project.id)}>View related project</OpenLink>
-            : <p className="cl-feedback">Accepted. WASLA Administration will initiate project setup.</p>
-        )}
-        {record.decisionStatus !== "Accepted" && acceptedSibling && (
-          <p className="cl-muted">Another quotation ({acceptedSibling.displayRef}) has already been accepted for this work request.</p>
-        )}
+        {project && <OpenLink onClick={() => open("projects", project.id)}>View related project</OpenLink>}
+        {data.recipients.length > 0 && <OpenLink onClick={() => open("newMessageForm", undefined, record.displayRef + " · Quotation scope")}>Message about this quotation</OpenLink>}
         {clientPolicy.quoteDecision(record) && !acceptedSibling && (
           <div className="cl-actions">
             <button
@@ -278,11 +304,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             >
               Reject quotation
             </button>
-            {data.conversations.length > 0 && (
-              <button type="button" className="ad-secondary" onClick={() => open("conversations", data.conversations[0].id)}>
-                Message WASLA about scope
-              </button>
-            )}
+
           </div>
         )}
       </>
@@ -319,7 +341,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
     : collectionMap[kind]?.find((item) => item.id === id);
 
   if (forms[kind] && (!id || record)) {
-    return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} />;
+    return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} subject={overlay.subject?.slice(0, FIELD_LIMITS.Msubject)} />;
   }
 
   if (kind === "compare") {
@@ -347,27 +369,29 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
 
   const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
   return (
-    <Dialog title={title} close={close} drawer>
-      <div className="ad-detail-body">
-        {record ? (
-          <>
-            {(record.status ?? record.decisionStatus) && <Badge>{record.status ?? record.decisionStatus}</Badge>}
-            {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
-            {error && <p className="cl-error" role="alert">{error}</p>}
-            <DetailContent
-              kind={kind}
-              record={record}
-              data={data}
-              account={account}
-              open={open}
-              apply={apply}
-              confirm={(heading, description, command, success) => setPending({ title: heading, description, command, success })}
-            />
-          </>
-        ) : (
-          <p>This record is unavailable in your client workspace.</p>
-        )}
-      </div>
+    <>
+      <Dialog title={title} close={close} drawer>
+        <div className="ad-detail-body">
+          {record ? (
+            <>
+              {(record.status ?? record.decisionStatus) && <Badge>{record.status ?? record.decisionStatus}</Badge>}
+              {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
+              {error && <p className="cl-error" role="alert">{error}</p>}
+              <DetailContent
+                kind={kind}
+                record={record}
+                data={data}
+                account={account}
+                open={open}
+                apply={apply}
+                confirm={(heading, description, command, success) => setPending({ title: heading, description, command, success })}
+              />
+            </>
+          ) : (
+            <p>This record is unavailable in your client workspace.</p>
+          )}
+        </div>
+      </Dialog>
       {pending && (
         <Confirmation
           title={pending.title}
@@ -387,6 +411,6 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
           {pending.description}
         </Confirmation>
       )}
-    </Dialog>
+    </>
   );
 }

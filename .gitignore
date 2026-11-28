@@ -20,3 +20,8 @@ appsettings.Development.json
 *.ldf
 *.bak
 *.log
+
+# Local report exports and verification sessions
+/output/
+/tmp/
+/.playwright-mcp/

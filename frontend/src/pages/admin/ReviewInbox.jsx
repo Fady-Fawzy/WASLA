@@ -19,13 +19,13 @@ export default function ReviewInbox({ records, open, close }) {
       <div className="ad-detail-body ad-inbox">
         <div className="ad-view-switch" role="group" aria-label="Inbox view">
           {Object.entries(queues).map(([name, items]) => (
-            <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>
+            <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>
               {name} ({items.length})
             </button>
           ))}
         </div>
         {rows.length === 0 && (
-          <p>
+          <p className="ad-empty">
             {view === "Pending"
               ? "All requests have been reviewed."
               : "Requests you act on during this visit will appear here."}
@@ -35,6 +35,7 @@ export default function ReviewInbox({ records, open, close }) {
           {rows.map((r) => (
             <li key={r.id}>
               <button
+                type="button"
                 onClick={() =>
                   open(
                     "record",

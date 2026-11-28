@@ -1,5 +1,5 @@
 // This service manages schema-aligned authentication, registration and health checks.
-import { canAccountAuthenticate, requireEmail, validateClientSignUp, validateSupplierSignUp } from "../schema/waslaSchema.js";
+import { canAccountAuthenticate, requireEmail, requirePassword, validateClientSignUp, validateSupplierSignUp } from "../schema/waslaSchema.js";
 import { apiClient, PendingBackendError } from "../api/apiClient.js";
 import { mapUserAccountDto } from "../api/mappers.js";
 import { buildDirectoryMap, runDomainOperation } from "./serviceRuntime.js";
@@ -16,25 +16,35 @@ export async function signIn({ email, password, rememberMe = false, mode, enviro
     client,
     customStore,
     apiCall: async (http) => {
-      const result = await http.request("/api/v1/auth/sign-in", {
-        method: "POST",
-        body: { email: cleanEmail, password, rememberMe: Boolean(rememberMe) },
-        signal,
-      });
-      return {
-        user: mapUserAccountDto(result?.user ?? result),
-        expiresAt: result?.expiresAt ?? null,
-      };
+      try {
+        const result = await http.request("/api/v1/auth/sign-in", {
+          method: "POST",
+          body: { email: cleanEmail, password, rememberMe: Boolean(rememberMe) },
+          signal,
+        });
+        return {
+          user: mapUserAccountDto(result?.user ?? result),
+          expiresAt: result?.expiresAt ?? null,
+        };
+      } catch (problem) {
+        if (!problem?.accountStatus) {
+          if (problem?.code === "ACCOUNT_PENDING") problem.accountStatus = "Pending";
+          else if (problem?.code === "ACCOUNT_INACTIVE") problem.accountStatus = "Inactive";
+        }
+        throw problem;
+      }
     },
     devCall: (store) => {
       const snap = store.snapshot();
       const directory = buildDirectoryMap(snap);
       const user = [...directory.values()].find((entry) => entry.email.toLowerCase() === cleanEmail.toLowerCase());
       if (!user) {
-        throw Error("No preview account matched that email address.");
+        throw Error("No account matched that email address.");
       }
       if (!canAccountAuthenticate(user)) {
-        throw Error(`Account status is ${user.accStatus}. Only Active accounts can sign in.`);
+        const err = Error(`Account status is ${user.accStatus}. Only Active accounts can sign in.`);
+        err.accountStatus = user.accStatus;
+        throw err;
       }
       return { user, expiresAt: null, meta: store.meta };
     },
@@ -89,14 +99,43 @@ export async function signOut(options = {}) {
 }
 
 export async function requestPasswordRecovery(email, options = {}) {
-  requireEmail(email);
+  const cleanEmail = requireEmail(email);
   return runDomainOperation({
     ...options,
-    apiCall: () => {
-      throw new PendingBackendError("Password recovery requires a Backend reset-token endpoint.");
-    },
+    apiCall: (http) =>
+      http.request("/api/v1/auth/forgot-password", {
+        method: "POST",
+        body: { email: cleanEmail },
+        signal: options.signal,
+      }),
     devCall: () => {
-      throw new PendingBackendError("Password recovery is not supported in the current SQL schema.");
+      throw new PendingBackendError(
+        "Password recovery is not available yet. Contact WASLA Administration for assistance.",
+      );
+    },
+  });
+}
+
+export async function resetPassword({ token, password } = {}, options = {}) {
+  const cleanToken = typeof token === "string" ? token.trim() : "";
+  if (!cleanToken) {
+    const err = Error("Your password reset link is missing or invalid.");
+    err.code = "INVALID_RESET_TOKEN";
+    throw err;
+  }
+  const cleanPassword = requirePassword(password);
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) =>
+      http.request("/api/v1/auth/reset-password", {
+        method: "POST",
+        body: { token: cleanToken, password: cleanPassword },
+        signal: options.signal,
+      }),
+    devCall: () => {
+      throw new PendingBackendError(
+        "Password reset is not available yet. Contact WASLA Administration for assistance.",
+      );
     },
   });
 }

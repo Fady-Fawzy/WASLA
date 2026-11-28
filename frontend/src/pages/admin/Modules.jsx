@@ -1,6 +1,6 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouse, warehouses as defaultWarehouses } from "./demoData";
-import { available, dateText, profiles } from "./operations";
+import { available, dateText, profiles, siteName } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -9,11 +9,12 @@ import {
 } from "./OverviewPanels";
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
+import JobApplications from "./JobApplications";
 import { Badge, DataTable, OpenLink, Panel } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
-import { siteName } from "./operations";
 
 export function Module({ name, db, open, profile, command }) {
+  if (name === "Job Applications") return <JobApplications />;
   const kind = {
     "Work Requests": "work",
     "Pending Accounts": "account",
@@ -34,16 +35,19 @@ export function Module({ name, db, open, profile, command }) {
 
   let headers, rows;
   switch (name) {
-    case "Clients":
+    case "Clients": {
+      const clientUsers = (db.users ?? []).filter((u) => u.role === "Client");
+      const clientList = clientUsers.length ? clientUsers : clients;
       headers = ["Client", "Address", "Email", "Phone", "Status"];
-      rows = clients.map((c) => [
+      rows = clientList.map((c) => [
         <OpenLink onClick={() => open("client", c.name)}>{c.name}</OpenLink>,
-        c.address,
+        c.address ?? "—",
         c.email,
         c.phone ?? "—",
         <Badge>{c.accStatus ?? "Active"}</Badge>,
       ]);
       break;
+    }
     case "Suppliers": {
       const supplierList = (db.users ?? []).filter((u) => u.role === "Supplier");
       const list = supplierList.length ? supplierList : defaultSuppliers;
@@ -154,7 +158,7 @@ export function Module({ name, db, open, profile, command }) {
         <>
           <Panel title="User account directory (Active / Pending / Inactive)">
             <p className="ad-note">
-              Roles and permissions are derived from each account subtype and administrator department. Deactivating a user preserves historical records and clears active worker task links.
+              Roles and workspace access follow each user’s assigned role and administrator department. Deactivating a user preserves historical records and clears active worker task assignments.
             </p>
             <DataTable
               headers={["User ID", "Name", "Role", "Email", "Status", "Lifecycle action"]}
@@ -177,9 +181,9 @@ export function Module({ name, db, open, profile, command }) {
               })}
             />
           </Panel>
-          <Panel title="Administrator scope profiles">
+          <Panel title="Administrator access scopes">
             <DataTable
-              headers={["Demo profile", "Title", "Visible workspace groups"]}
+              headers={["Administrator", "Title", "Visible workspace groups"]}
               rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
             />
           </Panel>

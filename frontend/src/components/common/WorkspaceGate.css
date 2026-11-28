@@ -1,16 +1,36 @@
-/* This stylesheet centers standalone access, status and API-boundary cards cleanly across viewports. */
+/* This stylesheet centers standalone access, status, 403 and 404 cards cleanly across viewports. */
 .ws-gate {
   display: grid;
   place-items: center;
   min-height: 100vh;
+  min-height: 100svh;
   padding: clamp(16px, 4vw, 40px);
 }
 
 .ws-gate-card {
   width: min(560px, 100%);
-  padding: clamp(20px, 3vw, 28px);
+  padding: clamp(20px, 3vw, 30px);
   display: grid;
   gap: 14px;
+}
+
+.ws-gate-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ws-gate-brand img {
+  display: block;
+  width: 48px;
+  height: 40px;
+  object-fit: cover;
+  mix-blend-mode: multiply;
 }
 
 .ws-gate-card h1 {
@@ -29,12 +49,12 @@
   color: var(--accent);
 }
 
-.ws-gate-detail {
+.ws-gate-card .ws-gate-detail {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--paper);
-  color: var(--ink) !important;
+  color: var(--ink);
   font-size: 13px;
 }
 
@@ -42,5 +62,38 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding-top: 4px;
+  padding-top: 6px;
+}
+
+.ws-gate-actions .ad-primary,
+.ws-gate-actions .ad-secondary {
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.ws-nested-action {
+  justify-self: start;
+  align-self: start;
+  width: fit-content;
+  text-decoration: none;
+}
+
+@media (max-width: 420px) {
+  .ws-gate-actions {
+    flex-direction: column;
+  }
+
+  .ws-gate-actions > * {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (forced-colors: active) {
+  .ws-gate-brand img {
+    mix-blend-mode: normal;
+    background: #fffdf8;
+    border-radius: 4px;
+    forced-color-adjust: none;
+  }
 }

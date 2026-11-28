@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageSearch, Plus } from "lucide-react";
 import Conversation from "../../components/Conversation";
-import PasswordToggle from "../../components/auth/PasswordToggle";
-import { Badge, DataTable, Facts, OpenLink, Panel } from "../../components/DashboardUI";
-import { dateText, money } from "../admin/operations";
+import { Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { formatDate } from "../../utils/dateFormat";
+import { money } from "../admin/operations";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 
 export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const openRequests = data.companyRequests.filter((r) => r.canSubmitOffer);
@@ -24,7 +24,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
 
   return (
     <>
-      <section className="sp-briefing">
+      <section className="ws-portal-briefing sp-briefing">
         <div className="sp-briefing-copy">
           <span>{account.displayRef} · Approved vendor</span>
           <h1>Welcome, {account.name}</h1>
@@ -47,7 +47,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
         </div>
         <div className="sp-briefing-card">
           {nextRequest ? (
-            <button type="button" className="sp-priority-card" onClick={() => open("requests", nextRequest.id)}>
+            <button type="button" className="ws-brief-priority" onClick={() => open("requests", nextRequest.id)}>
               <PackageSearch size={20} aria-hidden="true" />
               <span>
                 <small>{nextRequest.displayRef} · Closes {dateOf(nextRequest.closingDate)}</small>
@@ -57,7 +57,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           ) : (
-            <div className="sp-priority-empty">
+            <div className="ws-brief-priority">
               <PackageSearch size={20} aria-hidden="true" />
               <span>No open company requests right now.</span>
             </div>
@@ -113,7 +113,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
         </Panel>
 
         {showHomeActivity && (
-          <Panel title="Derived procurement activity">
+          <Panel title="Procurement activity">
             <ul className="ws-portal-activity ws-portal-panel-list">
               {data.activityItems.map((item) => (
                 <li key={item.id}>
@@ -248,16 +248,13 @@ export function Messages({ data, apply, open }) {
       <div className="ws-portal-messages">
         <Panel title="Administrator contacts" icon={Mail}>
           {thread && (
-            <select
+            <Select
               className="ws-portal-thread-picker"
-              aria-label="Choose conversation"
+              label="Choose conversation"
               value={active}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {data.conversations.map((item) => (
-                <option key={item.id} value={item.id}>{item.contact} · {item.title}</option>
-              ))}
-            </select>
+              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
+              onChange={setSelectedId}
+            />
           )}
           <ul className="ws-portal-threads">
             {data.conversations.map((item) => (
@@ -306,109 +303,6 @@ export function Complaints({ data, open }) {
           empty="You have not filed any complaints."
         />
       </Panel>
-    </>
-  );
-}
-
-export function Account({ section, account, showHomeActivity = true, apply }) {
-  const [visible, setVisible] = useState(false);
-  const [passwordResult, setPasswordResult] = useState(null);
-
-  if (section === "profile") {
-    return (
-      <>
-        <header className="ws-portal-title">
-          <div>
-            <h1>My Profile</h1>
-            <p>Verified vendor account, tax registration, and business address details.</p>
-          </div>
-        </header>
-        <div className="ws-portal-account">
-          <Panel title="Supplier account record">
-            <div className="ws-portal-panel-body">
-              <div className="sp-identity">
-                <span className="ws-portal-avatar">{account.initials}</span>
-                <h3>{account.name}</h3>
-                <Badge>{account.accStatus ?? "Active"}</Badge>
-              </div>
-              <Facts
-                values={{
-                  Reference: account.displayRef ?? "—",
-                  "Supplier name": account.name,
-                  Email: account.email,
-                  Phone: account.phone ?? "Not provided",
-                  "Tax registration": account.taxRegNo,
-                  Rating: account.rating != null ? `${account.rating} / 5` : "Not yet rated",
-                  "Business address": account.address,
-                  "Account status": account.accStatus ?? "Active",
-                }}
-              />
-            </div>
-          </Panel>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <header className="ws-portal-title">
-        <div>
-          <h1>Settings</h1>
-          <p>Browser-local workspace display preferences and password form check.</p>
-        </div>
-      </header>
-      <div className="ws-portal-account">
-        <Panel title="Browser-local preferences">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const fields = new FormData(event.currentTarget);
-              apply(
-                { action: "localPreferences", values: { home: fields.get("home") === "on" } },
-                "Browser display preference updated (stored in this session only).",
-              );
-            }}
-          >
-            <label className="ws-portal-check">
-              <input type="checkbox" name="home" defaultChecked={showHomeActivity} /> Show derived activity on overview
-            </label>
-            <button className="ad-primary ws-portal-fit" type="submit">Apply preference</button>
-          </form>
-        </Panel>
-        <Panel title="Change password">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              if (fields.get("new") !== fields.get("confirm")) {
-                setPasswordResult({ error: true, text: "The new passwords do not match." });
-                return;
-              }
-              setPasswordResult({ text: "Password change requires Backend authentication integration (Pending Backend)." });
-              form.reset();
-              setVisible(false);
-            }}
-          >
-            <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>
-            <label htmlFor="supplier-new-password">New password</label>
-            <div className="ws-portal-password">
-              <input id="supplier-new-password" type={visible ? "text" : "password"} name="new" required autoComplete="new-password" />
-              <PasswordToggle visible={visible} onToggle={() => setVisible(!visible)} />
-            </div>
-            <label>Confirm new password<input type="password" name="confirm" required autoComplete="new-password" /></label>
-            {passwordResult && (
-              <p role={passwordResult.error ? "alert" : "status"} className={passwordResult.error ? "cl-error" : "cl-feedback"}>
-                {passwordResult.text}
-              </p>
-            )}
-            <button className="ad-secondary ws-portal-fit" type="submit">Check password form</button>
-          </form>
-        </Panel>
-      </div>
     </>
   );
 }

@@ -3,8 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { useLocation } from "react-router";
 import { isDevPreviewEnabled, resolveRuntimeDataMode } from "../services/demoConfig.js";
 import { onSessionExpired } from "../services/api/apiClient.js";
-import { canAccountAccessOperationalDashboard } from "../services/schema/waslaSchema.js";
+import { canAccountAccessOperationalDashboard, canAccountAuthenticate } from "../services/schema/waslaSchema.js";
+import { isValidRole } from "../routes/routeAccess.js";
 import { accountService, authService } from "../services/domains/index.js";
+import { updateMyProfile } from "../services/domains/profileService.js";
 
 const AuthContext = createContext(null);
 
@@ -16,6 +18,7 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState(isDevPreview ? "unauthenticated" : "loading");
   const [user, setUser] = useState(null);
   const [error, setError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [previewAccounts, setPreviewAccounts] = useState([]);
 
   const refreshSession = useCallback(async (signal) => {
@@ -37,9 +40,10 @@ export function AuthProvider({ children }) {
         setUser(current);
         setStatus("authenticated");
         setError("");
+        setSessionExpired(false);
         return current;
       }
-      setUser(current);
+      setUser(current ?? null);
       setStatus("unauthenticated");
       return null;
     } catch (problem) {
@@ -60,13 +64,27 @@ export function AuthProvider({ children }) {
     return onSessionExpired((expired) => {
       setUser(null);
       setStatus("unauthenticated");
+      setSessionExpired(true);
       setError(expired?.message || "Your session has expired. Sign in again.");
     });
   }, []);
 
   const signIn = useCallback(async (credentials) => {
     setError("");
+    setSessionExpired(false);
     const result = await authService.signIn({ ...credentials, mode });
+    if (!canAccountAuthenticate(result?.user)) {
+      setUser(result?.user ?? null);
+      setStatus("unauthenticated");
+      const err = Error(`Your account is currently ${result?.user?.accStatus ?? "Pending"}. Only active accounts can sign in.`);
+      err.accountStatus = result?.user?.accStatus ?? "Pending";
+      throw err;
+    }
+    if (!isValidRole(result.user.role)) {
+      setUser(null);
+      setStatus("unauthenticated");
+      throw Error("Your account does not have an assigned WASLA workspace role.");
+    }
     setUser(result.user);
     setStatus("authenticated");
     return result;
@@ -75,9 +93,12 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     try {
       await authService.signOut({ mode });
+    } catch {
+      // Clear local session state even if the remote sign-out endpoint is unreachable.
     } finally {
       setUser(null);
       setStatus("unauthenticated");
+      setSessionExpired(false);
       setError("");
     }
   }, [mode]);
@@ -91,6 +112,7 @@ export function AuthProvider({ children }) {
     if (!target) throw Error("Preview account not found.");
     setUser(target);
     setStatus("authenticated");
+    setSessionExpired(false);
     setError("");
     return target;
   }, [isDevPreview]);
@@ -107,13 +129,20 @@ export function AuthProvider({ children }) {
         user,
         mode,
         error,
+        sessionExpired,
         isDevPreview,
         previewAccounts,
         signIn,
         signOut,
+        saveMyProfile: async (changes) => {
+          const updated = await updateMyProfile(user, changes);
+          setUser((current) => current?.userId === updated.userId ? updated : current);
+          return updated;
+        },
         registerClient: (input) => authService.registerClient(input, { mode }),
         registerSupplier: (input) => authService.registerSupplier(input, { mode }),
         requestPasswordRecovery: (email) => authService.requestPasswordRecovery(email, { mode }),
+        resetPassword: (input) => authService.resetPassword(input, { mode }),
         refreshSession,
         switchPreviewUser,
         canAccessRole,

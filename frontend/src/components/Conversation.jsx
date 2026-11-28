@@ -1,12 +1,10 @@
 // This conversation view renders counterparty message threads with required SQL message subjects.
 import { useEffect, useState } from "react";
+import { formatDateTime } from "../utils/dateFormat";
 import "./Conversation.css";
 
-const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
 function formatMessageTime(value) {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? String(value ?? "") : timestamp.format(parsed);
+  return formatDateTime(value, String(value ?? ""));
 }
 
 export default function Conversation({ thread, apply, feedbackCopy = "Message recorded." }) {

@@ -8,9 +8,9 @@ import {
 import Conversation from "../../components/Conversation";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
-import PasswordToggle from "../../components/auth/PasswordToggle";
-import { Badge, DataTable, Facts, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
-import { dateText, money } from "../admin/operations";
+import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
+import { formatDate } from "../../utils/dateFormat";
+import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
 
@@ -22,7 +22,7 @@ const recordSections = {
   complaints: { intro: "Raise a complaint with WASLA Administration and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
 };
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 const Button = ({ onClick, children, secondary = false }) => (
   <button type="button" className={secondary ? "ad-secondary" : "ad-primary"} onClick={onClick}>{children}</button>
 );
@@ -149,7 +149,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
                 </li>
               ))}
             </ul>
-            {data.activityItems.length === 0 && <p className="ad-empty">Activity derived from your records will appear here.</p>}
+            {data.activityItems.length === 0 && <p className="ad-empty">Recent activity from your workspace will appear here.</p>}
           </Panel>
         )}
       </div>
@@ -300,14 +300,13 @@ export function Messages({ data, open, apply }) {
       <div className="cl-messages-layout">
         <Panel title="Direct contacts" icon={Mail}>
           {thread && (
-            <select
+            <Select
               className="cl-thread-picker"
-              aria-label="Choose conversation"
+              label="Choose conversation"
               value={active}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {data.conversations.map((item) => <option key={item.id} value={item.id}>{item.contact} · {item.title}</option>)}
-            </select>
+              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
+              onChange={setSelectedId}
+            />
           )}
           <ul className="cl-threads">
             {data.conversations.map((item) => (
@@ -321,96 +320,6 @@ export function Messages({ data, open, apply }) {
           {!data.conversations.length && <p className="ad-empty">You have no direct messages yet.</p>}
         </Panel>
         {thread && <Panel title={thread.title}><Conversation thread={thread} key={thread.id} apply={apply} /></Panel>}
-      </div>
-    </>
-  );
-}
-
-export function Account({ section, account, showHomeActivity = true, apply }) {
-  const [visible, setVisible] = useState(false);
-  const [passwordResult, setPasswordResult] = useState(null);
-
-  if (section === "profile") {
-    return (
-      <>
-        <header className="cl-page-title"><div><h1>My Profile</h1><p>Verified account and client details aligned to your WASLA record.</p></div></header>
-        <div className="cl-account-grid">
-          <Panel title="Client account">
-            <div className="cl-panel-body">
-              <div className="cl-identity">
-                <span className="cl-avatar">{account.initials}</span>
-                <h3>{account.name}</h3>
-                <Badge>{account.accStatus ?? "Active"}</Badge>
-              </div>
-              <Facts
-                values={{
-                  "Reference": account.displayRef ?? "—",
-                  "Full name": account.name,
-                  Email: account.email,
-                  Phone: account.phone ?? "Not provided",
-                  Address: account.address,
-                  "Account status": account.accStatus ?? "Active",
-                  "Member since": dateOf(account.createdAt),
-                }}
-              />
-            </div>
-          </Panel>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <header className="cl-page-title"><div><h1>Settings</h1><p>Browser-local display preferences and password form check.</p></div></header>
-      <div className="cl-account-grid">
-        <Panel title="Browser-local preferences">
-          <form
-            className="cl-form cl-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const fields = new FormData(event.currentTarget);
-              apply(
-                { action: "localPreferences", values: { home: fields.get("home") === "on" } },
-                "Browser display preference updated (stored in this browser session only).",
-              );
-            }}
-          >
-            <label className="cl-check">
-              <input type="checkbox" name="home" defaultChecked={showHomeActivity} /> Show derived activity summary on overview
-            </label>
-            <button className="ad-primary cl-fit" type="submit">Apply display preference</button>
-          </form>
-        </Panel>
-        <Panel title="Change password">
-          <form
-            className="cl-form cl-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              if (fields.get("new") !== fields.get("confirm")) {
-                setPasswordResult({ error: true, text: "The new passwords do not match." });
-                return;
-              }
-              setPasswordResult({ text: "Password change requires Backend authentication integration (Pending Backend)." });
-              form.reset();
-              setVisible(false);
-            }}
-          >
-            <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>
-            <label htmlFor="client-new-password">New password</label>
-            <div className="cl-password">
-              <input id="client-new-password" type={visible ? "text" : "password"} name="new" required autoComplete="new-password" />
-              <PasswordToggle visible={visible} onToggle={() => setVisible(!visible)} />
-            </div>
-            <label>Confirm new password<input type="password" name="confirm" required autoComplete="new-password" /></label>
-            {passwordResult && (
-              <p role={passwordResult.error ? "alert" : "status"} className={passwordResult.error ? "cl-error" : "cl-feedback"}>{passwordResult.text}</p>
-            )}
-            <button className="ad-secondary cl-fit" type="submit">Check password form</button>
-          </form>
-        </Panel>
       </div>
     </>
   );

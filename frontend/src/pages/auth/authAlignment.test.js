@@ -5,6 +5,35 @@ import { ROLE_ROUTES, canAccountAccessOperationalDashboard, canAccountAuthentica
 import { PendingBackendError, createApiClient } from "../../services/api/apiClient.js";
 import { createSchemaDemoStore } from "../../services/demo/schemaDemoStore.js";
 import { accountService, authService } from "../../services/domains/index.js";
+import { listJobApplications, submitJobApplication } from "../../services/domains/jobApplicationService.js";
+
+test("Worker and Engineer applications reach the preview review queue without creating accounts", async () => {
+  const customStore = createSchemaDemoStore({ environment: { DEV: true } });
+  const options = { mode: "dev-preview", environment: { DEV: true }, customStore };
+  const accounts = customStore.snapshot().userAccounts;
+  const form = { name: "Site applicant", email: "applicant@example.test", experience: "0", password: "ignored" };
+  for (const position of ["Worker", "Engineer"]) {
+    assert.ok((await submitJobApplication({ ...form, position }, options)).id);
+  }
+  await assert.rejects(submitJobApplication({ ...form, position: "Administrator" }, options), /Worker or Engineer/);
+  await assert.rejects(submitJobApplication({ ...form, position: "Worker", experience: "-1" }, options), /years/);
+  const rows = await listJobApplications(options);
+  assert.deepEqual(rows.map((r) => r.position), ["Engineer", "Worker"]);
+  assert.ok(rows.every((r) => r.experience === 0 && !("password" in r)));
+  assert.deepEqual(customStore.snapshot().userAccounts, accounts);
+});
+
+test("public application uses the recruitment API and requires a confirmed receipt", async () => {
+  const form = { name: "Applicant", email: "applicant@example.test", position: "Worker", password: "ignored" };
+  const options = { mode: "api", client: { request: async (path, request) => {
+    assert.equal(path, "/api/v1/job-applications");
+    assert.equal(request.method, "POST");
+    assert.deepEqual(Object.keys(request.body).sort(), ["email", "experience", "name", "phone", "position", "skills"]);
+    return { id: 7 };
+  } } };
+  assert.deepEqual(await submitJobApplication(form, options), { id: 7 });
+  await assert.rejects(submitJobApplication(form, { mode: "api", client: { request: async () => null } }), /did not confirm/);
+});
 
 const DEV_ENV = { DEV: true, PROD: false };
 const PROD_ENV = { DEV: false, PROD: true };
@@ -100,6 +129,116 @@ test("Production API mode sign-in surfaces PendingBackendError without falling b
   });
   await assert.rejects(
     () => authService.signIn({ email: "nour.hassan@wasla.example", password: "Password123", mode: "api", environment: PROD_ENV, client }),
+    PendingBackendError,
+  );
+});
+
+test("Pending and Inactive sign-in rejections include structured accountStatus for status page routing", async () => {
+  const customStore = createSchemaDemoStore({ environment: DEV_ENV });
+  const opts = { mode: "dev-preview", environment: DEV_ENV, customStore };
+
+  await assert.rejects(
+    () => authService.signIn({ email: "office@stoneworks.example", password: "Password123", ...opts }),
+    (error) => error?.accountStatus === "Pending",
+  );
+  await assert.rejects(
+    () => authService.signIn({ email: "hany.samir@wasla.example", password: "Password123", ...opts }),
+    (error) => error?.accountStatus === "Inactive",
+  );
+});
+
+test("Forgot password and reset password validate inputs, call Backend contracts in API mode and never fake success when Backend is absent", async () => {
+  await assert.rejects(
+    () => authService.requestPasswordRecovery("not-an-email", { mode: "dev-preview", environment: DEV_ENV }),
+    /valid email/i,
+  );
+  await assert.rejects(
+    () => authService.requestPasswordRecovery("nour.hassan@wasla.example", { mode: "dev-preview", environment: DEV_ENV }),
+    PendingBackendError,
+  );
+
+  await assert.rejects(
+    () => authService.resetPassword({ token: "   ", password: "Password123" }, { mode: "dev-preview", environment: DEV_ENV }),
+    (error) => error?.code === "INVALID_RESET_TOKEN",
+  );
+  await assert.rejects(
+    () => authService.resetPassword({ token: "tok-123", password: "short" }, { mode: "dev-preview", environment: DEV_ENV }),
+    /10/,
+  );
+  await assert.rejects(
+    () => authService.resetPassword({ token: "tok-123", password: "Password123" }, { mode: "dev-preview", environment: DEV_ENV }),
+    PendingBackendError,
+  );
+
+  const calls = [];
+  const okClient = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        json: async () => ({ accepted: true }),
+      };
+    },
+  });
+
+  const forgotRes = await authService.requestPasswordRecovery("user@example.com", {
+    mode: "api",
+    environment: PROD_ENV,
+    client: okClient,
+  });
+  assert.equal(forgotRes.accepted, true);
+
+  const resetRes = await authService.resetPassword(
+    { token: "reset-token-abc", password: "NewPassword123" },
+    { mode: "api", environment: PROD_ENV, client: okClient },
+  );
+  assert.equal(resetRes.accepted, true);
+  assert.deepEqual(calls, [
+    { url: "http://localhost:5080/api/v1/auth/forgot-password", method: "POST", body: { email: "user@example.com" } },
+    { url: "http://localhost:5080/api/v1/auth/reset-password", method: "POST", body: { token: "reset-token-abc", password: "NewPassword123" } },
+  ]);
+
+  const expiredTokenClient = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 410,
+      headers: { get: () => "application/problem+json" },
+      json: async () => ({ title: "Reset link expired", detail: "Token has expired.", code: "EXPIRED_RESET_TOKEN" }),
+    }),
+  });
+  await assert.rejects(
+    () => authService.resetPassword({ token: "expired-tok", password: "NewPassword123" }, { mode: "api", environment: PROD_ENV, client: expiredTokenClient }),
+    (error) => error?.status === 410 && error?.code === "EXPIRED_RESET_TOKEN",
+  );
+
+  const pendingApiClient = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      headers: { get: () => "application/problem+json" },
+      json: async () => ({ title: "Account pending", detail: "Account is pending approval.", code: "ACCOUNT_PENDING", accStatus: "Pending" }),
+    }),
+  });
+  await assert.rejects(
+    () => authService.signIn({ email: "pending@example.com", password: "Password123", mode: "api", environment: PROD_ENV, client: pendingApiClient }),
+    (error) => error?.accountStatus === "Pending",
+  );
+
+  const missingEndpointClient = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async () => ({ ok: false, status: 404, headers: { get: () => "text/html" }, text: async () => "Not Found" }),
+  });
+  await assert.rejects(
+    () => authService.requestPasswordRecovery("user@example.com", { mode: "api", environment: PROD_ENV, client: missingEndpointClient }),
+    PendingBackendError,
+  );
+  await assert.rejects(
+    () => authService.resetPassword({ token: "tok-123", password: "NewPassword123" }, { mode: "api", environment: PROD_ENV, client: missingEndpointClient }),
     PendingBackendError,
   );
 });

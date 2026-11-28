@@ -2,17 +2,20 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  Activity, ChevronDown, ChevronRight, ChevronsLeft, Coins, FileCheck2,
-  LayoutDashboard, Mail, Menu, MessageSquareWarning, PackageSearch, Search, Settings, UserRound, X,
+  ChevronsLeft, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, PackageSearch, Settings, UserRound,
 } from "lucide-react";
-import logo from "../../assets/wasla-auth-logo.webp";
+import AccountPage from "../../components/AccountPage";
+import { useAccountProfile } from "../../hooks/useAccountProfile";
+import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../components/DashboardHeader";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
-import { Dialog, OpenLink, Panel } from "../../components/DashboardUI";
+import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
+import { Dialog, OpenLink } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_SUPPLIER_SWITCHER } from "../../services/demoConfig";
+import { PendingBackendError } from "../../services/api/apiClient";
 import {
   accountService,
   complaintService,
@@ -23,7 +26,7 @@ import {
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewSupplierWorkspace } from "../../services/demoWorkspace";
 import { supplierAccounts } from "./demoData";
-import { Account, CompanyRequests, Complaints, Messages, Offers, Overview, Payments } from "./SupplierSections";
+import { CompanyRequests, Complaints, Messages, Offers, Overview, Payments } from "./SupplierSections";
 import SupplierDetails from "./SupplierDetails";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
@@ -53,13 +56,7 @@ const pathFor = (section) => "/supplier" + (destinations.find(([id]) => id === s
 function Navigation({ close, collapsed, toggle }) {
   return (
     <div className="ws-portal-nav-wrap">
-      <div className="ws-portal-brand">
-        <Link to="/supplier" onClick={close} aria-label="WASLA supplier overview">
-          <img src={logo} alt="" width={66} height={48} />
-          <span>Supplier Portal</span>
-        </Link>
-        {close && <button type="button" className="ad-icon" onClick={close} aria-label="Close navigation"><X size={20} /></button>}
-      </div>
+      <WorkspaceBrand role="Supplier" home="/supplier" close={close} />
       <nav aria-label="Supplier navigation">
         {navigation.map(([group, links]) => (
           <div key={group} className="ws-portal-nav-group">
@@ -87,61 +84,23 @@ function Navigation({ close, collapsed, toggle }) {
   );
 }
 
-function WorkspaceSearch({ data, open, close }) {
-  const [query, setQuery] = useState("");
-  const term = query.trim().toLowerCase();
-  const rows = [
-    ...data.companyRequests.map((record) => ({ kind: "requests", record, label: `${record.displayRef} · ${record.warehouseName}` })),
-    ...data.offers.map((record) => ({ kind: "offers", record, label: `${record.displayRef} · ${record.companyRequestRef}` })),
-    ...data.payments.map((record) => ({ kind: "payments", record, label: `${record.payRef} · ${record.offerRef}` })),
-    ...data.complaints.map((record) => ({ kind: "complaints", record, label: `${record.subject} · ${record.displayRef}` })),
-    ...data.conversations.map((record) => ({ kind: "conversations", record, label: `${record.title} · ${record.contact}` })),
+function searchRows(data) {
+  return [
+    ...data.companyRequests.map((record) => ["requests", record.id, `${record.displayRef} · ${record.warehouseName}`]),
+    ...data.offers.map((record) => ["offers", record.id, `${record.displayRef} · ${record.companyRequestRef}`]),
+    ...data.payments.map((record) => ["payments", record.id, `${record.payRef} · ${record.offerRef}`]),
+    ...data.complaints.map((record) => ["complaints", record.id, `${record.subject} · ${record.displayRef}`]),
+    ...data.conversations.map((record) => ["conversations", record.id, `${record.title} · ${record.contact}`]),
   ];
-  const matches = term ? rows.filter(({ record, label }) => `${record.id} ${label}`.toLowerCase().includes(term)).slice(0, 10) : [];
-
-  return (
-    <Dialog title="Search supplier workspace" close={close}>
-      <div className="ad-detail-body ws-portal-search-dialog">
-        <label htmlFor="sp-workspace-search">Search requests, offers, payments, and messages</label>
-        <input
-          id="sp-workspace-search"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search CMRs, offers, payment refs…"
-        />
-        {term && (matches.length > 0 ? (
-          <ul className="ws-portal-activity">
-            {matches.map(({ kind, record, label }) => (
-              <li key={kind + "-" + record.id}>
-                <OpenLink onClick={() => open(kind, record.id)}>{label}</OpenLink>
-              </li>
-            ))}
-          </ul>
-        ) : <p role="status">No matching records in your supplier workspace.</p>)}
-      </div>
-    </Dialog>
-  );
 }
 
 export default function SupplierPage() {
   const auth = useAuth();
-
-  if (auth.mode === "api") {
-    if (auth.status === "loading") return <WorkspaceGate kind="loading" />;
-    if (auth.status !== "authenticated" || !auth.user) return <WorkspaceGate kind="sign-in-required" detail={auth.error || undefined} />;
-    if (auth.user.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-    if (auth.user.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-    if (auth.user.role !== "Supplier") return <WorkspaceGate kind="role-restricted" />;
-    return <SupplierApiShell auth={auth} />;
-  }
-
-  if (auth.user?.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-  if (auth.user?.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-  if (!ENABLE_DEMO_SUPPLIER_SWITCHER && auth.user?.role !== "Supplier") {
-    return <WorkspaceGate kind="sign-in-required" />;
-  }
-  return <SupplierPreviewShell auth={auth} />;
+  return (
+    <ProtectedRoute expectedRole="Supplier" allowDevUnauthenticated={ENABLE_DEMO_SUPPLIER_SWITCHER}>
+      {auth.mode === "api" ? <SupplierApiShell auth={auth} /> : <SupplierPreviewShell auth={auth} />}
+    </ProtectedRoute>
+  );
 }
 
 function SupplierApiShell({ auth }) {
@@ -213,7 +172,7 @@ function SupplierApiShell({ auth }) {
   if (resource.error) {
     return (
       <WorkspaceGate
-        kind={resource.error.isPendingBackend ? "pending-backend" : "sign-in-required"}
+        kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
         detail={resource.error.message}
         secondaryAction={<button type="button" className="ad-secondary" onClick={resource.reload}>Retry connection</button>}
       />
@@ -233,6 +192,8 @@ function SupplierApiShell({ auth }) {
       }, { mode: "api" });
     } else if (command.action === "complaint") {
       await complaintService.createComplaint({ ...command.values, compUserId: auth.user.userId }, { mode: "api" });
+    } else {
+      throw new PendingBackendError("This action is not available yet.");
     }
     resource.reload();
   }
@@ -242,7 +203,7 @@ function SupplierApiShell({ auth }) {
       account={resource.data.supplier}
       data={resource.data}
       apply={applyApi}
-      isDevPreview={false}
+      canSwitchAccount={false}
       onSignOut={auth.signOut}
     />
   );
@@ -264,7 +225,7 @@ function SupplierPreviewShell({ auth }) {
       account={data.supplier}
       data={data}
       apply={applyPreview}
-      isDevPreview={auth.isDevPreview && ENABLE_DEMO_SUPPLIER_SWITCHER}
+      canSwitchAccount={auth.isDevPreview && ENABLE_DEMO_SUPPLIER_SWITCHER}
       supplierId={supplierId}
       onSwitchSupplier={(id) => setSupplierId(id)}
       onSignOut={auth.signOut}
@@ -272,15 +233,16 @@ function SupplierPreviewShell({ auth }) {
   );
 }
 
-function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onSwitchSupplier, onSignOut }) {
+function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccount, supplierId, onSwitchSupplier, onSignOut }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
   const [notice, setNotice] = useState("");
-  const [showHomeActivity, setShowHomeActivity] = useState(true);
+  const model = useAccountProfile("Supplier", sourceAccount);
+  const { account, showHomeActivity } = model;
 
   const destination = destinations.find(([, , suffix]) => "/supplier" + suffix === pathname.replace(/\/$/, ""));
-  const [section, title] = destination ?? ["unknown", "Page unavailable"];
+  const [section, title] = destination ?? ["unknown", "Page not found"];
 
   useEffect(() => {
     document.title = title + " · WASLA Supplier Portal";
@@ -292,28 +254,12 @@ function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onS
     setOverlay(null);
   }, [pathname]);
 
-  useEffect(() => {
-    function searchShortcut(event) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
-        event.preventDefault();
-        setOverlay({ kind: "search" });
-      }
-    }
-    window.addEventListener("keydown", searchShortcut);
-    return () => window.removeEventListener("keydown", searchShortcut);
-  }, []);
-
   function open(kind, id) {
     setNotice("");
     setOverlay({ kind, id });
   }
 
   async function runCommand(command, message) {
-    if (command.action === "localPreferences") {
-      setShowHomeActivity(Boolean(command.values?.home));
-      if (message) setNotice(message);
-      return;
-    }
     await apply(command);
     if (message) setNotice(message);
   }
@@ -326,70 +272,21 @@ function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onS
       <a className="ad-skip" href="#sp-main">Skip to main content</a>
       <aside className="ws-portal-sidebar"><Navigation collapsed={collapsed} toggle={() => setCollapsed(!collapsed)} /></aside>
       <div className="ws-portal-workspace">
-        <header className="ws-portal-top">
-          <img className="ws-phone-logo" src={logo} alt="WASLA" width="46" height="38" />
-          <button type="button" className="ad-icon ws-portal-menu" onClick={() => open("navigation")} aria-label="Open navigation">
-            <Menu size={21} />
-          </button>
-          <nav className="ws-portal-crumb" aria-label="Breadcrumb">
-            <Link to="/supplier">Supplier Portal</Link>
-            <ChevronRight size={14} aria-hidden="true" />
-            <strong aria-current="page">{title}</strong>
-          </nav>
-          <div className="ws-portal-actions">
-            <button type="button" className="ws-portal-search-trigger" aria-label="Search workspace" onClick={() => open("search")}>
-              <Search size={18} aria-hidden="true" /><span>Search workspace</span><kbd>Ctrl K</kbd>
-            </button>
-            <Link className="ad-icon sp-messages-link" to={pathFor("messages")} aria-label="Messages shortcut">
-              <Mail size={20} aria-hidden="true" />
-            </Link>
-            <button type="button" className="ad-icon ws-portal-bell" onClick={() => open("activity")} aria-label="Procurement activity summary">
-              <Activity size={20} aria-hidden="true" />
-            </button>
-            <details
-              className="ws-portal-profile"
-              onKeyDown={(event) => {
-                if (event.key === "Escape") event.currentTarget.open = false;
-              }}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-              }}
-            >
-              <summary aria-label="Supplier profile menu">
-                <span className="ws-portal-avatar">{account.initials}</span>
-                <span className="ws-portal-profile-name"><b>{account.name}</b><small>{account.displayRef}</small></span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </summary>
-              <div>
-                <Link to={pathFor("profile")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>My Profile</Link>
-                <Link to={pathFor("settings")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>Settings</Link>
-                {isDevPreview && typeof onSwitchSupplier === "function" && (
-                  <>
-                    <small>Dev preview switcher</small>
-                    {supplierAccounts.map((item) => (
-                      <button
-                        type="button"
-                        key={item.userId}
-                        aria-pressed={item.userId === supplierId}
-                        onClick={(event) => {
-                          event.currentTarget.closest("details").open = false;
-                          onSwitchSupplier(item.userId);
-                          setOverlay(null);
-                          setNotice("");
-                        }}
-                      >
-                        {item.displayRef} · {item.name}
-                      </button>
-                    ))}
-                  </>
-                )}
-                {typeof onSignOut === "function" && (
-                  <button type="button" onClick={onSignOut}>Sign out</button>
-                )}
-              </div>
-            </details>
-          </div>
-        </header>
+        <DashboardHeader
+          key={account.userId + pathname} workspace="Supplier Portal" home="/supplier" title={title}
+          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          messagesTo={pathFor("messages")} activityLabel="Procurement activity summary" onActivity={() => open("activity")}
+          profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef }} profileLabel="Supplier profile menu"
+        >
+          <PortalAccountMenu pathFor={pathFor} accounts={supplierAccounts} currentId={supplierId}
+            onSwitch={canSwitchAccount && onSwitchSupplier ? (id) => {
+              onSwitchSupplier(id);
+              setOverlay(null);
+              setNotice("");
+            } : undefined}
+            onSignOut={onSignOut}
+          />
+        </DashboardHeader>
 
         <main className="ws-portal-main" id="sp-main" tabIndex={-1}>
           <div className="ws-portal-status" role="status" aria-live="polite">{notice && <p>{notice}</p>}</div>
@@ -400,12 +297,12 @@ function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onS
               section === "payments" ? <Payments {...props} /> :
               section === "messages" ? <Messages {...props} /> :
               section === "complaints" ? <Complaints {...props} /> :
-              ["profile", "settings"].includes(section) ? <Account section={section} {...props} /> :
-              <Panel title="Page unavailable"><div className="ad-detail-body"><Link to="/supplier">Return to overview</Link></div></Panel>}
+              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
+              <NestedNotFoundPanel homeTo="/supplier" homeLabel="Return to Supplier overview" />}
           </div>
           <footer className="ws-portal-footer">
             <span>WASLA Supplier Portal</span>
-            <span>{isDevPreview ? "Development Schema Preview · In-memory only (not persisted to SQL Server)" : "Connected Workspace · Authoritative Backend"}</span>
+            <span>© {new Date().getFullYear()} WASLA</span>
           </footer>
         </main>
       </div>
@@ -424,11 +321,10 @@ function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onS
           <div className="ws-portal-mobile-nav"><Navigation close={close} /></div>
         </Dialog>
       )}
-      {overlay?.kind === "search" && <WorkspaceSearch data={data} close={close} open={open} />}
       {overlay?.kind === "activity" && (
-        <Dialog title="Derived procurement activity" close={close} drawer>
+        <Dialog title="Procurement activity" close={close} drawer>
           <div className="ad-detail-body">
-            <p className="sp-readonly-note">Derived from open company material requests and pending offer payments.</p>
+            <p className="sp-readonly-note">Recent open company material requests and pending offer payments.</p>
             <ul className="ws-portal-activity">
               {data.activityItems.map((entry) => (
                 <li key={entry.id}>
@@ -443,7 +339,7 @@ function SupplierShellView({ account, data, apply, isDevPreview, supplierId, onS
           </div>
         </Dialog>
       )}
-      {overlay && !["navigation", "search", "activity"].includes(overlay.kind) && (
+      {overlay && !["navigation", "activity"].includes(overlay.kind) && (
         <SupplierDetails key={String(account.userId) + overlay.kind + String(overlay.id ?? "")} {...props} overlay={overlay} close={close} />
       )}
     </div>

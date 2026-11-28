@@ -3,7 +3,6 @@ import {
   groupMessagesIntoThreads,
   mapClientQuotationDto,
   mapComplaintDto,
-  mapMessageDto,
   mapProjectDto,
   mapSiteInspectionDto,
   mapWorkRequestDto,
@@ -13,6 +12,7 @@ import {
   validateMessageInput,
   validateWorkRequestInput,
 } from "../../services/schema/waslaSchema.js";
+import { localIsoDate } from "../../utils/dateFormat.js";
 import { clientAccounts, staffDirectory } from "./demoData.js";
 
 function nextIntId(rows) {
@@ -36,7 +36,7 @@ export const clientPolicy = {
   quoteDecision: (quote) => Boolean(quote && quote.canRespond),
 };
 
-export function clientView(state, clientId, today = new Date().toISOString().slice(0, 10)) {
+export function clientView(state, clientId, today = localIsoDate()) {
   const account = clientAccounts.find((c) => c.userId === clientId) ?? null;
   if (!account) {
     throw Error("Client account is unavailable.");
@@ -220,7 +220,7 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       if (quote.decisionStatus !== "Pending") {
         throw Error("This quotation has already been decided.");
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localIsoDate();
       if (quote.validUntilDate && quote.validUntilDate < today) {
         throw Error("This quotation has expired and can no longer be decided.");
       }

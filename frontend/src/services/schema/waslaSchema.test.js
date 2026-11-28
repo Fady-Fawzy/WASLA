@@ -21,7 +21,6 @@ import {
   validateSiteInspectionInput,
   validateSupplierOfferInput,
   validateSupplierSignUp,
-  validateWorkerTaskAssignment,
 } from "./waslaSchema.js";
 import { createSchemaSeed } from "../demo/schemaSeed.js";
 import { auditSchemaStoreIntegrity, createSchemaDemoStore, resolveAccountRole } from "../demo/schemaDemoStore.js";
@@ -64,6 +63,15 @@ test("account lifecycle enforces Active/Pending/Inactive and termination preserv
   assert.ok(after.projectTasks.some((t) => t.PT_ID === 101));
   assert.ok(after.projects.some((p) => p.P_ID === 101));
   assert.deepEqual(auditSchemaStoreIntegrity(after), []);
+
+  // Reactivating unassigned Inactive worker restores Wavailability so engineers can assign them again.
+  const reactivated = store.setAccountStatus(11, "Active");
+  const directoryReactivated = buildDirectoryMap(reactivated);
+  assert.equal(directoryReactivated.get(11).accStatus, "Active");
+  assert.equal(directoryReactivated.get(11).worker.taskId, null);
+  assert.equal(directoryReactivated.get(11).worker.availability, true);
+  assert.doesNotThrow(() => store.assignWorkerTask(11, { taskId: 102, assignmentDate: "2026-11-27" }));
+  assert.deepEqual(auditSchemaStoreIntegrity(store.snapshot()), []);
 });
 
 test("client and supplier registration reject Applicant and enforce Caddress / Stax_reg_no", () => {

@@ -5,7 +5,7 @@ const SENSITIVE_KEYS = new Set(["password", "upassword", "currentpassword", "new
 const sessionExpiredListeners = new Set();
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, title = "Request failed", detail = "", fieldErrors = {}, traceId = null, code = "API_ERROR" } = {}) {
+  constructor(message, { status = 0, title = "Request failed", detail = "", fieldErrors = {}, traceId = null, code = "API_ERROR", accountStatus = null } = {}) {
     super(message || detail || title);
     this.name = "ApiError";
     this.status = status;
@@ -14,6 +14,7 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors;
     this.traceId = traceId;
     this.code = code;
+    if (accountStatus) this.accountStatus = accountStatus;
   }
 }
 
@@ -25,7 +26,7 @@ export class SessionExpiredError extends ApiError {
 }
 
 export class PendingBackendError extends ApiError {
-  constructor(message = "This Backend API endpoint is pending implementation by the ASP.NET Core team.", meta = {}) {
+  constructor(message = "This service is currently unavailable. Please try again later.", meta = {}) {
     super(message, { ...meta, code: "PENDING_BACKEND" });
     this.name = "PendingBackendError";
     this.isPendingBackend = true;
@@ -80,13 +81,16 @@ function toProblemMeta(status, problem) {
   const title = typeof problem?.title === "string" && problem.title ? problem.title : `HTTP ${status}`;
   const detail = typeof problem?.detail === "string" ? problem.detail : "";
   const traceId = typeof problem?.traceId === "string" ? problem.traceId : null;
-  return { status, title, detail, fieldErrors: errors, traceId };
+  const code = typeof problem?.code === "string" && problem.code ? problem.code : "API_ERROR";
+  const rawAccStatus = problem?.accStatus ?? problem?.accountStatus ?? null;
+  const accountStatus = rawAccStatus === "Pending" || rawAccStatus === "Inactive" ? rawAccStatus : null;
+  return { status, title, detail, fieldErrors: errors, traceId, code, accountStatus };
 }
 
 export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis.fetch, onUnauthorized } = {}) {
   async function request(path, { method = "GET", query, body, headers, signal, credentials = "include" } = {}) {
     if (typeof fetchImpl !== "function") {
-      throw new PendingBackendError("HTTP client unavailable in this runtime environment.", { status: 0, title: "Pending Backend" });
+      throw new PendingBackendError("Unable to connect from this browser environment.", { status: 0, title: "Service unavailable" });
     }
     const url = buildUrl(baseUrl, path, query);
     const requestHeaders = { Accept: "application/json, application/problem+json", ...headers };
@@ -102,8 +106,8 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
     } catch (error) {
       if (error?.name === "AbortError" || signal?.aborted) throw error;
       throw new PendingBackendError(
-        `Unable to reach ${url}. Verify the Backend API is running and implements this endpoint.`,
-        { status: 0, title: "Pending Backend" },
+        "Unable to reach the WASLA service right now. Please try again later.",
+        { status: 0, title: "Service unavailable" },
       );
     }
 
@@ -118,8 +122,8 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
 
     if (response.status === 501 || (response.status === 404 && !isJson)) {
       throw new PendingBackendError(
-        `Endpoint ${method} ${path} returned HTTP ${response.status} and is pending Backend implementation.`,
-        { status: response.status, title: "Pending Backend" },
+        "This feature is not available on the server yet.",
+        { status: response.status, title: "Service unavailable" },
       );
     }
 

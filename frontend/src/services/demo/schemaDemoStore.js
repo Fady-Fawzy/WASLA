@@ -180,6 +180,7 @@ export function createSchemaDemoStore({ environment } = {}) {
   }
 
   let state = createSchemaSeed({ environment });
+  const jobApplications = [];
 
   function update(mutator) {
     const next = mutator(structuredClone(state));
@@ -193,6 +194,14 @@ export function createSchemaDemoStore({ environment } = {}) {
 
   return {
     meta: Object.freeze({ mode: "dev-preview", persisted: false }),
+    addJobApplication(application) {
+      const id = jobApplications.length + 1;
+      jobApplications.unshift({ ...application, id, submittedAt: new Date().toISOString() });
+      return { id };
+    },
+    listJobApplications() {
+      return structuredClone(jobApplications);
+    },
     snapshot() {
       return deepFreeze(structuredClone(state));
     },
@@ -249,12 +258,14 @@ export function createSchemaDemoStore({ environment } = {}) {
         const user = draft.userAccounts.find((row) => row.User_ID === userId);
         if (!user) throw Error("User account not found.");
         user.Uacc_status = nextStatus;
-        if (nextStatus === "Inactive") {
-          const worker = draft.workers.find((row) => row.User_ID === userId);
-          if (worker) {
+        const worker = draft.workers.find((row) => row.User_ID === userId);
+        if (worker) {
+          if (nextStatus === "Inactive") {
             worker.Wavailability = false;
             worker.Task_ID = null;
             worker.Assignment_date = null;
+          } else if (nextStatus === "Active" && worker.Task_ID == null) {
+            worker.Wavailability = true;
           }
         }
         return draft;

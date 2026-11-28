@@ -1,6 +1,7 @@
-// Provides schema-aligned public Client and Supplier registration connected to WASLA auth state.
+// Routes public sign-up to account registration or recruitment intake.
 import { useAuth } from "../../context/AuthContext";
 import SignUpForm from "../../components/auth/SignUpForm";
+import { submitJobApplication } from "../../services/domains/jobApplicationService";
 import "./SignUpPage.css";
 
 export default function SignUpPage({ onSignUp }) {
@@ -10,23 +11,25 @@ export default function SignUpPage({ onSignUp }) {
     if (typeof onSignUp === "function") {
       return await onSignUp(details);
     }
+    if (details.type === "Applicant") {
+      const receipt = await submitJobApplication(details, { mode: auth.mode });
+      return { message: auth.isDevPreview
+        ? `Preview application #${receipt.id} is ready for admin review in this session. Refreshing clears preview applications.`
+        : `Your ${details.position.toLowerCase()} application was received. Reference #${receipt.id}.` };
+    }
     if (details.type === "Client") {
       await auth.registerClient(details);
       return {
-        message: auth.isDevPreview
-          ? "Client account recorded in local development preview (Pending administrator activation)."
-          : "Client account created with Pending status awaiting administrator activation.",
+        message: "Client account submitted. Your registration is pending administrator activation.",
       };
     }
     if (details.type === "Supplier") {
       await auth.registerSupplier(details);
       return {
-        message: auth.isDevPreview
-          ? "Supplier registration recorded in local development preview (Pending administrator activation)."
-          : "Supplier registration submitted with Pending status awaiting administrator activation.",
+        message: "Supplier registration submitted. Your account is pending administrator activation.",
       };
     }
-    throw Error("Job applicant registration is unsupported by the approved database schema.");
+    throw Error("Staff accounts are created directly by WASLA Administration.");
   }
 
   return <SignUpForm onSubmit={handleSignUp} />;

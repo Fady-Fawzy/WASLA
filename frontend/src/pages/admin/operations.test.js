@@ -2,7 +2,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initialData, warehouse } from "./demoData.js";
-import { applyAction, available, profiles, resolveDetailTarget, stockAt } from "./operations.js";
+import {
+  activeStaffList,
+  applyAction,
+  available,
+  buildAdminSearchRows,
+  profiles,
+  resolveDetailTarget,
+  stockAt,
+  workerAvailabilityLabel,
+} from "./operations.js";
 
 const move = (db, action) => applyAction(db, profiles.ceo, "MT-028", action);
 
@@ -72,4 +81,53 @@ test("resolveDetailTarget handles valid and missing or invalid IDs gracefully", 
   assert.equal(resolveDetailTarget({ type: "supplierOffer", id: "OF-041" }, db).found, true);
   assert.equal(resolveDetailTarget({ type: "material", id: "ST-016" }, db).found, true);
   assert.equal(resolveDetailTarget({ type: "staff", id: "Omar Sami" }, db).found, true);
+});
+
+test("ISS-01: client deactivation syncs to live Users, Clients detail lookup and global search", () => {
+  const db = initialData();
+  const northline = db.users.find((u) => u.role === "Client" && u.name === "Northline Developments");
+  assert.ok(northline);
+  assert.equal(northline.accStatus, "Active");
+
+  const deactivated = applyAction(db, profiles.ceo, northline.userId, "Set account status", "Inactive");
+  const updatedClient = deactivated.users.find((u) => u.userId === northline.userId);
+  assert.equal(updatedClient.accStatus, "Inactive");
+
+  const clientDetail = resolveDetailTarget({ type: "client", id: northline.name }, deactivated);
+  assert.equal(clientDetail.found, true);
+  assert.equal(clientDetail.item.accStatus, "Inactive");
+
+  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.ceo);
+  const clientSearchRow = searchRows.find(([type, id]) => type === "client" && id === northline.name);
+  assert.ok(clientSearchRow);
+  assert.match(clientSearchRow[2], /Inactive/);
+});
+
+test("ISS-01: worker deactivation and reactivation sync staff directory, active reports, search and pending account records", () => {
+  const db = initialData();
+
+  // Pending supplier ACC-010 (userId 10) updated via User Accounts syncs the Pending account record too.
+  const viaUserAccounts = applyAction(db, profiles.ceo, 10, "Set account status", "Active");
+  assert.equal(viaUserAccounts.users.find((u) => u.userId === 10).accStatus, "Active");
+  assert.equal(viaUserAccounts.records.find((r) => r.id === "ACC-010").status, "Approved");
+
+  // Deactivating worker Tarek Zaki (11) removes him from active staff reports and marks availability as Inactive.
+  const deactivated = applyAction(viaUserAccounts, profiles.ceo, 11, "Set account status", "Inactive");
+  const tarekInactive = deactivated.users.find((u) => u.userId === 11);
+  assert.equal(workerAvailabilityLabel(tarekInactive), "Inactive");
+  assert.equal(activeStaffList(deactivated).some((s) => s.name === "Tarek Zaki"), false);
+  assert.equal(resolveDetailTarget({ type: "staff", id: "Tarek Zaki" }, deactivated).item.accStatus, "Inactive");
+
+  // Reactivating unassigned worker restores available = true and returns them to active staff reports.
+  const reactivated = applyAction(deactivated, profiles.ceo, 11, "Set account status", "Active");
+  const tarekActive = reactivated.users.find((u) => u.userId === 11);
+  assert.equal(tarekActive.available, true);
+  assert.equal(workerAvailabilityLabel(tarekActive), "Available");
+  assert.equal(activeStaffList(reactivated).some((s) => s.name === "Tarek Zaki"), true);
+
+  // Global search includes Hany Samir and live staff statuses.
+  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.ceo);
+  assert.ok(searchRows.some(([type, id]) => type === "staff" && id === "Hany Samir"));
+  const tarekRow = searchRows.find(([type, id]) => type === "staff" && id === "Tarek Zaki");
+  assert.match(tarekRow[2], /Inactive/);
 });

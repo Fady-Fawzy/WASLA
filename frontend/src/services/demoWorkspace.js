@@ -35,7 +35,7 @@ export function executeDemoCommand(role, state, actor, command) {
   if (!["readMessage", "sendMessage"].includes(action)) return applyAction(state, actor, id, action, offer);
   const message = state.messages.find(row => row.id === id);
   if (!can(actor, "Communication") || !message || ![message.from, message.to].includes(actor.name))
-    throw Error("This conversation is unavailable for this demo profile.");
+    throw Error("This conversation is unavailable for your current permissions.");
   const body = typeof text === "string" ? text.trim() : "";
   const cleanSubject = typeof subject === "string" && subject.trim() ? subject.trim().slice(0, 255) : (message.subject ?? message.name);
   if (action === "sendMessage" && (!cleanSubject || !body || body.length > 2000)) throw Error("Enter a subject and message of 1–2000 characters.");

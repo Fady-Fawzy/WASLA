@@ -1,11 +1,9 @@
 // This file seeds a development-only 29-table SQL-aligned preview dataset.
+import { localIsoDate } from "../../utils/dateFormat.js";
 import { isDevPreviewEnabled } from "../demoConfig.js";
 
 function isoDay(offset = 0) {
-  const base = new Date();
-  base.setUTCHours(10, 0, 0, 0);
-  base.setUTCDate(base.getUTCDate() + offset);
-  return base.toISOString().slice(0, 10);
+  return localIsoDate(offset);
 }
 
 function isoDateTime(offset = 0, hour = 10) {

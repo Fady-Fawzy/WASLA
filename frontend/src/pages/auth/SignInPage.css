@@ -1,29 +1,5 @@
 /* Frames the authentication forms and jobsite photograph. */
 
-@font-face {
-  font-family: "Poppins";
-  src: url("../../assets/fonts/poppins/poppins-regular.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Poppins";
-  src: url("../../assets/fonts/poppins/poppins-semibold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Poppins";
-  src: url("../../assets/fonts/poppins/poppins-bold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-
 .signin-page {
   --signin-paper: #f5f2eb;
   --signin-ink: #253137;
@@ -40,6 +16,7 @@
   grid-template-rows: auto 1fr;
   min-height: 100vh;
   min-height: 100svh;
+  overflow-x: clip;
   background: var(--signin-paper);
   color: var(--signin-ink);
   font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
@@ -109,6 +86,10 @@ html:has(.signin-page) {
 
 [data-auth-mode="sign-up"] .auth-mode-nav:dir(rtl)::after {
   transform: translateX(-100%);
+}
+
+[data-auth-recovery="true"] .auth-mode-nav::after {
+  opacity: 0;
 }
 
 .auth-mode-nav a {
@@ -238,7 +219,7 @@ html:has(.signin-page) {
 }
 
 .input-shell:has(input:focus),
-.login-form :is(button, input[type="checkbox"]):focus-visible {
+.login-form :is(button, a, input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--signin-ink);
   outline-offset: 2px;
 }
@@ -284,21 +265,63 @@ html:has(.signin-page) {
 }
 
 .remember-option {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   min-height: 44px;
+  margin-inline-start: -12px;
   cursor: pointer;
 }
 
 .remember-option input {
-  width: 17px;
-  height: 17px;
+  appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
   margin: 0;
-  accent-color: var(--signin-accent);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.remember-option input::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid #93897c;
+  border-radius: 4px;
+  background: var(--signin-field);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.remember-option input:hover::before {
+  border-color: var(--signin-ink);
+}
+
+.remember-option input:checked::before {
+  border-color: var(--signin-accent);
+  background: var(--signin-accent);
+}
+
+.remember-option input:checked::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--signin-field);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 .forgot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -313,6 +336,26 @@ html:has(.signin-page) {
 
 .forgot-link:hover:not(:disabled) {
   text-decoration-color: currentColor;
+}
+
+.auth-link-button {
+  justify-content: space-between;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.auth-recovery-stack {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 20px;
+}
+
+.auth-recovery-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block-start: 12px;
 }
 
 .signin-button {
@@ -480,6 +523,9 @@ html:has(.signin-page) {
   [data-auth-mode="sign-up"] .signin-panel {
     transform: translateX(50cqw);
   }
+  [data-auth-mode="sign-up"]:dir(rtl) .signin-panel {
+    transform: translateX(-50cqw);
+  }
 
   .branding-panel {
     grid-column: 2;
@@ -496,6 +542,9 @@ html:has(.signin-page) {
 
   [data-auth-mode="sign-up"] .branding-panel {
     transform: translateX(-50cqw);
+  }
+  [data-auth-mode="sign-up"]:dir(rtl) .branding-panel {
+    transform: translateX(50cqw);
   }
 
   .branding-caption {
@@ -579,19 +628,30 @@ html:has(.signin-page) {
     position: relative;
     z-index: 1;
     grid-row: 2;
-    margin-block-start: -20px;
-    padding-block: 12px 24px;
-    border-radius: 18px 18px 0 0;
+    margin-block-start: -22px;
+    padding-block: 16px 28px;
+    border-radius: 22px 22px 0 0;
     background: var(--signin-paper);
+    box-shadow: 0 -8px 24px rgb(17 24 27 / 18%);
   }
 
   .signin-content {
-    padding-block: 28px 38px;
+    padding-block: 24px 32px;
+  }
+
+  .signin-header h1 {
+    font-size: clamp(30px, 8vw, 42px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .signin-header p {
+    font-size: 14px;
   }
 
   .wasla-logo {
-    width: 70px;
-    height: 64px;
+    width: 64px;
+    height: 58px;
   }
 }
 
@@ -627,4 +687,38 @@ html:has(.signin-page) {
     animation: none;
     transition: none;
   }
+}
+
+@media (forced-colors: active) {
+  .wasla-logo {
+    mix-blend-mode: normal;
+    background: #fffdf8;
+    border-radius: 4px;
+    forced-color-adjust: none;
+  }
+
+  .auth-mode-nav {
+    border: 1px solid CanvasText;
+  }
+
+  .auth-mode-nav a[aria-current="page"] {
+    border: 2px solid Highlight;
+    border-radius: 6px;
+  }
+
+  .signin-button {
+    border: 1px solid ButtonText;
+  }
+
+  .remember-option input:checked::before {
+    border-color: Highlight;
+  }
+
+  .remember-option input:checked::after {
+    border-color: Highlight;
+  }
+}
+
+.signin-page:dir(rtl) :is(.signin-button, .signup-back) svg {
+  transform: scaleX(-1);
 }

@@ -1,0 +1,397 @@
+/* Shared dashboard toolbar, extracted from the Admin workspace. */
+.ad-bell i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ad-top {
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 clamp(20px, 3vw, 50px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ad-crumb,
+.ad-top-actions,
+.ad-search,
+.ad-top summary {
+  display: flex;
+  align-items: center;
+}
+.ad-crumb {
+  min-width: 0;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ad-crumb svg:dir(rtl) {
+  transform: scaleX(-1);
+}
+.ad-crumb strong {
+  color: var(--ink);
+}
+.ad-search {
+  position: relative;
+  margin-inline-start: auto;
+  gap: 8px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--paper);
+}
+.ad-top .ad-search input {
+  padding: 6px 0;
+  min-height: 36px;
+  width: clamp(90px, 14vw, 240px);
+  background: none;
+  border: 0;
+}
+.ad-search:has(> input:focus) {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+.ad-search:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ad-top .ad-search > input:focus-visible {
+  outline: none;
+}
+@media (forced-colors: active) {
+  .ad-search:has(> input:focus) {
+    outline: 2px solid Highlight;
+  }
+}
+.ad-search kbd {
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+}
+.ad-profile:not([open]) > div {
+  display: none;
+}
+.ad-search-results,
+.ad-profile[open] > div {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  z-index: 9;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 220px;
+  max-width: 90vw;
+  box-shadow: 0 8px 28px #112b4120;
+  padding: 7px;
+}
+.ad-search-results {
+  width: 300px;
+}
+.ad-search-results p {
+  margin: 0;
+  padding: 10px 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ad-search-results button,
+.ad-profile[open] > div button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: start;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px;
+  border-radius: 4px;
+}
+.ad-search-results button:hover,
+.ad-profile button:hover {
+  background: var(--sand);
+}
+.ad-top-actions {
+  gap: 6px;
+}
+.ad-bell {
+  position: relative;
+}
+.ad-bell i {
+  position: absolute;
+  top: 7px;
+  inset-inline-end: 8px;
+  border: 1px solid var(--surface);
+}
+.ad-profile {
+  position: relative;
+}
+.ad-profile summary {
+  list-style: none;
+  gap: 8px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--line);
+  font-size: 12px;
+}
+.ad-profile summary::-webkit-details-marker {
+  display: none;
+}
+.ad-top .ad-profile summary > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  background: var(--sand);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  height: 36px;
+  width: 36px;
+  font-weight: 600;
+}
+.ad-top .ad-profile summary > span img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
+}
+.ad-top .ad-profile summary small {
+  font-size: 10px;
+}
+.ad-profile[open] > div > strong {
+  display: block;
+  padding: 7px;
+}
+@media (max-width: 1100px) {
+  .ad-top {
+    padding-inline: 19px;
+    gap: 12px;
+  }
+  .ad-profile summary div {
+    display: none;
+  }
+  .ad-top {
+    height: 62px;
+  }
+  .ad-profile summary {
+    padding-inline-start: 8px;
+    min-height: 44px;
+  }
+}
+@media (650px < width <= 1100px) {
+  .ad-search {
+    flex: 1;
+    max-width: 380px;
+    min-width: 0;
+  }
+  .ad-top .ad-search input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+  .ad-top-actions,
+  .ad-search > svg {
+    flex: none;
+  }
+  .ad-crumb {
+    min-width: 0;
+  }
+}
+@media (max-width: 650px) {
+  .ad-top {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto auto;
+    align-items: center;
+    height: auto;
+    min-height: 58px;
+    padding: 6px 12px;
+    gap: 6px 8px;
+    background: color-mix(in srgb, var(--surface) 95%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 1px 0 var(--line), 0 4px 14px rgb(23 31 39 / 4%);
+  }
+  .ad-crumb {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .ad-crumb > :is(a, svg) {
+    display: none;
+  }
+  .ad-search {
+    grid-area: 2 / 1 / 3 / -1;
+    margin: 2px 0 4px;
+    min-width: 0;
+    border-radius: 10px;
+  }
+  .ad-top .ad-search input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .ad-search-results {
+    inset-inline: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: 50dvh;
+    overflow-y: auto;
+    border-radius: 12px;
+  }
+  .ad-search-results button {
+    min-height: 44px;
+  }
+  .ad-top-actions {
+    gap: 2px;
+    grid-area: 1 / 4;
+  }
+  .ad-profile summary {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 4px;
+    border: 0;
+  }
+  .ad-top .ad-profile summary > span {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+  .ad-profile summary > svg {
+    display: none;
+  }
+  .ad-profile summary {
+    gap: 0;
+  }
+}
+@media (max-width: 850px) {
+  .ad-search kbd {
+    display: none;
+  }
+}
+
+.ad-top .ws-phone-logo { display: none; }
+
+@media (max-width: 650px) {
+  .ad-top .ws-phone-logo { display: block; width: 36px; height: 32px; object-fit: contain; }
+  .ad-top .ws-phone-search { display: grid; place-items: center; grid-area: 1 / 3; }
+  .ad-top .ad-search[data-expanded="false"] { display: none; }
+}
+
+@media (max-width: 650px) and (max-height: 490px) {
+  .ad-top { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+  .ad-top .ws-phone-logo { display: none; }
+}
+
+.ad-top a { text-decoration: none; }
+.ad-top .ad-crumb a { color: var(--muted); }
+.ad-top .ad-crumb strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+header.ad-top .ad-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+header.ad-top .ad-icon:hover { background: var(--sand); }
+.ad-top .ad-profile > div { max-height: 70dvh; overflow-y: auto; }
+.ad-top .ad-profile > div > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px;
+  border-radius: 4px;
+}
+.ad-top .ad-profile > div > a:hover { background: var(--sand); }
+.ad-top .ad-profile > div > small { padding: 7px; }
+.ad-top .ad-profile button[aria-pressed="true"] { background: var(--sand); }
+header.ad-top .ad-icon.ws-phone-search, header.ad-top .ad-icon.ad-menu,
+.ad-top .ad-profile .ws-mobile-activity { display: none; }
+@media (max-width: 1100px) { header.ad-top .ad-icon.ad-menu { display: inline-grid; } }
+@media (max-width: 760px) {
+  header.ad-top .ad-icon { width: 44px; height: 44px; }
+}
+@media (max-width: 650px) {
+  header.ad-top .ad-icon:is(.ad-menu, .ad-bell) { display: none; }
+  header.ad-top .ad-icon.ws-phone-search { display: grid; }
+  .ad-top .ad-profile .ws-mobile-activity { display: flex; }
+}
+@media (max-width: 650px) and (max-height: 490px) {
+  header.ad-top .ad-icon.ad-menu { display: grid; }
+}
+
+.ad-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  position: relative;
+  padding: 15px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  border-bottom: 3px solid var(--copper);
+}
+.ad-brand a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-decoration: none;
+}
+.ad-brand img {
+  width: 83px;
+  height: auto;
+  display: block;
+  mix-blend-mode: multiply;
+}
+.ad-brand span {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 12px;
+  font-size: 13px;
+  line-height: 1.28;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ad-brand .ad-nav-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+}
+.ad-brand :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(.cl-navigation, .ws-portal-nav-wrap) > .ad-brand { margin: -18px -12px 0; }
+@media (forced-colors: active) {
+  .ad-brand img,
+  .ad-top .ws-phone-logo {
+    mix-blend-mode: normal;
+    background: #fffdf8;
+    border-radius: 4px;
+    forced-color-adjust: none;
+  }
+}

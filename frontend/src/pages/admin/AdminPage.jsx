@@ -1,24 +1,13 @@
 // This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Bell,
-  Building2,
-  LayoutDashboard,
-  Inbox,
-  Wallet,
-  CalendarDays,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  Layers3,
-  X,
-  Mail,
-  Menu,
-  Search,
+  ArrowRight, Building2, LayoutDashboard, Inbox, Wallet, CalendarDays, CheckCheck, ChevronDown, ChevronRight, Layers3,
 } from "lucide-react";
+import sitePhoto from "../../assets/construction-sunset.webp";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
+import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
 import { Dialog, Panel } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -33,11 +22,14 @@ import {
   projectService,
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand } from "../../services/demoWorkspace";
-import logo from "../../assets/wasla-auth-logo.webp";
+import AccountPage from "../../components/AccountPage";
+import { useAccountExit } from "../../hooks/useAccountExit";
+import { useAccountProfile } from "../../hooks/useAccountProfile";
+import DashboardHeader, { WorkspaceBrand } from "../../components/DashboardHeader";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
-import { clients, day, kinds, materials, staff, suppliers } from "./demoData";
-import { can, dateText, pending, profiles } from "./operations";
+import { day, kinds } from "./demoData";
+import { buildAdminSearchRows, can, dateText, pending, profiles } from "./operations";
 import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
 import { ReviewQueue } from "./Reviews";
 import {
@@ -50,12 +42,14 @@ import {
 } from "./OverviewPanels";
 import Reports from "./Reports";
 import { Module } from "./Modules";
+import JobApplications from "./JobApplications";
 import { Details } from "./Details";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
-import "./admin.css";
-import "./overview.css";
+import "../../styles/dashboardTokens.css";
+import adminStyles from "./admin.css?inline";
+import overviewStyles from "./overview.css?inline";
 
 function Sidebar({ profile, current, done }) {
   const uid = useId();
@@ -64,21 +58,7 @@ function Sidebar({ profile, current, done }) {
   const [expanded, setExpanded] = useState(currentGroup === "Main" ? null : currentGroup);
   return (
     <>
-      <header className="ad-brand">
-        <Link to="/admin" onClick={done} aria-label="WASLA administration overview">
-          <img src={logo} width="108" height="72" alt="" />
-          <span>
-            Admin
-            <br />
-            workspace
-          </span>
-        </Link>
-        {done && (
-          <button className="ad-nav-close" aria-label="Close navigation" onClick={done}>
-            <X size={19} />
-          </button>
-        )}
-      </header>
+      <WorkspaceBrand role="Admin" home="/admin" close={done} />
       <nav aria-label="Admin navigation">
         {visible.map(([group, Icon, links]) => {
           if (group === "Main")
@@ -100,6 +80,7 @@ function Sidebar({ profile, current, done }) {
               data-current={currentGroup === group}
             >
               <button
+                type="button"
                 className="ad-group"
                 aria-expanded={isOpen}
                 aria-controls={sectionId}
@@ -127,156 +108,31 @@ function Sidebar({ profile, current, done }) {
       </nav>
       <div className="ad-rail-foot">
         <Layers3 size={16} aria-hidden="true" />
-        Demo workspace
+        WASLA Administration
       </div>
     </>
   );
 }
 
-function GlobalSearch({ projects, records, profile, open }) {
-  const [query, setQuery] = useState(""),
-    [focus, setFocus] = useState(false);
-  const searchRef = useRef(null);
-  const phoneSearchButton = useRef(null);
-  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false);
-  useEffect(() => {
-    if (phoneSearchOpen) searchRef.current.focus();
-  }, [phoneSearchOpen]);
-  useEffect(() => {
-    function shortcut(e) {
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === "k" &&
-        !document.querySelector("dialog[open]")
-      ) {
-        e.preventDefault();
-        if (window.matchMedia("(max-width: 650px)").matches) setPhoneSearchOpen(true);
-        searchRef.current.focus();
-        searchRef.current.select();
-      }
-    }
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
-  const rows = [
-    ...(can(profile, "Projects") ? projects.map((p) => ["project", p.id, p.name]) : []),
-    ...records.map((r) => ["record", r.id, r.title + " · " + r.who]),
-    ...(can(profile, "People")
-      ? [
-          ...clients.map((c) => ["client", c.name, c.address]),
-          ...staff.map((s) => ["staff", s.name, `${s.role} · ${s.specialty}`]),
-          ...suppliers.map((s) => ["supplier", s.name, `${s.taxRegNo} · ${s.address}`]),
-        ]
-      : []),
-    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name]) : []),
-  ];
-  const searchTerm = query.trim().toLowerCase();
-  const results = rows
-    .filter((r) => r.slice(1).join(" ").toLowerCase().includes(searchTerm))
-    .slice(0, 8);
-  function choose(row) {
-    if (phoneSearchOpen && window.matchMedia("(max-width: 650px)").matches) {
-      phoneSearchButton.current.focus();
-    }
-    open(row[0], row[1]);
-    setQuery("");
-    setFocus(false);
-    setPhoneSearchOpen(false);
-  }
-  function closePhoneSearch() {
-    setPhoneSearchOpen(false);
-    setFocus(false);
-    phoneSearchButton.current?.focus();
-  }
-  return (
-    <>
-      <button type="button" ref={phoneSearchButton} className="ad-icon ws-phone-search"
-        aria-label="Search workspace" aria-expanded={phoneSearchOpen} aria-controls="ad-workspace-search"
-        onClick={() => phoneSearchOpen ? closePhoneSearch() : setPhoneSearchOpen(true)}>
-        {phoneSearchOpen ? <X size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />}
-      </button>
-      <div
-        className="ad-search"
-        id="ad-workspace-search"
-        data-expanded={phoneSearchOpen}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            if (phoneSearchOpen && window.matchMedia("(max-width: 650px)").matches) {
-              closePhoneSearch();
-              return;
-            }
-            searchRef.current.focus();
-            setFocus(false);
-            return;
-          }
-          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-          const buttons = [...e.currentTarget.querySelectorAll(".ad-search-results button")];
-          if (!buttons.length) return;
-          e.preventDefault();
-          const index = buttons.indexOf(document.activeElement);
-          if (e.key === "ArrowUp" && index <= 0) searchRef.current.focus();
-          else buttons[Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1))].focus();
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setFocus(false);
-        }}
-      >
-        <Search size={16} />
-        <input
-          aria-label="Search workspace"
-          name="workspace-search"
-          autoComplete="off"
-          spellCheck={false}
-          ref={searchRef}
-          placeholder="Search workspace…"
-          value={query}
-          onFocus={() => setFocus(true)}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setFocus(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && focus && searchTerm && results[0]) {
-              e.preventDefault();
-              choose(results[0]);
-            }
-          }}
-        />
-        <kbd aria-hidden="true">Ctrl K</kbd>
-        {focus && searchTerm && (
-          <div className="ad-search-results">
-            {results.length ? (
-              results.map((r) => (
-                <button key={r[0] + r[1]} onClick={() => choose(r)}>
-                  <strong>{r[1]}</strong>
-                  <small>{r[2]}</small>
-                </button>
-              ))
-            ) : (
-              <p>No matching records.</p>
-            )}
-          </div>
-        )}
-      </div>
-    </>
-  );
+function AdminAccount({ section, user }) {
+  const model = useAccountProfile("Administrator", { ...user, ...user.administrator });
+  return <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><AccountPage section={section} model={model} /></main>;
 }
 
 export default function AdminPage() {
   const auth = useAuth();
-
-  if (auth.mode === "api") {
-    if (auth.status === "loading") return <WorkspaceGate kind="loading" />;
-    if (auth.status !== "authenticated" || !auth.user) return <WorkspaceGate kind="sign-in-required" detail={auth.error || undefined} />;
-    if (auth.user.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-    if (auth.user.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-    if (auth.user.role !== "Administrator") return <WorkspaceGate kind="role-restricted" />;
-    return <AdminApiShell auth={auth} />;
-  }
-
-  if (auth.user?.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-  if (auth.user?.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-  return <AdminPreviewShell auth={auth} />;
+  const { pathname } = useLocation();
+  const accountSection = pathname.match(/^\/admin\/(profile|settings)\/?$/)?.[1];
+  const applications = pathname.replace(/\/$/, "") === adminPath("Job Applications");
+  return (
+    <ProtectedRoute expectedRole="Administrator" allowDevUnauthenticated>
+      {auth.mode !== "api" ? <AdminPreviewShell auth={auth} />
+        : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
+        : !applications ? <AdminApiShell auth={auth} />
+        : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" />
+        : <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><h1>Job Applications</h1><JobApplications /></main>}
+    </ProtectedRoute>
+  );
 }
 
 function AdminApiShell({ auth }) {
@@ -309,19 +165,123 @@ function AdminApiShell({ auth }) {
   if (resource.error) {
     return (
       <WorkspaceGate
-        kind={resource.error.isPendingBackend ? "pending-backend" : "sign-in-required"}
+        kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
         detail={resource.error.message}
         secondaryAction={<button type="button" className="ad-secondary" onClick={resource.reload}>Retry connection</button>}
       />
     );
   }
-  return <WorkspaceGate kind="pending-backend" detail="Connected endpoints await full admin mutation handlers." />;
+  return <WorkspaceGate kind="pending-backend" detail="This administration workspace is awaiting full service integration. No changes can be saved yet." />;
+}
+
+function adminSearchRows(db, records, profile) {
+  return buildAdminSearchRows(db, records, profile);
+}
+
+const compactScreen = window.matchMedia("(max-width: 760px)");
+function subscribeScreen(listener) {
+  compactScreen.addEventListener("change", listener);
+  return () => compactScreen.removeEventListener("change", listener);
+}
+function MobileOverview({ db, profile, records, open, showBrief, jump }) {
+  const visit = db.inspections?.filter((item) => item.status === "Scheduled" && item.date >= day())
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const pendingItems = records.filter(pending);
+  const urgentCount = pendingItems.filter((r) => r.priority === "High").length;
+  return (
+    <div className="ad-mobile-overview">
+      {showBrief ? (
+        <section className="ad-mobile-hero" aria-label="Operations briefing">
+          <img src={sitePhoto} alt="" width="960" height="640" fetchPriority="high" />
+          <div className="ad-mobile-hero-body">
+            <span className="ad-mobile-eyebrow">
+              <CalendarDays size={13} aria-hidden="true" />
+              <time dateTime={day()}>{dateText(day())}</time>
+              <span>Admin overview</span>
+            </span>
+            <h1>Back on site.</h1>
+            <p>
+              {pendingItems.length
+                ? `${pendingItems.length} ${pendingItems.length === 1 ? "item is" : "items are"} waiting for your decision.`
+                : "You’re all caught up on operational reviews."}
+            </p>
+            <button
+              type="button"
+              className="ad-primary ad-mobile-hero-cta"
+              onClick={() => jump?.("decisions")}
+            >
+              {urgentCount
+                ? `Review ${urgentCount} urgent ${urgentCount === 1 ? "request" : "requests"}`
+                : "Review pending queue"}
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+          {can(profile, "Operations") && visit && (
+            <Link className="ad-mobile-visit-card" to={adminPath("Site Inspections")}>
+              <span className="ad-mobile-visit-icon"><CalendarDays size={18} aria-hidden="true" /></span>
+              <span className="ad-mobile-visit-copy">
+                <small>Next site inspection · {dateText(visit.date)}</small>
+                <strong>{visit.description}</strong>
+                <small>{visit.engineer}</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          )}
+        </section>
+      ) : (
+        <header className="ad-mobile-plain-head">
+          <h1>Operations overview</h1>
+          <time dateTime={day()}>{dateText(day())}</time>
+        </header>
+      )}
+
+      <Metrics db={db} records={records} profile={profile} />
+      <ReviewQueue records={records} open={open} compact />
+
+      {showBrief && can(profile, "Operations") && !visit && (
+        <section className="ad-panel ad-next-visit">
+          <header className="ad-panel-head">
+            <h2><CalendarDays size={18} aria-hidden="true" /> Next site inspection</h2>
+          </header>
+          <p className="ad-empty">No upcoming inspections scheduled.</p>
+        </section>
+      )}
+
+      <section aria-label="Workspace sections" className="ad-panel ad-mobile-directory">
+        <header className="ad-panel-head">
+          <h2><Layers3 size={18} aria-hidden="true" /> Workspace sections</h2>
+        </header>
+        <nav aria-label="Admin sections" className="ad-mobile-dir-list">
+          {groups.filter(([group]) => group !== "Main" && can(profile, group)).map(([group, Icon, links]) => (
+            <details key={group}>
+              <summary>
+                <span className="ad-mobile-dir-icon"><Icon size={17} aria-hidden="true" /></span>
+                <span className="ad-mobile-dir-title">{group}</span>
+                <span className="ad-mobile-dir-count">{links.length}</span>
+                <ChevronDown className="ad-mobile-dir-chevron" size={16} aria-hidden="true" />
+              </summary>
+              <div className="ad-mobile-dir-links">
+                {links.map((label) => (
+                  <Link key={label} to={adminPath(label)}>
+                    <span>{label}</span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            </details>
+          ))}
+        </nav>
+      </section>
+    </div>
+  );
 }
 
 function AdminPreviewShell({ auth }) {
   const { pathname } = useLocation();
   const navigate = useNavigate(),
     reduced = useReducedMotion();
+  const requestExit = useAccountExit();
+  const compact = useSyncExternalStore(subscribeScreen, () => compactScreen.matches);
   const initialProfileKey = auth.user?.role === "Administrator" && auth.user?.administrator?.department === "Finance" ? "finance" : "ceo";
   const [db, setDb] = useState(() => createDemoWorkspace("admin")),
     [profileKey, setProfileKey] = useState(initialProfileKey),
@@ -331,12 +291,19 @@ function AdminPreviewShell({ auth }) {
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
   const profile = profiles[profileKey];
+  const source = db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
+  const model = useAccountProfile("Administrator", source);
   const normalizedPath = pathname.replace(/\/$/, "");
+  const accountSection = normalizedPath.match(/^\/admin\/(profile|settings)$/)?.[1];
   const legacyNotice = legacyUnsupportedPaths[normalizedPath];
-  const current =
-    groups.flatMap((g) => g[2]).find((l) => adminPath(l) === normalizedPath) ?? (legacyNotice ? legacyNotice.title : "Unknown page");
+  const matchedPage = groups.flatMap((g) => g[2]).find((l) => adminPath(l) === normalizedPath);
+  const isUnknownPage = !matchedPage && !legacyNotice && !accountSection;
+  const current = accountSection ? (accountSection === "profile" ? "My Profile" : "Settings") : matchedPage ?? (legacyNotice ? legacyNotice.title : "Page not found");
   const overview = current === "Overview";
-  const permitted = overview || Boolean(legacyNotice) || groups.some(([g, , labels]) => labels.includes(current) && can(profile, g));
+  const permitted =
+    overview ||
+    Boolean(legacyNotice) ||
+    (!isUnknownPage && groups.some(([g, , labels]) => labels.includes(current) && can(profile, g)));
   const records = db.records.filter((r) => kinds[r.kind] && can(profile, kinds[r.kind][1]));
 
   useEffect(() => {
@@ -362,7 +329,6 @@ function AdminPreviewShell({ auth }) {
       type,
       id,
       reviewIds,
-      person: type === "staff" ? (db.users ?? staff).find((s) => s.name === id) : undefined,
     });
   }
   function closeDetails() {
@@ -375,7 +341,7 @@ function AdminPreviewShell({ auth }) {
   }
   function commit(id, action, offer) {
     setDb(executeDemoCommand("admin", db, profile, { id, action, offer }));
-    setNotice(id + " updated in the local demo.");
+    setNotice(id + " updated.");
   }
   function jump(id) {
     if (!overview) navigate("/admin");
@@ -387,6 +353,9 @@ function AdminPreviewShell({ auth }) {
   }
   return (
     <div className="ad-app">
+      {/* Admin selectors apply only while its workspace is mounted. */}
+      <style>{adminStyles}</style>
+      <style>{overviewStyles}</style>
       <a className="ad-skip" href="#admin-content">
         Skip to main content
       </a>
@@ -406,76 +375,66 @@ function AdminPreviewShell({ auth }) {
         </Dialog>
       )}
       <div className="ad-workspace">
-        <header className="ad-top">
-          <img className="ws-phone-logo" src={logo} alt="WASLA" width="46" height="38" />
-          <button className="ad-icon ad-menu" aria-label="Open navigation" onClick={() => setMobile(true)}>
-            <Menu size={20} />
-          </button>
-          <div className="ad-crumb">
-            <span>Admin</span> <ChevronRight size={14} aria-hidden="true" /> <strong>{current}</strong>
-          </div>
-          <GlobalSearch key={profileKey} projects={db.projects} records={records} profile={profile} open={open} />
-          <div className="ad-top-actions">
-            {can(profile, "Communication") && (
-              <Link className="ad-icon" aria-label="Open messages" to={adminPath("Messages")}>
-                <Mail size={18} />
-              </Link>
-            )}
-            <button
-              className="ad-icon ad-bell"
-              aria-label="Open review inbox"
-              aria-haspopup="dialog"
-              onClick={() => open("inbox", "reviews")}
-            >
-              <Bell size={18} />
-              {records.some(pending) && <i />}
-            </button>
-            <details ref={profileMenu} className="ad-profile">
-              <summary aria-label="Profile menu">
-                <span>{profile.initials}</span>
-                <div>
-                  <b>{profile.name}</b>
-                  <small>{profile.role}</small>
-                </div>
-                <ChevronDown size={14} />
-              </summary>
-              <div>
-                <strong>Preview a demo role</strong>
+        <DashboardHeader
+          key={profileKey} workspace="Admin" home="/admin" title={current}
+          getRows={() => adminSearchRows(db, records, profile)} open={open} searchLimit={8}
+          onNavigation={() => setMobile(true)} messagesTo={can(profile, "Communication") ? adminPath("Messages") : undefined}
+          activityLabel="Open review inbox" onActivity={() => open("inbox", "reviews")} hasActivity={records.some(pending)}
+          profile={{ ...model.account, subtitle: profile.role }} profileLabel="Profile menu" profileRef={profileMenu}
+        >
+            <Link to="/admin/profile" onClick={() => { profileMenu.current.open = false; }}>My Profile</Link>
+            <Link to="/admin/settings" onClick={() => { profileMenu.current.open = false; }}>Settings</Link>
+            {auth.isDevPreview && (
+              <>
+                <strong>Switch role (dev)</strong>
                 {Object.entries(profiles).map(([key, p]) => (
                   <button
+                    type="button"
                     key={key}
-                    onClick={() => {
+                    aria-pressed={key === profileKey}
+                    onClick={() => requestExit(() => {
                       setProfileKey(key);
                       setSelection(null);
                       setNotice("");
                       profileMenu.current.open = false;
                       navigate("/admin");
-                    }}
+                    })}
                   >
                     {p.name}
                     <small>{p.role}</small>
                   </button>
                 ))}
-                {auth.user && (
-                  <button
-                    onClick={() => {
-                      profileMenu.current.open = false;
-                      auth.signOut();
-                    }}
-                  >
-                    Sign out
-                  </button>
-                )}
-              </div>
-            </details>
-          </div>
-        </header>
+              </>
+            )}
+            {auth.user ? (
+              <button
+                type="button"
+                onClick={() => requestExit(async () => {
+                  if (profileMenu.current) profileMenu.current.open = false;
+                  await auth.signOut();
+                  navigate("/", { replace: true });
+                })}
+              >
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (profileMenu.current) profileMenu.current.open = false;
+                  navigate("/");
+                }}
+              >
+                Return to sign in
+              </button>
+            )}
+        </DashboardHeader>
         <main id="admin-content" tabIndex={-1} className="ad-main">
-          {!overview && (
+          {!overview && !accountSection && (
             <div className="ad-page-line">
               <span>
                 <i />
-                Demo workspace
+                Operations workspace
               </span>
               <time dateTime={day()}>
                 <CalendarDays size={14} />
@@ -483,9 +442,13 @@ function AdminPreviewShell({ auth }) {
               </time>
             </div>
           )}
-          {overview ? (
+          {accountSection ? <AccountPage key={profileKey + accountSection} section={accountSection} model={model} /> : overview && compact ? <MobileOverview db={db} profile={profile} records={records} open={open} showBrief={model.showHomeActivity} jump={jump} /> : overview ? (
             <>
-              <OperationsBriefing db={db} profile={profile} records={records} jump={jump} open={open} />
+              {model.showHomeActivity ? (
+                <OperationsBriefing db={db} profile={profile} records={records} jump={jump} open={open} />
+              ) : (
+                <h1>Operations overview</h1>
+              )}
               <OverviewNavigation profile={profile} />
               <motion.div
                 className="ad-stack"
@@ -509,13 +472,17 @@ function AdminPreviewShell({ auth }) {
           ) : legacyNotice ? (
             <>
               <h1>{legacyNotice.title}</h1>
-              <Panel title="Schema boundary notice">
-                <div className="ad-detail-body">
-                  <p className="ad-empty">{legacyNotice.message}</p>
-                  <Link className="ad-primary" to={legacyNotice.targetPath}>{legacyNotice.targetLabel}</Link>
-                </div>
-              </Panel>
+              <div className="ad-stack">
+                <Panel title="Section unavailable">
+                  <div className="ad-detail-body">
+                    <p className="ad-empty">{legacyNotice.message}</p>
+                    <Link className="ad-primary ws-nested-action" to={legacyNotice.targetPath}>{legacyNotice.targetLabel}</Link>
+                  </div>
+                </Panel>
+              </div>
             </>
+          ) : isUnknownPage ? (
+            <NestedNotFoundPanel homeTo="/admin" homeLabel="Return to Admin overview" />
           ) : (
             <>
               <h1>{current}</h1>
@@ -536,16 +503,20 @@ function AdminPreviewShell({ auth }) {
                     }}
                   />
                 ) : (
-                  <p className="ad-empty">
-                    This page is unavailable for this demo profile.{" "}
-                    <Link to="/admin">Return to overview</Link>
-                  </p>
+                  <Panel title="403 · Section restricted">
+                    <div className="ad-detail-body">
+                      <p className="ad-empty">
+                        This section is unavailable for your current administrator permissions.
+                      </p>
+                      <Link className="ad-primary ws-nested-action" to="/admin">Return to overview</Link>
+                    </div>
+                  </Panel>
                 )}
               </div>
             </>
           )}
           <footer className="ad-footer">
-            WASLA Administration <span>Development Schema Preview · In-memory only (not persisted to SQL Server)</span>
+            WASLA Administration <span>© {new Date().getFullYear()} WASLA</span>
           </footer>
         </main>
       </div>

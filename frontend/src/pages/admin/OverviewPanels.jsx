@@ -1,8 +1,7 @@
 // These panels display schema-aligned projects, site/warehouse stock, supplier offers, finance and staff metrics.
-import { useState } from "react";
-import { Link } from "react-router";
+import { useId, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { adminPath } from "./navigation";
-import ProjectTimeline from "./ProjectTimeline";
 import {
   ArrowLeftRight,
   Boxes,
@@ -13,10 +12,11 @@ import {
   Mail,
   PackageSearch,
   ArrowUpRight,
-  GanttChartSquare,
   PanelsTopLeft,
+  SlidersHorizontal,
   Table2,
 } from "lucide-react";
+import { formatCalendarParts } from "../../utils/dateFormat";
 import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks, warehouse } from "./demoData";
 import {
   available,
@@ -27,6 +27,7 @@ import {
   overdue,
   pending,
   siteName,
+  workerAvailabilityLabel,
 } from "./operations";
 import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
 
@@ -61,41 +62,56 @@ export function Metrics({ db, records, profile }) {
     </section>
   );
 }
-const handoverMonth = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 const allProjectStatuses = "All statuses";
 
-function ProjectBoard({ rows, open }) {
+function ProjectBoard({ rows, open, sort }) {
   return (
     <ul className="ad-site-board" aria-label="Project cards">
-      {rows.map((project) => (
-        <li key={project.id}>
-          <div className="ad-handover">
-            <span>Target</span>
-            <time dateTime={project.end} aria-label={dateText(project.end)}>
-              <b>{Number(project.end.slice(-2))}</b>
-              {handoverMonth.format(new Date(project.end))}
-            </time>
-          </div>
-          <div className="ad-site-info">
-            <div className="ad-site-status">
-              <small>{project.id}</small>
-              <Badge>{project.status}</Badge>
+      {rows.map((project) => {
+        const parts = formatCalendarParts(project.end);
+        return (
+          <li key={project.id}>
+            <div className="ad-handover">
+              {sort === "Completion" ? <><span>Complete</span><strong>{project.completion}%</strong></> : <><span>Target</span>
+              <time dateTime={project.end} aria-label={dateText(project.end)}>
+                <b>{parts.day}</b>
+                {parts.monthYear}
+              </time></>}
             </div>
-            <h3><OpenLink onClick={() => open("project", project.id)}>{project.name}</OpenLink></h3>
-            <small>{[project.location, project.engineer].filter(Boolean).join(" · ")}</small>
-            <Progress value={project.completion} />
-          </div>
-        </li>
-      ))}
+            <div className="ad-site-info">
+              <div className="ad-site-status">
+                <small>{project.id}</small>
+                <Badge>{project.status}</Badge>
+              </div>
+              <h3><OpenLink onClick={() => open("project", project.id)}>{project.name}</OpenLink></h3>
+              <small>{[project.location, project.engineer].filter(Boolean).join(" · ")}</small>
+              <Progress value={project.completion} />
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 export function Projects({ db, open }) {
-  const [view, setView] = useState("Cards");
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState(allProjectStatuses);
-  const [sort, setSort] = useState("Target date");
+  const [params, setParams] = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterId = useId();
+  const view = params.get("view") === "table" ? "Table" : "Cards";
+  const query = params.get("q") || "";
+  const statuses = [allProjectStatuses, ...new Set(db.projects.map(p => p.status))];
+  const status = statuses.find(s => s.toLowerCase().replaceAll(" ", "-") === params.get("projectStatus")) ?? allProjectStatuses;
+  const sort = params.get("sort") === "completion" ? "Completion" : "Target date";
+  const active = [["q", query], ["projectStatus", status !== allProjectStatuses && status], ["sort", sort === "Completion" && sort]].filter(([, value]) => value);
+  function change(values, replace = false) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next, { replace, preventScrollReset: true });
+  }
   const taskList = db.tasks ?? defaultTasks;
   const rows = db.projects
     .filter(
@@ -114,10 +130,9 @@ export function Projects({ db, open }) {
         <div className="ad-view-switch" role="group" aria-label="Project display">
           {[
             ["Cards", PanelsTopLeft],
-            ["Timeline", GanttChartSquare],
             ["Table", Table2],
           ].map(([name, Icon]) => (
-            <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>
+            <button type="button" key={name} aria-pressed={view === name} onClick={() => change({ view: name === "Table" && "table" })}>
               <Icon size={15} aria-hidden="true" />
               {name}
             </button>
@@ -125,34 +140,41 @@ export function Projects({ db, open }) {
         </div>
       }
     >
-      <div className="ad-filters">
+      <button type="button" className="ad-filter-disclosure" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => setFiltersOpen(!filtersOpen)}>
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        Filters{active.length > 0 && <b>{active.length} active</b>}
+      </button>
+      <div className="ad-filters" id={filterId} data-expanded={filtersOpen}>
         <input
           aria-label="Search projects"
           name="project-search"
           autoComplete="off"
           placeholder="Search projects…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => change({ q: e.target.value }, true)}
         />
         <Select
           label="Project status"
           value={status}
-          onChange={setStatus}
-          options={[allProjectStatuses, ...new Set(db.projects.map((p) => p.status))]}
+          onChange={s => change({ projectStatus: s !== allProjectStatuses && s.toLowerCase().replaceAll(" ", "-") })}
+          options={statuses}
         />
         <Select
           label="Sort projects by"
           value={sort}
-          onChange={setSort}
+          onChange={s => change({ sort: s === "Completion" && "completion" })}
           options={["Target date", "Completion"]}
         />
       </div>
+      {active.length > 0 && <div className="ad-applied-filters" aria-label="Applied filters">
+        {active.map(([key, label]) => <button type="button" key={key} aria-label={`Remove ${label} filter`} onClick={() => change({ [key]: null })}>{label} ×</button>)}
+      </div>}
       {!rows.length ? (
-        <p className="ad-empty">No projects match your filters.</p>
+        <div className="ad-empty">{db.projects.length ? "No projects match your filters." : "No projects yet."}
+          {db.projects.length > 0 && <button type="button" className="ad-link" onClick={() => change({ q: null, projectStatus: null, sort: null })}>Clear filters</button>}
+        </div>
       ) : view === "Cards" ? (
-        <ProjectBoard rows={rows} open={open} />
-      ) : view === "Timeline" ? (
-        <ProjectTimeline projects={db.projects} rows={rows} open={open} />
+        <ProjectBoard rows={rows} open={open} sort={sort} />
       ) : (
         <DataTable
           headers={[
@@ -192,7 +214,7 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
     <Panel title="Inventory & materials" icon={Boxes} id="inventory">
       <div className="ad-tabs">
         {inventoryTabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+          <button type="button" key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
@@ -413,32 +435,39 @@ export function Finance({ db, open }) {
 }
 
 export function Communication({ db, open }) {
+  const complaints = db.records.filter((r) => r.kind === "complaint");
   return (
     <Panel title="Communication" icon={Mail} id="communication">
       <div className="ad-pair">
         <div>
           <h3>Recent messages</h3>
-          {db.messages.map((m) => (
-            <div className="ad-mini" key={m.id}>
-              <OpenLink onClick={() => open("message", m.id)}>{m.subject ?? m.name}</OpenLink>
-              <small>
-                {m.from} · {dateText(m.date)}
-              </small>
-            </div>
-          ))}
+          {db.messages.length ? (
+            db.messages.map((m) => (
+              <div className="ad-mini" key={m.id}>
+                <OpenLink onClick={() => open("message", m.id)}>{m.subject ?? m.name}</OpenLink>
+                <small>
+                  {m.from} · {dateText(m.date)}
+                </small>
+              </div>
+            ))
+          ) : (
+            <p className="ad-empty">No recent messages.</p>
+          )}
         </div>
         <div>
           <h3>Complaints</h3>
-          {db.records
-            .filter((r) => r.kind === "complaint")
-            .map((r) => (
+          {complaints.length ? (
+            complaints.map((r) => (
               <div className="ad-mini" key={r.id}>
                 <OpenLink onClick={() => open("record", r.id)}>{r.title}</OpenLink>
                 <small>
                   {dateText(r.date)} · {r.status}
                 </small>
               </div>
-            ))}
+            ))
+          ) : (
+            <p className="ad-empty">No complaints submitted.</p>
+          )}
         </div>
       </div>
     </Panel>
@@ -458,7 +487,7 @@ export function StaffDirectory({ db, open }) {
       (role === "All roles" || s.role === role) &&
       (s.specialty ?? "").toLowerCase().includes(spec.toLowerCase()) &&
       (years === "" || (s.role === "Engineer" && Number(s.years ?? 0) >= Number(years))) &&
-      (availability === "Any availability" || (s.role === "Worker" && s.available === (availability === "Available"))),
+      (availability === "Any availability" || (s.role === "Worker" && workerAvailabilityLabel(s) === availability)),
   );
 
   return (
@@ -488,7 +517,7 @@ export function StaffDirectory({ db, open }) {
           label="Worker availability"
           value={availability}
           onChange={setAvailability}
-          options={["Any availability", "Available", "Assigned"]}
+          options={["Any availability", "Available", "Assigned", "Inactive"]}
         />
       </div>
       <DataTable
@@ -506,7 +535,7 @@ export function StaffDirectory({ db, open }) {
           s.role,
           s.specialty ?? "—",
           s.role === "Engineer" ? `${s.years ?? 0} years` : "—",
-          s.role === "Worker" ? (s.available ? "Available" : "Assigned") : "—",
+          workerAvailabilityLabel(s),
           taskList
             .filter((t) => t.supervisor === s.name || t.worker === s.name)
             .map((t) => `${t.id} · ${t.name}`)

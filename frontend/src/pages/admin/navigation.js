@@ -15,7 +15,7 @@ export const groups = [
   ["Main", LayoutDashboard, ["Overview"]],
   ["Operations", ClipboardList, ["Work Requests", "Site Inspections", "Quotations"]],
   ["Projects", Building2, ["Projects", "Tasks & Assignments"]],
-  ["People", HardHat, ["Pending Accounts", "Clients", "Staff", "Suppliers"]],
+  ["People", HardHat, ["Pending Accounts", "Job Applications", "Clients", "Staff", "Suppliers"]],
   [
     "Inventory",
     Boxes,
@@ -34,15 +34,9 @@ export const groups = [
 ];
 
 export const legacyUnsupportedPaths = {
-  "/admin/job-applications": {
-    title: "Job Applications Unavailable",
-    message: "Public job applicant tables are omitted from the approved SQL schema. Use Pending Accounts to review Client and Supplier registrations or User Accounts to manage internal staff.",
-    targetLabel: "Open Pending Accounts",
-    targetPath: "/admin/pending-accounts",
-  },
   "/admin/material-surplus": {
     title: "Material Surplus Unavailable",
-    message: "Dedicated material surplus queues are omitted from the approved SQL schema. Review Warehouse and Project Stock balances or create a Material Transfer instead.",
+    message: "Material surplus queues are not used in this portal. Review Warehouse and Project Stock balances or create a Material Transfer instead.",
     targetLabel: "Open Material Transfers",
     targetPath: "/admin/material-transfers",
   },

@@ -1,5 +1,6 @@
 // Renders the sign-in fields, client-side validation, and form feedback.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { Mail, LockKeyhole, ArrowRight, Loader2 } from "lucide-react";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import PasswordToggle from "./PasswordToggle";
@@ -17,6 +18,11 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+
+  useEffect(() => () => {
+    setPassword("");
+    setShowPassword(false);
+  }, []);
 
   function validate() {
     const nextErrors = {};
@@ -93,7 +99,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
     if (typeof onForgotPassword !== "function") {
       setNotice({
         type: "info",
-        message: "Password recovery is not connected yet.",
+        message: "Password recovery is currently unavailable.",
       });
       return;
     }
@@ -102,7 +108,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
       await onForgotPassword(email.trim());
       setNotice({
         type: "info",
-        message: "If this email is registered, recovery instructions follow the Backend auth policy.",
+        message: "If this email is registered, you will receive password recovery instructions.",
       });
     } catch (error) {
       setNotice({
@@ -205,14 +211,20 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
           Remember me
         </label>
 
-        <button
-          type="button"
-          className="forgot-link"
-          onClick={handleForgotPassword}
-          disabled={isSubmitting}
-        >
-          Forgot password?
-        </button>
+        {typeof onForgotPassword === "function" ? (
+          <button
+            type="button"
+            className="forgot-link"
+            onClick={handleForgotPassword}
+            disabled={isSubmitting}
+          >
+            Forgot password?
+          </button>
+        ) : (
+          <Link className="forgot-link" to="/auth/forgot-password">
+            Forgot password?
+          </Link>
+        )}
       </div>
 
       <button type="submit" className="signin-button" disabled={isSubmitting}>

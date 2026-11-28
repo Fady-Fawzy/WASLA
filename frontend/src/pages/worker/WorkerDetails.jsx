@@ -1,14 +1,14 @@
 // This file renders Worker task inspection details and direct supervisor message composition.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, Dialog, Facts } from "../../components/DashboardUI";
+import { Badge, Dialog, Facts, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { dateText } from "../admin/operations";
+import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 
-function NewMessageForm({ recipients, initialRecipientId, apply, close }) {
+function NewMessageForm({ recipients, initialRecipientId, subject, apply, close }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -39,15 +39,18 @@ function NewMessageForm({ recipients, initialRecipientId, apply, close }) {
       <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
         <label>
           Recipient
-          <select name="recipientId" required defaultValue={initialRecipientId || recipients[0]?.userId || ""}>
-            {recipients.map((person) => (
-              <option key={person.userId} value={person.userId}>
-                {person.name} · {person.specialization ?? person.role}
-              </option>
-            ))}
-          </select>
+          <Select
+            name="recipientId"
+            label="Recipient"
+            required
+            defaultValue={initialRecipientId || recipients[0]?.userId || ""}
+            options={recipients.map((person) => ({
+              value: person.userId,
+              label: `${person.name} · ${person.specialization ?? person.role}`,
+            }))}
+          />
         </label>
-        <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
+        <label>Subject<input name="subject" defaultValue={subject} required maxLength={FIELD_LIMITS.Msubject} /></label>
         <label>Message<textarea name="text" required rows={4} maxLength={2000} /></label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
@@ -67,7 +70,8 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
     return (
       <NewMessageForm
         recipients={data.recipients}
-        initialRecipientId={id}
+        initialRecipientId={id ?? (overlay.taskContext ? data.assignedTask?.supervisorEngId : undefined)}
+        subject={overlay.taskContext && data.assignedTask ? (data.assignedTask.displayRef + " · " + data.assignedTask.name).slice(0, FIELD_LIMITS.Msubject) : ""}
         apply={apply}
         close={close}
       />
@@ -104,7 +108,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                 }}
               />
               <h3>Task description</h3>
-              <p className="wk-task-notes">{task.description || "No task description recorded."}</p>
+              <p className="wk-task-notes">{task.description || "No task description provided."}</p>
 
               {!operational ? (
                 <p className="wk-readonly-note">
@@ -130,7 +134,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                     </button>
                   )}
                   {data.recipients.length > 0 && (
-                    <button type="button" className="ad-secondary" onClick={() => open("newMessageForm")}>
+                    <button type="button" className="ad-secondary" onClick={() => open("newMessageForm", undefined, true)}>
                       Message supervisor
                     </button>
                   )}
@@ -160,7 +164,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
   return (
     <Dialog drawer title="Unavailable" close={close}>
       <div className="ad-detail-body">
-        <p className="ad-empty">This record or workflow is unavailable in your schema-aligned Worker workspace.</p>
+        <p className="ad-empty">This section is not available in your Worker workspace.</p>
       </div>
     </Dialog>
   );

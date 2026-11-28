@@ -1,21 +1,24 @@
 // This file renders Supplier details drawers, multi-line offer submission and complaint forms.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, Dialog, Facts } from "../../components/DashboardUI";
+import { Badge, DataTable, Dialog, Facts, Select } from "../../components/DashboardUI";
+import { addDays } from "../../services/api/mappers";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { dateText, money } from "../admin/operations";
+import { formatDate, localIsoDate } from "../../utils/dateFormat";
+import { money } from "../admin/operations";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 
 function OfferForm({ openRequests, prefillCmrId, apply, close }) {
   const initialCmr = openRequests.find((r) => r.id === Number(prefillCmrId)) ?? openRequests[0];
   const [selectedCmrId, setSelectedCmrId] = useState(initialCmr?.id ?? "");
+  const quantityInputs = useRef(new Map());
   const [validityDays, setValidityDays] = useState("10");
   const activeCmr = openRequests.find((r) => r.id === Number(selectedCmrId)) ?? openRequests[0];
   const [lines, setLines] = useState(() =>
     (activeCmr?.items ?? []).map((item) => ({
       materialCode: item.materialCode,
-      qty: "10",
+      qty: "",
       unitPrice: String(item.targetUnitPrice ?? 0),
     })),
   );
@@ -29,7 +32,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
     setLines(
       (nextCmr?.items ?? []).map((item) => ({
         materialCode: item.materialCode,
-        qty: "10",
+        qty: "",
         unitPrice: String(item.targetUnitPrice ?? 0),
       })),
     );
@@ -40,7 +43,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      await apply(command, "Supplier offer submitted.");
+      await apply({ action: command.action, values: command.values }, "Supplier offer submitted.");
       close();
     } catch (problem) {
       setPending(null);
@@ -57,12 +60,20 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
       setError("Choose an open company material request.");
       return;
     }
-    const items = lines.map((line) => ({
+    const items = lines.filter(line => line.qty !== "").map((line) => ({
       materialCode: line.materialCode,
       qty: Number(line.qty),
       unitPrice: Number(line.unitPrice),
     }));
+    if (!items.length) {
+      setError("Enter an offered quantity for at least one material.");
+      quantityInputs.current.get(lines[0]?.materialCode)?.focus();
+      return;
+    }
+    const validUntil = addDays(localIsoDate(), Number(validityDays));
+    if (!validUntil) { setError("Enter a validity period with a valid end date."); return; }
     setPending({
+      validUntil,
       action: "submitOffer",
       values: {
         companyMaterialRequestId: activeCmr.id,
@@ -73,22 +84,31 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
   }
 
   return (
-    <Dialog title="Submit supplier offer" close={close}>
-      <form className="ad-detail-body ws-portal-form" onSubmit={handleReview}>
+    <Dialog
+      title={pending ? "Confirm supplier offer submission?" : "Submit supplier offer"}
+      close={pending ? () => { if (!submitting) setPending(null); } : close}
+    >
+      <form className="ad-detail-body ws-portal-form" onSubmit={handleReview} hidden={Boolean(pending)}>
         <label>
           Company material request
-          <select value={selectedCmrId} required onChange={(e) => changeCmr(e.target.value)}>
-            {openRequests.map((r) => (
-              <option key={r.id} value={r.id}>{r.displayRef} · {r.warehouseName} (Closes {dateOf(r.closingDate)})</option>
-            ))}
-          </select>
+          <Select
+            label="Company material request"
+            required
+            value={selectedCmrId}
+            onChange={(val) => changeCmr(val)}
+            placeholder="No open company material requests"
+            options={openRequests.map((r) => ({
+              value: r.id,
+              label: `${r.displayRef} · ${r.warehouseName} (Closes ${dateOf(r.closingDate)})`,
+            }))}
+          />
         </label>
         <label>
           Offer validity (days)
           <input name="validityDays" type="number" min="0" step="1" required value={validityDays} onChange={(e) => setValidityDays(e.target.value)} />
         </label>
-        <div style={{ display: "grid", gap: "10px" }}>
-          <small>Supplied material lines</small>
+        <div className="sp-offer-lines">
+          <small>Enter a quantity for each material you are offering. Leave other quantities empty.</small>
           {lines.map((line, idx) => {
             const cmrLine = activeCmr?.items.find((i) => i.materialCode === line.materialCode);
             return (
@@ -105,7 +125,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
                       type="number"
                       min="0.001"
                       step="0.001"
-                      required
+                      ref={el => { if (el) quantityInputs.current.set(line.materialCode, el); else quantityInputs.current.delete(line.materialCode); }}
                       value={line.qty}
                       onChange={(e) => setLines((rows) => rows.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r)))}
                     />
@@ -117,7 +137,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
                       type="number"
                       min="0"
                       step="0.01"
-                      required
+                      required={line.qty !== ""}
                       value={line.unitPrice}
                       onChange={(e) => setLines((rows) => rows.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))}
                     />
@@ -131,17 +151,29 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
         <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>Review offer</button>
       </form>
       {pending && (
-        <Dialog title="Confirm supplier offer submission?" close={() => setPending(null)}>
-          <div className="ad-detail-body">
-            <p>Submit this offer to WASLA Administration for {activeCmr?.displayRef}?</p>
-            <div className="ws-portal-actions-row">
-              <button type="button" className="ad-secondary" onClick={() => setPending(null)}>Go back</button>
-              <button type="button" className="ad-primary" onClick={() => submitOffer(pending)} disabled={submitting}>
-                {submitting ? "Submitting…" : "Confirm"}
-              </button>
-            </div>
+        <div className="ad-detail-body">
+          <h3>{activeCmr.displayRef} · {activeCmr.warehouseName}</h3>
+          <dl className="sp-review-lines">
+            {activeCmr.items.map(material => {
+              const offer = pending.values.items.find(line => line.materialCode === material.materialCode);
+              return <div key={material.materialCode}><dt>{material.materialName ?? material.materialCode}</dt>
+                <dd>{offer ? `${offer.qty} ${material.unit || "units"} × ${money(offer.unitPrice)} = ${money(offer.qty * offer.unitPrice)}` : "Not quoted"}</dd>
+                <dd><button type="button" className="ad-link" disabled={submitting} onClick={() => {
+                  setPending(null);
+                  requestAnimationFrame(() => quantityInputs.current.get(material.materialCode)?.focus());
+                }}>Edit {material.materialCode}</button></dd>
+              </div>;
+            })}
+          </dl>
+          <Facts values={{ "Offer total": money(pending.values.items.reduce((sum, line) => sum + line.qty * line.unitPrice, 0)),
+            "Valid until if submitted today": dateOf(pending.validUntil) }} />
+          <div className="ws-portal-actions-row">
+            <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
+            <button type="button" className="ad-primary" onClick={() => submitOffer(pending)} disabled={submitting}>
+              {submitting ? "Submitting…" : "Confirm"}
+            </button>
           </div>
-        </Dialog>
+        </div>
       )}
     </Dialog>
   );
@@ -181,11 +213,16 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
           <>
             <label>
               Administrator
-              <select name="recipientId" required defaultValue={initialId || data.recipients[0]?.userId || ""}>
-                {data.recipients.map((person) => (
-                  <option key={person.userId} value={person.userId}>{person.name} · {person.title ?? person.role}</option>
-                ))}
-              </select>
+              <Select
+                name="recipientId"
+                label="Administrator"
+                required
+                defaultValue={initialId || data.recipients[0]?.userId || ""}
+                options={data.recipients.map((person) => ({
+                  value: person.userId,
+                  label: `${person.name} · ${person.title ?? person.role}`,
+                }))}
+              />
             </label>
             <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.Msubject} /></label>
             <label>Message<textarea name="text" required rows={4} maxLength={2000} /></label>

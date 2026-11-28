@@ -1,14 +1,14 @@
 // Starts the React app and loads the global styles.
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import App from "./App.jsx";
 import "./index.css";
 
+const router = createBrowserRouter([{ path: "*", element: <App /> }]);
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </React.StrictMode>
 );

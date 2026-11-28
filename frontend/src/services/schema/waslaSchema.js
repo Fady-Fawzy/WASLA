@@ -1,4 +1,6 @@
 // This module defines the authoritative 29-table SQL schema catalog and field validators.
+import { localIsoDate } from "../../utils/dateFormat.js";
+
 export const ACCOUNT_STATUSES = Object.freeze(["Active", "Inactive", "Pending"]);
 
 export const ROLE_SUBTYPES = Object.freeze([
@@ -309,7 +311,7 @@ export function validateWorkerTaskAssignment(input, worker) {
   const taskId = rawTaskId == null || rawTaskId === "" ? null : requirePositiveId(rawTaskId, "Assigned task");
   const assignmentDate = taskId == null
     ? null
-    : requireIsoDate(input?.assignmentDate ?? new Date().toISOString().slice(0, 10), "Assignment date");
+    : requireIsoDate(input?.assignmentDate ?? localIsoDate(), "Assignment date");
   if (taskId != null && worker) {
     if (worker.accStatus !== "Active") {
       throw Error("Only Active workers can hold a task assignment.");

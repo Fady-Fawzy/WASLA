@@ -1,15 +1,4 @@
 /* This stylesheet defines Supplier portal briefing cards, offer lines and responsive layout rules. */
-.sp-briefing {
-  display: grid;
-  grid-template-columns: 1.25fr 0.9fr;
-  align-items: center;
-  gap: 18px;
-  padding: clamp(20px, 3vw, 32px);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: linear-gradient(125deg, var(--charcoal), #29363d);
-  color: var(--nav-text);
-}
 
 .sp-briefing-copy > span {
   display: inline-flex;
@@ -25,31 +14,15 @@
 .sp-briefing .ad-secondary { background: transparent; border-color: #ffffff44; color: var(--nav-text); }
 .sp-briefing .ad-secondary:hover { background: var(--nav-hover); }
 
-.sp-priority-card,
-.sp-priority-empty {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 14px;
-  border-radius: 10px;
-  background: #ffffff14;
-  border: 1px solid #ffffff26;
-  color: var(--nav-text);
-  text-align: left;
-}
-.sp-priority-card:hover { background: #ffffff22; }
-.sp-priority-card > svg:first-child,
-.sp-priority-empty > svg:first-child { color: var(--copper); }
-.sp-priority-card small { color: var(--nav-dim); }
-.sp-priority-card strong { display: block; margin: 2px 0; font-size: 14px; }
-
 .sp-overview-grid {
   display: grid;
   gap: 18px;
 }
 
+.sp-offer-lines {
+  display: grid;
+  gap: 10px;
+}
 .sp-offer-line {
   display: grid;
   gap: 8px;
@@ -75,6 +48,12 @@
 .sp-text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
 .sp-text-link:hover { text-decoration: underline; }
 
-@media (max-width: 820px) {
-  .sp-briefing { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 740px) {
+  .sp-app .sp-text-link { min-height: 44px; min-width: 44px; }
 }
+
+.sp-review-lines { margin: 0; }
+.sp-review-lines > div { padding-block: .6rem; border-bottom: 1px solid var(--line); }
+.sp-review-lines dt { font-weight: 600; }
+.sp-review-lines dd { margin: .25rem 0 0; }
+.sp-app:dir(rtl) .sp-text-link svg { transform: scaleX(-1); }

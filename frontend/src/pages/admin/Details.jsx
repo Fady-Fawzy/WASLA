@@ -1,8 +1,20 @@
 // This drawer shows a schema-aligned admin record and confirms decisions before applying them.
 import { useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileCheck2 } from "lucide-react";
-import { kinds, procurement, tasks as defaultTasks } from "./demoData";
-import { actions, available, dateText, material, money, resolveDetailTarget, siteName, stockAt } from "./operations";
+import QuotationNextStep from "../../components/QuotationNextStep";
+import { formatDateTime } from "../../utils/dateFormat";
+import { day, kinds, procurement, tasks as defaultTasks } from "./demoData";
+import {
+  actions,
+  available,
+  dateText,
+  material,
+  money,
+  resolveDetailTarget,
+  siteName,
+  stockAt,
+  workerAvailabilityLabel,
+} from "./operations";
 import { Badge, DataTable, Dialog, Facts, Progress } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
@@ -55,28 +67,29 @@ function Receipt({ row }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="ad-proof">
-      <button className="ad-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
-        <FileCheck2 size={16} /> {visible ? "Hide" : "View"} payment verification summary
+      <button type="button" className="ad-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
+        <FileCheck2 size={16} aria-hidden="true" /> {visible ? "Hide" : "View"} payment verification summary
       </button>
       {visible && (
         <svg
+          className="ad-receipt-svg"
           viewBox="0 0 420 150"
           role="img"
           aria-label={"Payment verification summary for " + (row.fields?.["Transaction reference"] ?? row.id)}
         >
-          <rect width="420" height="150" rx="8" fill="#f4eee6" />
-          <g fill="#0b2d4d" fontFamily="system-ui">
-            <text x="22" y="34" fontSize="15">
+          <rect width="420" height="150" rx="8" fill="#f5f2eb" />
+          <g fill="#253137" fontFamily="Poppins, system-ui, sans-serif">
+            <text x="22" y="34" fontSize="14" fontWeight="600">
               SUPPLIER PAYMENT RECORD
             </text>
-            <text x="22" y="72" fontSize="26">
+            <text x="22" y="72" fontSize="26" fontWeight="700">
               {money(row.amount)}
             </text>
-            <text x="22" y="103">
+            <text x="22" y="103" fontSize="13">
               {row.fields?.["Transaction reference"] ?? row.id} · {row.supplierOfferId ?? ""}
             </text>
-            <text x="22" y="128">
-              {row.fields?.["Payment date"]} · {row.who}
+            <text x="22" y="128" fontSize="13">
+              {dateText(row.fields?.["Payment date"] ?? row.date)} · {row.who}
             </text>
           </g>
         </svg>
@@ -156,7 +169,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
   }
   const { type, id, reviewIds } = selection;
   const position = reviewIds?.indexOf(id) ?? -1;
-  let confirmationText = "Apply this decision to " + id + " in the local demo?";
+  let confirmationText = "Apply this decision to " + id + "?";
   let title = id,
     body,
     availableActions = [];
@@ -200,6 +213,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     }
     title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
     const fields = { ...r.fields };
+    if (fields["Payment date"]) fields["Payment date"] = dateText(fields["Payment date"]);
     if (r.project) fields.Project = siteName(db, r.project);
     if (r.amount) fields.Amount = money(r.amount);
     if (r.code) {
@@ -252,7 +266,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     title = m.subject ?? m.name;
     body = (
       <>
-        <Facts values={{ From: m.from, To: m.to, Subject: m.subject ?? m.name, Date: new Date(m.date).toLocaleString("en-GB"), Reference: m.id }} />
+        <Facts values={{ From: m.from, To: m.to, Subject: m.subject ?? m.name, Date: formatDateTime(m.date), Reference: m.id }} />
         <p>{m.body}</p>
       </>
     );
@@ -289,7 +303,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
               : {}),
           }}
         />
-        {review && <button className="ad-secondary" onClick={() => open("record", review.id)}>Review request offers</button>}
+        {review && <button type="button" className="ad-secondary" onClick={() => open("record", review.id)}>Review request offers</button>}
       </>
     );
   } else if (type === "quotation") {
@@ -298,6 +312,8 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     body = (
       <>
         <h3>{q.name}</h3>
+        <QuotationNextStep status={q.status} project={q.project} expired={q.end && q.end < day()}
+          superseded={q.requestId && db.quotations.some(other => other.id !== q.id && other.requestId === q.requestId && other.status === "Accepted")} />
         <Facts
           values={{
             Client: q.client,
@@ -306,7 +322,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
             "Proposed total": money(q.budget),
             "Valid until": dateText(q.end),
             Summary: q.summary ?? "—",
-            "Linked project": q.project ?? "Awaiting creation",
+            "Linked project": q.project ?? (q.status === "Accepted" ? "Awaiting creation" : "—"),
           }}
         />
       </>
@@ -396,7 +412,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           values={{
             Role: s.role,
             Skills: s.specialty ?? "—",
-            Availability: s.available ? "Available" : "Assigned",
+            Availability: workerAvailabilityLabel(s),
             "Single assigned task": assignedTask ? `${assignedTask.id} · ${assignedTask.name}` : "None",
             "Assignment date": s.assignmentDate ? dateText(s.assignmentDate) : "—",
             Email: s.email ?? "—",
@@ -431,64 +447,69 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
   }
 
   return (
-    <Dialog drawer title={title} close={onClose}>
-      {position >= 0 && (
-        <nav className="ad-review-nav" aria-label="Filtered review queue">
-          <span>
-            Request <b>{position + 1}</b> of {reviewIds.length}
-          </span>
-          <button
-            className="ad-pager"
-            aria-label="Review previous request"
-            disabled={position === 0}
-            onClick={() => open("record", reviewIds[position - 1], reviewIds)}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            className="ad-pager"
-            aria-label="Review next request"
-            disabled={position === reviewIds.length - 1}
-            onClick={() => open("record", reviewIds[position + 1], reviewIds)}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </nav>
-      )}
-      <div className="ad-detail-body">
-        {body}
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
-      </div>
-      {availableActions.length > 0 && (
-        <footer className="ad-actions ad-drawer-actions">
-          {availableActions.map((action) => (
+    <>
+      <Dialog drawer title={title} close={onClose}>
+        {position >= 0 && (
+          <nav className="ad-review-nav" aria-label="Filtered review queue">
+            <span>
+              Request <b>{position + 1}</b> of {reviewIds.length}
+            </span>
             <button
-              key={action}
-              className={action === "Reject" ? "ad-secondary" : "ad-primary"}
-              disabled={action === "Select offer" && !offer}
-              onClick={() => setConfirm(action)}
+              type="button"
+              className="ad-pager"
+              aria-label="Review previous request"
+              disabled={position === 0}
+              onClick={() => open("record", reviewIds[position - 1], reviewIds)}
             >
-              {action}
+              <ChevronLeft size={18} aria-hidden="true" />
             </button>
-          ))}
-        </footer>
-      )}
+            <button
+              type="button"
+              className="ad-pager"
+              aria-label="Review next request"
+              disabled={position === reviewIds.length - 1}
+              onClick={() => open("record", reviewIds[position + 1], reviewIds)}
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </nav>
+        )}
+        <div className="ad-detail-body">
+          {body}
+          {notice && <p role="status">{notice}</p>}
+          {error && <p role="alert" className="ad-alert">{error}</p>}
+        </div>
+        {availableActions.length > 0 && (
+          <footer className="ad-actions ad-drawer-actions">
+            {availableActions.map((action) => (
+              <button
+                key={action}
+                type="button"
+                className={action === "Reject" ? "ad-secondary" : "ad-primary"}
+                disabled={action === "Select offer" && !offer}
+                onClick={() => setConfirm(action)}
+              >
+                {action}
+              </button>
+            ))}
+          </footer>
+        )}
+      </Dialog>
       {confirm && (
-        <Dialog title={confirm + "?"} close={() => setConfirm(null)}>
+        <Dialog compact title={confirm + "?"} close={() => setConfirm(null)}>
           <div className="ad-detail-body">
             <p>{confirmationText}</p>
             <div className="ad-actions">
-              <button className="ad-secondary" onClick={() => setConfirm(null)}>
+              <button type="button" className="ad-secondary" onClick={() => setConfirm(null)}>
                 Cancel
               </button>
-              <button className="ad-primary" onClick={execute}>
+              <button type="button" className="ad-primary" onClick={execute}>
                 Confirm
               </button>
             </div>
           </div>
         </Dialog>
       )}
-    </Dialog>
+    </>
   );
 }

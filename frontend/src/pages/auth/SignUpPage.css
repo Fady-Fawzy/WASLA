@@ -21,32 +21,48 @@
 .signup-error-summary {
   margin-block: 0 20px;
   padding: 14px 16px;
-  border-inline-start: 3px solid var(--signin-error);
-  background: var(--signin-field);
+  border: 1px solid #e3bfb7;
+  border-inline-start: 4px solid var(--signin-error);
+  border-radius: 8px;
+  background: #fcf4f2;
+  box-shadow: 0 2px 10px rgb(161 45 38 / 8%);
 }
 
 .signup-error-summary h2 {
   margin: 0;
+  color: var(--signin-ink);
   font-size: 16px;
 }
 
 .signup-error-summary ul {
   margin: 6px 0 0;
   padding-inline-start: 20px;
+  color: var(--signin-error);
 }
 
 .signup-error-summary a {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding-block: 5px;
   color: var(--signin-error);
   font-size: 14px;
   text-underline-offset: 3px;
 }
 
-.signup-error-summary:focus,
-.signup-error-summary a:focus-visible {
-  outline: 2px solid var(--signin-ink);
+.signup-error-summary:focus {
+  outline: none;
+}
+
+.signup-error-summary:focus-visible {
+  outline: 2px solid var(--signin-error);
   outline-offset: 2px;
+}
+
+.signup-error-summary a:focus-visible {
+  outline: 2px solid var(--signin-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .signup-type {
@@ -63,13 +79,47 @@
 }
 
 .signup-type input {
+  appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
   grid-column: 3;
   grid-row: 1;
-  width: 17px;
-  height: 17px;
+  width: 44px;
+  height: 44px;
   margin: 0;
-  accent-color: var(--signin-accent);
+  margin-inline-end: -10px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
+}
+
+.signup-type input::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid #93897c;
+  border-radius: 50%;
+  background: var(--signin-field);
+  transition: border-color 140ms ease;
+}
+
+.signup-type input:checked::before {
+  border-color: var(--signin-accent);
+}
+
+.signup-type input:checked::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signin-accent);
+}
+
+.signup-type input:focus-visible {
+  outline: none;
 }
 
 .signup-type svg {
@@ -153,6 +203,11 @@
   background: var(--signin-field);
 }
 
+.signup-back:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .signup-actions .signin-button {
   flex: 1;
   width: auto;
@@ -162,8 +217,141 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
 }
 
-.signup-form .input-shell:is(:has(select), :has(textarea)) {
+.signup-form .input-shell:is(:has(select), :has(textarea), :has(.ws-select)) {
   padding-inline: 0;
+}
+
+.signup-form .ws-select {
+  position: relative;
+  display: inline-grid;
+  width: 100%;
+  min-width: 0;
+}
+
+.signup-form .ws-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-block-size: 52px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--signin-ink);
+  font: inherit;
+  font-size: 16px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.signup-form .ws-select-trigger[data-placeholder="true"] .ws-select-value {
+  color: var(--signin-muted);
+}
+
+.signup-form .ws-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signup-form .ws-select-arrow {
+  flex: none;
+  color: var(--signin-muted);
+  transition: transform 150ms ease;
+}
+
+.signup-form .ws-select[data-open="true"] .ws-select-arrow {
+  transform: rotate(180deg);
+  color: var(--signin-accent);
+}
+
+.signup-form .ws-select-trigger:focus {
+  outline: none;
+}
+
+.signup-form .input-shell:has(.ws-select-trigger:focus-visible),
+.signup-form .input-shell:has(.ws-select[data-open="true"]) {
+  border-color: var(--signin-accent);
+  outline: 2px solid var(--signin-ink);
+  outline-offset: 2px;
+}
+
+.signup-form .input-shell.has-error:has(.ws-select-trigger:focus-visible),
+.signup-form .input-shell.has-error:has(.ws-select[data-open="true"]) {
+  border-color: var(--signin-error);
+  outline-color: var(--signin-error);
+}
+
+.signin-page .ws-select-menu {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  border: 1px solid var(--signin-line);
+  border-radius: 10px;
+  background: var(--signin-field);
+  box-shadow: 0 12px 32px rgb(23 31 39 / 18%), 0 2px 6px rgb(23 31 39 / 8%);
+}
+
+.signin-page .ws-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--signin-ink);
+  font: 400 14px/1.4 Poppins, "Segoe UI", sans-serif;
+  text-align: start;
+  cursor: pointer;
+}
+
+.signin-page .ws-select-option span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.signin-page .ws-select-option svg {
+  flex: none;
+  color: var(--signin-accent);
+}
+
+.signin-page .ws-select-option:hover {
+  background: var(--signin-paper);
+}
+
+.signin-page .ws-select-option:focus-visible {
+  background: var(--signin-paper);
+  outline: 2px solid var(--signin-accent);
+  outline-offset: -2px;
+}
+
+.signin-page .ws-select-option[aria-selected="true"] {
+  background: #f5e6dc;
+  color: var(--signin-accent);
+  font-weight: 600;
+}
+
+@media (max-height: 490px) {
+  .signin-page .ws-select-menu {
+    padding: 4px;
+  }
+
+  .signin-page .ws-select-option {
+    min-height: 40px;
+    padding: 7px 10px;
+  }
 }
 
 .signup-form :is(select, textarea) {
@@ -172,9 +360,31 @@
   min-block-size: 52px;
   padding: 10px 14px;
   border: 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--signin-ink);
   font: inherit;
+  font-size: 14px;
+}
+
+.signup-form select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 40px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235d5a52' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
+}
+
+.signup-form select:dir(rtl) {
+  background-position: left 14px center;
+}
+
+.signup-form select option {
+  font-size: 14px;
+  background: var(--signin-field);
+  color: var(--signin-ink);
 }
 
 .signup-form textarea {
@@ -219,4 +429,38 @@
 
 .signup-additional .signup-role-details {
   padding-block: 0 14px;
+}
+
+@media (forced-colors: active) {
+  .signup-error-summary {
+    border: 2px solid CanvasText;
+  }
+
+  .signup-error-summary:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .signin-page .ws-select-option[aria-selected="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .signin-page .ws-select-option:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .signup-type:has(:checked) {
+    border-width: 2px;
+    border-color: Highlight;
+  }
+
+  .signup-type input:checked::before {
+    border-color: Highlight;
+  }
+
+  .signup-type input:checked::after {
+    border: 4px solid Highlight;
+    background: Highlight;
+  }
 }

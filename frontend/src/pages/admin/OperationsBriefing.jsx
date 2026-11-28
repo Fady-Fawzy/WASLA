@@ -28,6 +28,7 @@ function ProjectBrief({ projects, taskList, open }) {
   return (
     <section className="ad-site-brief" aria-label="Project briefing" data-expanded={expanded}>
       <button
+        type="button"
         className="ad-brief-summary"
         aria-controls="brief-details"
         aria-expanded={expanded}
@@ -45,27 +46,29 @@ function ProjectBrief({ projects, taskList, open }) {
           <span>Project brief</span>
           <div>
             <button
+              type="button"
               aria-label="Previous project brief"
               disabled={projects.length < 2}
               onClick={() => change(-1)}
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <small>
               {selected + 1} / {projects.length}
             </small>
             <button
+              type="button"
               aria-label="Next project brief"
               disabled={projects.length < 2}
               onClick={() => change(1)}
             >
-              <ChevronRight size={16} />
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
         <div className="ad-brief-record" aria-live="polite" aria-atomic="true">
           <h2>
-            <button onClick={() => open("project", project.id)}>
+            <button type="button" onClick={() => open("project", project.id)}>
               {project.name}
               <ArrowUpRight size={17} aria-hidden="true" />
             </button>
@@ -108,7 +111,7 @@ export default function OperationsBriefing({ db, profile, records, jump, open })
         <div className="ad-brief-dateline">
           <CalendarDays size={14} aria-hidden="true" />
           <time dateTime={day()}>{dateText(day())}</time>
-          <span>Demo workspace</span>
+          <span>Operations overview</span>
         </div>
         <h1>Back on site.</h1>
         <p>{pendingReviews.length
@@ -135,7 +138,7 @@ export default function OperationsBriefing({ db, profile, records, jump, open })
             {payments.length} pending {payments.length === 1 ? "payment" : "payments"}
           </p>
           <Link to={adminPath("Payments")}>
-            Open payments <ArrowUpRight size={16} />
+            Open payments <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </section>
       )}

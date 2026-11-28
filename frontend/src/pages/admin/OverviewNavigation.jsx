@@ -1,6 +1,7 @@
 // These shortcuts keep the current overview section within reach.
 import { useEffect, useState } from "react";
 import { ListTree } from "lucide-react";
+import { Select } from "../../components/DashboardUI";
 import { can } from "./operations";
 
 const sections = [
@@ -49,20 +50,15 @@ export default function OverviewNavigation({ profile }) {
       </div>
       <label>
         Jump to section
-        <select
-          aria-label="Jump to section"
+        <Select
+          label="Jump to section"
           value={current}
-          onChange={(e) => {
-            window.location.hash = e.target.value;
-            document.getElementById(e.target.value)?.focus({ preventScroll: true });
+          options={visible.map(([id, label]) => ({ value: id, label }))}
+          onChange={(nextId) => {
+            window.location.hash = nextId;
+            document.getElementById(nextId)?.focus({ preventScroll: true });
           }}
-        >
-          {visible.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
+        />
       </label>
     </nav>
   );

@@ -6,16 +6,15 @@ import {
   FileText, ListChecks, Mail, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
 import Conversation from "../../components/Conversation";
-import PasswordToggle from "../../components/auth/PasswordToggle";
-import { Badge, DataTable, Facts, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
-import { dateText, money } from "../admin/operations";
-import { materialsCatalog } from "./demoData";
+import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
+import { formatDate } from "../../utils/dateFormat";
+import { money } from "../admin/operations";
 import { engineerPolicy } from "./engineerState";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 const projectLabel = (projects, contextMap, id) =>
   projects.find((p) => p.id === id)?.name ?? contextMap?.[id]?.name ?? `PR-${id}`;
-const materialMeta = (code) => materialsCatalog.find((m) => m.code === code);
+const materialMeta = (materials, code) => (materials ?? []).find((m) => m.code === code);
 
 function ProjectCard({ project, open }) {
   const readOnly = !engineerPolicy.isProjectActive(project);
@@ -74,7 +73,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
 
   return (
     <>
-      <section className="en-briefing">
+      <section className="ws-portal-briefing en-briefing">
         <div className="en-briefing-copy">
           <span>{account.specialization} engineer · Field portal</span>
           <h1>Welcome, {account.name}</h1>
@@ -92,7 +91,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
         </div>
         <div className="en-briefing-card">
           {nextInspection ? (
-            <button type="button" className="en-next-inspection" onClick={() => open("inspections", nextInspection.id)}>
+            <button type="button" className="ws-brief-priority" onClick={() => open("inspections", nextInspection.id)}>
               <CalendarDays size={20} aria-hidden="true" />
               <span>
                 <small>Next site inspection · {dateOf(nextInspection.date)}</small>
@@ -101,7 +100,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           ) : (
-            <div className="en-next-inspection-empty">
+            <div className="ws-brief-priority">
               <CalendarDays size={20} aria-hidden="true" />
               <span>No pending site inspections assigned.</span>
             </div>
@@ -165,7 +164,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
         </Panel>
 
         {showHomeActivity && (
-          <Panel title="Derived field activity" className="en-recent">
+          <Panel title="Field activity" className="en-recent">
             <ul className="ws-portal-activity ws-portal-panel-list">
               {data.activityItems.slice(0, 6).map((item) => (
                 <li key={item.id}>
@@ -453,7 +452,7 @@ export function Materials({ data, open }) {
             rows={stocks.map((stock) => {
               const project = projectMap[stock.projectId];
               const active = engineerPolicy.isProjectActive(project);
-              const mat = materialMeta(stock.materialCode);
+              const mat = materialMeta(data.materials, stock.materialCode);
               return [
                 <>{project?.name ?? `PR-${stock.projectId}`}<small>PR-{stock.projectId} · {project?.status}</small></>,
                 `${stock.materialName ?? mat?.name ?? stock.materialCode} / ${stock.materialCode}`,
@@ -480,7 +479,7 @@ export function Materials({ data, open }) {
               <OpenLink onClick={() => open("materialRequests", req.id)}>{req.displayRef}</OpenLink>,
               projectMap[req.projectId]?.name ?? `PR-${req.projectId}`,
               <Badge>{req.priority}</Badge>,
-              req.items.map((line) => `${line.materialCode} (${line.quantity} ${materialMeta(line.materialCode)?.unitOfMeasure ?? ""})`).join(", "),
+              req.items.map((line) => `${line.materialCode} (${line.quantity} ${materialMeta(data.materials, line.materialCode)?.unitOfMeasure ?? ""})`).join(", "),
               dateOf(req.date),
               dateOf(req.neededByDate),
               <Badge>{req.status}</Badge>,
@@ -559,16 +558,13 @@ export function Messages({ data, open, apply }) {
       <div className="ws-portal-messages">
         <Panel title="Direct contacts" icon={Mail}>
           {thread && (
-            <select
+            <Select
               className="ws-portal-thread-picker"
-              aria-label="Choose conversation"
+              label="Choose conversation"
               value={active}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {data.conversations.map((item) => (
-                <option key={item.id} value={item.id}>{item.contact} · {item.title}</option>
-              ))}
-            </select>
+              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
+              onChange={setSelectedId}
+            />
           )}
           <ul className="ws-portal-threads">
             {data.conversations.map((item) => (
@@ -587,111 +583,6 @@ export function Messages({ data, open, apply }) {
             <Conversation thread={thread} key={thread.id} apply={apply} />
           </Panel>
         )}
-      </div>
-    </>
-  );
-}
-
-export function Account({ section, account, data, showHomeActivity = true, apply }) {
-  const [visible, setVisible] = useState(false);
-  const [passwordResult, setPasswordResult] = useState(null);
-
-  if (section === "profile") {
-    const projectSummary = data.assignedProjects.map((p) => `${p.displayRef} (${p.status})`).join(", ") || "None";
-    return (
-      <>
-        <header className="ws-portal-title">
-          <div>
-            <h1>My Profile</h1>
-            <p>Verified engineer account and specialization profile details.</p>
-          </div>
-        </header>
-        <div className="ws-portal-account">
-          <Panel title="Engineer account record">
-            <div className="ws-portal-panel-body">
-              <div className="en-identity">
-                <span className="ws-portal-avatar">{account.initials}</span>
-                <h3>{account.name}</h3>
-                <Badge>{account.accStatus ?? "Active"}</Badge>
-              </div>
-              <Facts
-                values={{
-                  "Reference": account.displayRef ?? "—",
-                  "Full name": account.name,
-                  Email: account.email,
-                  Phone: account.phone ?? "Not provided",
-                  Specialization: account.specialization,
-                  Experience: `${account.yearsOfExp} years`,
-                  Salary: money(account.salary),
-                  "Main engineer projects": projectSummary,
-                  "Account status": account.accStatus ?? "Active",
-                }}
-              />
-            </div>
-          </Panel>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <header className="ws-portal-title">
-        <div>
-          <h1>Settings</h1>
-          <p>Browser-local workspace display preferences and password form check.</p>
-        </div>
-      </header>
-      <div className="ws-portal-account">
-        <Panel title="Browser-local preferences">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const fields = new FormData(event.currentTarget);
-              apply(
-                { action: "localPreferences", values: { home: fields.get("home") === "on" } },
-                "Browser display preference updated (stored in this session only).",
-              );
-            }}
-          >
-            <label className="ws-portal-check">
-              <input type="checkbox" name="home" defaultChecked={showHomeActivity} /> Show derived field activity on overview
-            </label>
-            <button className="ad-primary ws-portal-fit" type="submit">Apply preference</button>
-          </form>
-        </Panel>
-        <Panel title="Change password">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              if (fields.get("new") !== fields.get("confirm")) {
-                setPasswordResult({ error: true, text: "The new passwords do not match." });
-                return;
-              }
-              setPasswordResult({ text: "Password change requires Backend authentication integration (Pending Backend)." });
-              form.reset();
-              setVisible(false);
-            }}
-          >
-            <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>
-            <label htmlFor="engineer-new-password">New password</label>
-            <div className="ws-portal-password">
-              <input id="engineer-new-password" type={visible ? "text" : "password"} name="new" required autoComplete="new-password" />
-              <PasswordToggle visible={visible} onToggle={() => setVisible(!visible)} />
-            </div>
-            <label>Confirm new password<input type="password" name="confirm" required autoComplete="new-password" /></label>
-            {passwordResult && (
-              <p role={passwordResult.error ? "alert" : "status"} className={passwordResult.error ? "cl-error" : "cl-feedback"}>
-                {passwordResult.text}
-              </p>
-            )}
-            <button className="ad-secondary ws-portal-fit" type="submit">Check password form</button>
-          </form>
-        </Panel>
       </div>
     </>
   );

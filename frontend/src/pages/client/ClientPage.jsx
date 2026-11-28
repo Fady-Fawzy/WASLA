@@ -2,17 +2,19 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  Activity, Building2, CalendarDays, ChevronDown, ChevronRight, ChevronsLeft,
-  ClipboardList, FileCheck2, LayoutDashboard, Mail, Menu, MessageSquareWarning,
-  Search, Settings, UserRound, X,
+  Building2, CalendarDays, ChevronsLeft, ClipboardList, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, Settings, UserRound,
 } from "lucide-react";
-import logo from "../../assets/wasla-auth-logo.webp";
+import AccountPage from "../../components/AccountPage";
+import { useAccountProfile } from "../../hooks/useAccountProfile";
+import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../components/DashboardHeader";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
+import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
 import { Dialog, OpenLink, Panel } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
+import { PendingBackendError } from "../../services/api/apiClient";
 import {
   complaintService,
   inspectionService,
@@ -21,9 +23,10 @@ import {
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewClientWorkspace } from "../../services/demoWorkspace";
 import { clientAccounts } from "./demoData";
-import { Account, Messages, Overview, Records } from "./ClientSections";
+import { Messages, Overview, Records } from "./ClientSections";
 import ClientDetails from "./ClientDetails";
-import "../admin/admin.css";
+import "../../styles/dashboardTokens.css";
+import "../../styles/dashboardPrimitives.css";
 import "./client.css";
 
 const navigation = [
@@ -50,13 +53,7 @@ const pathFor = (section) => "/client" + (destinations.find(([id]) => id === sec
 function Navigation({ close, collapsed, toggle }) {
   return (
     <div className="cl-navigation">
-      <div className="cl-brand">
-        <Link to="/client" onClick={close} aria-label="WASLA client overview">
-          <img src={logo} alt="" width={66} height={48} />
-          <span>Client Portal</span>
-        </Link>
-        {close && <button type="button" className="ad-icon" onClick={close} aria-label="Close navigation"><X size={20} /></button>}
-      </div>
+      <WorkspaceBrand role="Client" home="/client" close={close} />
       <nav aria-label="Client navigation">
         {navigation.map(([group, links]) => (
           <div key={group} className="cl-nav-group">
@@ -84,57 +81,24 @@ function Navigation({ close, collapsed, toggle }) {
   );
 }
 
-function WorkspaceSearch({ data, open, close }) {
-  const [query, setQuery] = useState("");
-  const term = query.trim().toLowerCase();
-  const rows = [
-    ...data.requests.map((record) => ({ kind: "requests", record, label: `${record.title} · ${record.displayRef}` })),
-    ...data.inspections.map((record) => ({ kind: "inspections", record, label: `${record.description} · ${record.displayRef}` })),
-    ...data.quotations.map((record) => ({ kind: "quotes", record, label: `${record.displayRef} · ${record.summary ?? ""}` })),
-    ...data.projects.map((record) => ({ kind: "projects", record, label: `${record.name} · ${record.displayRef}` })),
-    ...data.conversations.map((record) => ({ kind: "conversations", record, label: `${record.title} · ${record.contact}` })),
-    ...data.complaints.map((record) => ({ kind: "complaints", record, label: `${record.subject} · ${record.displayRef}` })),
+function searchRows(data) {
+  return [
+    ...data.requests.map((record) => ["requests", record.id, `${record.title} · ${record.displayRef}`]),
+    ...data.inspections.map((record) => ["inspections", record.id, `${record.description} · ${record.displayRef}`]),
+    ...data.quotations.map((record) => ["quotes", record.id, `${record.displayRef} · ${record.summary ?? ""}`]),
+    ...data.projects.map((record) => ["projects", record.id, `${record.name} · ${record.displayRef}`]),
+    ...data.conversations.map((record) => ["conversations", record.id, `${record.title} · ${record.contact}`]),
+    ...data.complaints.map((record) => ["complaints", record.id, `${record.subject} · ${record.displayRef}`]),
   ];
-  const matches = term ? rows.filter(({ record, label }) => `${record.id} ${label}`.toLowerCase().includes(term)).slice(0, 10) : [];
-
-  return (
-    <Dialog title="Search workspace" close={close}>
-      <div className="ad-detail-body cl-search-dialog">
-        <label htmlFor="cl-workspace-search">Search by title, subject or reference</label>
-        <input
-          id="cl-workspace-search"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search your workspace…"
-        />
-        {term && (matches.length > 0 ? (
-          <ul className="cl-activity">
-            {matches.map(({ kind, record, label }) => (
-              <li key={kind + "-" + record.id}><OpenLink onClick={() => open(kind, record.id)}>{label}</OpenLink></li>
-            ))}
-          </ul>
-        ) : <p role="status">No matching records.</p>)}
-      </div>
-    </Dialog>
-  );
 }
 
 export default function ClientPage() {
   const auth = useAuth();
-
-  if (auth.mode === "api") {
-    if (auth.status === "loading") return <WorkspaceGate kind="loading" />;
-    if (auth.status !== "authenticated" || !auth.user) return <WorkspaceGate kind="sign-in-required" detail={auth.error || undefined} />;
-    if (auth.user.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-    if (auth.user.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-    if (auth.user.role !== "Client") return <WorkspaceGate kind="role-restricted" />;
-    return <ClientApiShell auth={auth} />;
-  }
-
-  if (auth.user?.accStatus === "Pending") return <WorkspaceGate kind="pending-account" />;
-  if (auth.user?.accStatus === "Inactive") return <WorkspaceGate kind="inactive-account" />;
-  return <ClientPreviewShell auth={auth} />;
+  return (
+    <ProtectedRoute expectedRole="Client" allowDevUnauthenticated>
+      {auth.mode === "api" ? <ClientApiShell auth={auth} /> : <ClientPreviewShell auth={auth} />}
+    </ProtectedRoute>
+  );
 }
 
 function ClientApiShell({ auth }) {
@@ -147,6 +111,9 @@ function ClientApiShell({ auth }) {
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
       complaintService.listComplaints({ mode: "api", signal }),
     ]);
+    const acceptedWrIds = new Set(
+      quotePage.items.filter((q) => q.decisionStatus === "Accepted").map((q) => q.workRequestId),
+    );
     return {
       account: {
         ...auth.user,
@@ -155,7 +122,11 @@ function ClientApiShell({ auth }) {
         initials: auth.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join(""),
       },
       requests: reqPage.items,
-      quotations: quotePage.items.map((q) => ({ ...q, status: q.decisionStatus })),
+      quotations: quotePage.items.map((q) => ({
+        ...q,
+        status: q.decisionStatus,
+        canRespond: q.canRespond && !(q.decisionStatus !== "Accepted" && acceptedWrIds.has(q.workRequestId)),
+      })),
       projects: projPage.items.map((p) => ({ ...p, tasks: [], team: [], stocks: [] })),
       inspections: inspPage.items,
       conversations: threads,
@@ -169,7 +140,7 @@ function ClientApiShell({ auth }) {
   if (resource.error) {
     return (
       <WorkspaceGate
-        kind={resource.error.isPendingBackend ? "pending-backend" : "sign-in-required"}
+        kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
         detail={resource.error.message}
         secondaryAction={<button type="button" className="ad-secondary" onClick={resource.reload}>Retry connection</button>}
       />
@@ -178,7 +149,12 @@ function ClientApiShell({ auth }) {
 
   async function applyApi(command) {
     if (command.action === "saveRequest") {
+      if (command.id) {
+        throw new PendingBackendError("Updating an existing work request is not available yet.");
+      }
       await projectService.createWorkRequest(auth.user.userId, command.values, { mode: "api" });
+    } else if (command.action === "cancelRequest") {
+      throw new PendingBackendError("Cancelling a work request is not available yet.");
     } else if (command.action === "quote") {
       await projectService.decideQuotation(command.id, auth.user.userId, command.decision, { mode: "api" });
     } else if (command.action === "message") {
@@ -195,6 +171,8 @@ function ClientApiShell({ auth }) {
         subject: command.values?.subject ?? command.values?.title,
         body: command.values?.body ?? command.values?.description,
       }, { mode: "api" });
+    } else {
+      throw new PendingBackendError("This action is not available yet.");
     }
     resource.reload();
   }
@@ -234,19 +212,20 @@ function ClientPreviewShell({ auth }) {
   );
 }
 
-function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitchAccount, onSignOut }) {
+function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, clientId, onSwitchAccount, onSignOut }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
   const [notice, setNotice] = useState("");
-  const [showHomeActivity, setShowHomeActivity] = useState(true);
+  const model = useAccountProfile("Client", sourceAccount);
+  const { account, showHomeActivity } = model;
 
   const normalizedPath = pathname.replace(/\/$/, "");
   const isUnsupportedPayments = normalizedPath === "/client/payments";
   const destination = destinations.find(([, , suffix]) => "/client" + suffix === normalizedPath);
   const [section, title] = isUnsupportedPayments
-    ? ["unsupported-payments", "Supplier Payments Only"]
-    : (destination ?? ["unknown", "Page unavailable"]);
+    ? ["unsupported-payments", "Payments Unavailable"]
+    : (destination ?? ["unknown", "Page not found"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Client Portal";
@@ -258,28 +237,12 @@ function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitc
     setOverlay(null);
   }, [pathname]);
 
-  useEffect(() => {
-    function searchShortcut(event) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
-        event.preventDefault();
-        setOverlay({ kind: "search" });
-      }
-    }
-    window.addEventListener("keydown", searchShortcut);
-    return () => window.removeEventListener("keydown", searchShortcut);
-  }, []);
-
-  function open(kind, id) {
+  function open(kind, id, subject) {
     setNotice("");
-    setOverlay({ kind, id });
+    setOverlay({ kind, id, subject });
   }
 
   async function runCommand(command, message) {
-    if (command.action === "localPreferences") {
-      setShowHomeActivity(Boolean(command.values?.home));
-      if (message) setNotice(message);
-      return;
-    }
     await apply(command);
     if (message) setNotice(message);
   }
@@ -296,86 +259,55 @@ function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitc
   };
 
   return (
-    <div className="ad-app cl-app" data-collapsed={collapsed}>
+    <div className="ws-app cl-app" data-collapsed={collapsed}>
       <a className="ad-skip" href="#cl-main">Skip to main content</a>
       <aside className="cl-sidebar"><Navigation collapsed={collapsed} toggle={() => setCollapsed(!collapsed)} /></aside>
       <div className="cl-workspace">
-        <header className="cl-top">
-          <img className="ws-phone-logo" src={logo} alt="WASLA" width="46" height="38" />
-          <button type="button" className="ad-icon cl-menu" onClick={() => open("navigation")} aria-label="Open navigation"><Menu size={21} /></button>
-          <nav className="cl-crumb" aria-label="Breadcrumb">
-            <Link to="/client">Client Portal</Link>
-            <ChevronRight size={14} aria-hidden="true" />
-            <strong aria-current="page">{title}</strong>
-          </nav>
-          <div className="cl-top-actions">
-            <button type="button" className="cl-search-trigger" aria-label="Search workspace" onClick={() => open("search")}>
-              <Search size={18} aria-hidden="true" /><span>Search workspace</span><kbd>Ctrl K</kbd>
-            </button>
-            <Link className="ad-icon cl-messages-link" to={pathFor("messages")} aria-label="Messages shortcut">
-              <Mail size={20} aria-hidden="true" />
-            </Link>
-            <button type="button" className="ad-icon cl-bell" onClick={() => open("activity")} aria-label="Workspace activity">
-              <Activity size={20} aria-hidden="true" />
-            </button>
-            <details className="cl-profile" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-              <summary aria-label="Client profile menu">
-                <span className="cl-avatar">{account.initials}</span>
-                <span className="cl-profile-name"><b>{account.name}</b><small>{account.displayRef ?? "Client"}</small></span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </summary>
-              <div>
-                <Link to={pathFor("profile")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>My Profile</Link>
-                <Link to={pathFor("settings")} onClick={(event) => { event.currentTarget.closest("details").open = false; }}>Settings</Link>
-                {isDevPreview && typeof onSwitchAccount === "function" && (
-                  <>
-                    <small>Dev preview switcher</small>
-                    {clientAccounts.map((item) => (
-                      <button
-                        type="button"
-                        key={item.userId}
-                        aria-pressed={item.userId === clientId}
-                        onClick={(event) => {
-                          event.currentTarget.closest("details").open = false;
-                          onSwitchAccount(item.userId);
-                          setOverlay(null);
-                          setNotice("");
-                        }}
-                      >
-                        {item.displayRef} · {item.name}
-                      </button>
-                    ))}
-                  </>
-                )}
-                {typeof onSignOut === "function" && (
-                  <button type="button" onClick={onSignOut}>Sign out</button>
-                )}
-              </div>
-            </details>
-          </div>
-        </header>
+        <DashboardHeader
+          key={account.userId + pathname} workspace="Client Portal" home="/client" title={title}
+          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          messagesTo={pathFor("messages")} activityLabel="Workspace activity" onActivity={() => open("activity")}
+          profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef ?? "Client" }} profileLabel="Client profile menu"
+        >
+          <PortalAccountMenu pathFor={pathFor} accounts={clientAccounts} currentId={clientId}
+            onSwitch={isDevPreview && onSwitchAccount ? (id) => {
+              onSwitchAccount(id);
+              setOverlay(null);
+              setNotice("");
+            } : undefined}
+            onSignOut={onSignOut}
+          />
+        </DashboardHeader>
         <main className="cl-main" id="cl-main" tabIndex={-1}>
           <div className="cl-status" role="status" aria-live="polite">{notice && <p>{notice}</p>}</div>
           <div key={String(account.userId) + section} className="cl-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "messages" ? <Messages {...props} /> :
-              ["profile", "settings"].includes(section) ? <Account section={section} {...props} /> :
+              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               section === "unsupported-payments" ? (
-                <Panel title="Client payments unavailable">
-                  <div className="ad-detail-body">
-                    <p>
-                      In the approved database schema, payment records apply strictly to accepted supplier material offers verified by WASLA Administration. Client-side payment submissions are omitted.
-                    </p>
-                    <Link className="ad-primary cl-fit" to="/client">Return to overview</Link>
-                  </div>
-                </Panel>
+                <>
+                  <header className="cl-page-title">
+                    <div>
+                      <h1>Payments unavailable</h1>
+                      <p>Client payment submissions are not handled in this portal.</p>
+                    </div>
+                  </header>
+                  <Panel title="Section unavailable">
+                    <div className="ad-detail-body">
+                      <p>
+                        Client payment submissions are not handled in this portal. Contact WASLA Administration for billing or contract payment inquiries.
+                      </p>
+                      <Link className="ad-primary cl-fit" to="/client">Return to overview</Link>
+                    </div>
+                  </Panel>
+                </>
               ) :
-              section === "unknown" ? <><h1>Page unavailable</h1><Link to="/client">Return to overview</Link></> :
+              section === "unknown" ? <NestedNotFoundPanel homeTo="/client" homeLabel="Return to Client overview" /> :
               <Records section={section} title={title} {...props} />}
           </div>
           <footer className="cl-footer">
             <span>WASLA Client Portal</span>
-            <span>{isDevPreview ? "Development Schema Preview · In-memory only (not persisted to SQL Server)" : "Connected Workspace · Authoritative Backend"}</span>
+            <span>© {new Date().getFullYear()} WASLA</span>
           </footer>
         </main>
       </div>
@@ -391,11 +323,10 @@ function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitc
       {overlay?.kind === "navigation" && (
         <Dialog title="Client navigation menu" close={close} drawer customHeader><div className="cl-mobile-nav"><Navigation close={close} /></div></Dialog>
       )}
-      {overlay?.kind === "search" && <WorkspaceSearch data={data} close={close} open={open} />}
       {overlay?.kind === "activity" && (
         <Dialog title="Workspace activity summary" close={close} drawer>
           <div className="ad-detail-body">
-            <p className="cl-muted">Derived directly from your current requests, quotations, inspections, and complaints.</p>
+            <p className="cl-muted">Recent items across your requests, quotations, inspections, and complaints.</p>
             <ul className="cl-activity">
               {data.activityItems.map((entry) => (
                 <li key={entry.id}>
@@ -407,7 +338,7 @@ function ClientShellView({ account, data, apply, isDevPreview, clientId, onSwitc
           </div>
         </Dialog>
       )}
-      {overlay && !["navigation", "search", "activity"].includes(overlay.kind) && (
+      {overlay && !["navigation", "activity"].includes(overlay.kind) && (
         <ClientDetails key={String(account.userId) + overlay.kind + String(overlay.id ?? "")} {...props} overlay={overlay} close={close} />
       )}
     </div>

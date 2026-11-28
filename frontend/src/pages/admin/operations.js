@@ -1,4 +1,5 @@
 // These helpers enforce SQL-aligned stock balances, account lifecycle transitions and admin review decisions.
+import { formatDate } from "../../utils/dateFormat.js";
 import { clients, day, kinds, materials, staff, suppliers, warehouse } from "./demoData.js";
 
 export const profiles = {
@@ -18,13 +19,43 @@ export const available = (s) => {
 
 export const material = (code) => materials.find((m) => m.code === code);
 export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
-export const dateText = (d) =>
-  new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+export const dateText = (d, fallback = "—") => formatDate(d, fallback);
 export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
+
+export function workerAvailabilityLabel(user) {
+  if (!user || user.role !== "Worker") return "—";
+  if ((user.accStatus ?? "Active") !== "Active") return "Inactive";
+  return user.available ? "Available" : "Assigned";
+}
+
+export function activeStaffList(db) {
+  return (db?.users ?? staff).filter(
+    (s) => ["Engineer", "Worker"].includes(s.role) && (s.accStatus ?? "Active") === "Active",
+  );
+}
+
+export function buildAdminSearchRows(db, records, profile) {
+  const userList = db?.users ?? [];
+  const clientRows = userList.filter((u) => u.role === "Client");
+  const staffRows = userList.filter((u) => ["Engineer", "Worker"].includes(u.role));
+  const supplierRows = userList.filter((u) => u.role === "Supplier");
+  const activeClients = clientRows.length ? clientRows : clients;
+  const activeStaff = staffRows.length ? staffRows : staff;
+  const activeSuppliers = supplierRows.length ? supplierRows : suppliers;
+
+  return [
+    ...(can(profile, "Projects") ? (db?.projects ?? []).map((p) => ["project", p.id, p.name]) : []),
+    ...records.map((r) => ["record", r.id, r.title + " · " + r.who]),
+    ...(can(profile, "People")
+      ? [
+          ...activeClients.map((c) => ["client", c.name, `${c.address ?? ""} · ${c.accStatus ?? "Active"}`]),
+          ...activeStaff.map((s) => ["staff", s.name, `${s.role} · ${s.specialty ?? "General"} · ${s.accStatus ?? "Active"}`]),
+          ...activeSuppliers.map((s) => ["supplier", s.name, `${s.taxRegNo ?? ""} · ${s.address ?? ""}`]),
+        ]
+      : []),
+    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name]) : []),
+  ];
+}
 
 export const overdue = (task) => {
   const isDone = task.taskStatus ? task.taskStatus === "Completed" : Boolean(task.done);
@@ -83,13 +114,27 @@ export function applyAction(db, profile, id, action, option) {
       if (u.role === "Worker" && nextStatus === "Inactive") {
         return { ...u, accStatus: "Inactive", available: false, taskId: null, assignmentDate: null };
       }
+      if (u.role === "Worker" && nextStatus === "Active") {
+        return { ...u, accStatus: "Active", available: !u.taskId };
+      }
       return { ...u, accStatus: nextStatus };
     });
     const tasks =
       targetUser.role === "Worker" && nextStatus === "Inactive"
         ? (db.tasks ?? []).map((t) => (t.worker === targetUser.name ? { ...t, worker: null, assigned: null } : t))
         : db.tasks;
-    return { ...db, users, tasks };
+    const records = (db.records ?? []).map((r) => {
+      if (r.kind !== "account" || !pending(r) || r.userId !== Number(id)) return r;
+      const decisionAction = nextStatus === "Active" ? "Activate" : "Reject";
+      return {
+        ...r,
+        status: nextStatus === "Active" ? "Approved" : "Rejected",
+        reviewer: profile.name,
+        updatedAt: new Date().toISOString(),
+        history: [...(r.history ?? []), { action: decisionAction, by: profile.name, date: day(), at: Date.now() }],
+      };
+    });
+    return { ...db, users, tasks, records };
   }
 
   const item = db.records.find((r) => r.id === id);
@@ -234,7 +279,8 @@ export function resolveDetailTarget(selection, db) {
         : { found: false, title: "Quotation unavailable", message: "This quotation is unavailable in the current workspace." };
     }
     case "client": {
-      const item = clients.find((c) => c.name === id || c.id === id);
+      const fromUsers = (db.users ?? []).find((u) => u.role === "Client" && (u.name === id || u.displayRef === id));
+      const item = fromUsers ?? clients.find((c) => c.name === id || c.id === id);
       return item
         ? { found: true, type, item }
         : { found: false, title: "Client unavailable", message: "This client is unavailable in the current workspace." };
@@ -253,7 +299,10 @@ export function resolveDetailTarget(selection, db) {
         : { found: false, title: "Material unavailable", message: "This material is unavailable in the current workspace." };
     }
     case "staff": {
-      const item = selection.person ?? (db.users ?? []).find((s) => ["Engineer", "Worker", "Administrator"].includes(s.role) && s.name === id) ?? staff.find((s) => s.name === id);
+      const fromUsers = (db.users ?? []).find(
+        (s) => ["Engineer", "Worker", "Administrator"].includes(s.role) && (s.name === id || s.displayRef === id),
+      );
+      const item = fromUsers ?? selection.person ?? staff.find((s) => s.name === id || s.id === id);
       return item
         ? { found: true, type, item }
         : { found: false, title: "Staff profile unavailable", message: "This staff profile is unavailable in the current workspace." };

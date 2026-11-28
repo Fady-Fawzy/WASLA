@@ -1,41 +1,48 @@
-// Provides the workspace sign-in form connected to WASLA auth state and role routing.
-import { useNavigate } from "react-router";
+// Provides the workspace sign-in form connected to WASLA auth state, safe redirects and status screens.
+import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../../context/AuthContext";
-import { canAccountAuthenticate, ROLE_ROUTES } from "../../services/schema/waslaSchema";
+import { resolvePostSignInTarget } from "../../routes/routeAccess";
 import LoginForm from "../../components/auth/LoginForm";
 
 function SignInPage({ onSignIn, onForgotPassword }) {
   const auth = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawReturnTo = searchParams.get("redirect");
 
   async function handleSignIn(credentials) {
     if (typeof onSignIn === "function") {
       return await onSignIn(credentials);
     }
-    const result = await auth.signIn(credentials);
-    const user = result?.user;
-    if (!canAccountAuthenticate(user)) {
-      throw Error(`Account status is ${user?.accStatus ?? "Pending"}. Only Active accounts can access operational dashboards.`);
-    }
-    const target = ROLE_ROUTES[user.role];
-    if (!target) {
-      throw Error("Authenticated user does not resolve to an approved WASLA subtype role.");
-    }
-    navigate(target);
-    return result;
-  }
 
-  async function handleForgotPassword(email) {
-    if (typeof onForgotPassword === "function") {
-      return await onForgotPassword(email);
+    let result;
+    try {
+      result = await auth.signIn(credentials);
+    } catch (error) {
+      if (error?.accountStatus === "Pending") {
+        navigate("/account/pending");
+        return null;
+      }
+      if (error?.accountStatus === "Inactive") {
+        navigate("/account/inactive");
+        return null;
+      }
+      throw error;
     }
-    return await auth.requestPasswordRecovery(email);
+
+    const user = result?.user;
+    const target = resolvePostSignInTarget(user, rawReturnTo);
+    if (!target) {
+      throw Error("Your account does not have an assigned WASLA workspace role.");
+    }
+    navigate(target, { replace: Boolean(rawReturnTo) });
+    return result;
   }
 
   return (
     <LoginForm
       onSubmit={handleSignIn}
-      onForgotPassword={handleForgotPassword}
+      onForgotPassword={typeof onForgotPassword === "function" ? onForgotPassword : undefined}
       sessionError={auth.error}
     />
   );

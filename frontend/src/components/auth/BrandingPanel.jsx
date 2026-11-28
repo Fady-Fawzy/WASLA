@@ -10,7 +10,7 @@ const panels = {
   "sign-up": {
     image: planningDesk,
     title: "Build with WASLA.",
-    description: "Bring your project, supply materials or apply to join a team.",
+    description: "Submit project requests or register as a verified material supplier.",
   },
 };
 

@@ -1,12 +1,8 @@
 // This file holds schema-aligned sample records shared across the admin workspace and cross-role seeds.
+import { localIsoDate } from "../../utils/dateFormat.js";
+
 export function day(offset = 0) {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
+  return localIsoDate(offset);
 }
 
 export const clients = [

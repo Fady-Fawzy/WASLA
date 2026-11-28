@@ -16,8 +16,9 @@ import {
   Truck,
   UserCheck,
 } from "lucide-react";
+import { daysBetweenIsoDates } from "../../utils/dateFormat";
 import { day, kinds } from "./demoData";
-import { dateText, pending, reviewOrder } from "./operations";
+import { dateText, material, pending, reviewOrder } from "./operations";
 import { Badge, Select } from "../../components/DashboardUI";
 
 const icons = {
@@ -30,7 +31,12 @@ const icons = {
   complaint: MessageSquareWarning,
 };
 
-export function ReviewQueue({ records, open }) {
+const reviewLabels = {
+  transfer: "Review transfer", work: "Review request", payment: "Verify payment",
+  account: "Review account", offer: "Review offer", complaint: "Review complaint",
+};
+
+export function ReviewQueue({ records, open, compact = false }) {
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
@@ -56,7 +62,7 @@ export function ReviewQueue({ records, open }) {
       (!urgent || r.priority === "High"),
   );
   rows.sort(reviewOrder);
-  const limit = 4;
+  const limit = compact ? 3 : 4;
   const last = Math.max(0, Math.ceil(rows.length / limit) - 1);
   const current = Math.min(page, last);
   const start = current * limit;
@@ -66,7 +72,7 @@ export function ReviewQueue({ records, open }) {
       <header className="ad-panel-head">
         <div className="ad-head-label">
           <span className="ad-section-icon">
-            <ClipboardCheck size={22} />
+            <ClipboardCheck size={22} aria-hidden="true" />
           </span>
           <div>
             <h2>Needs your decision</h2>
@@ -76,6 +82,7 @@ export function ReviewQueue({ records, open }) {
         <span className="ad-count">{records.filter(pending).length} pending</span>
       </header>
       <button
+        type="button"
         className="ad-filter-disclosure"
         aria-controls={filterId}
         aria-expanded={filtersOpen}
@@ -98,6 +105,7 @@ export function ReviewQueue({ records, open }) {
           options={["All request types", ...new Set(records.map((r) => kinds[r.kind]?.[0]).filter(Boolean))]}
         />
         <button
+          type="button"
           className="ad-priority-toggle"
           aria-pressed={urgent}
           onClick={() => changeFilter("priority", urgent ? null : "high")}
@@ -115,18 +123,20 @@ export function ReviewQueue({ records, open }) {
         </div>
       )}
       {rows.slice(start, start + limit).map((r) => {
+        const actionLabel = pending(r) ? reviewLabels[r.kind] ?? "Review" : "View details";
         const Icon = icons[r.kind] ?? ClipboardCheck;
-        const days = Math.round((Date.parse(day()) - Date.parse(r.date)) / 86400000);
+        const days = daysBetweenIsoDates(r.date, day());
         return (
           <div key={r.id} className="ad-review-row" data-urgent={pending(r) && r.priority === "High"}>
             <div className="ad-request">
               <span className={"ad-request-icon " + r.kind}>
-                <Icon size={18} />
+                <Icon size={18} aria-hidden="true" />
               </span>
               <div>
                 <strong>{r.title}</strong>
                 <small>
                   {r.id} · {kinds[r.kind]?.[0]}
+                  {r.kind === "transfer" && r.qty != null && ` · ${r.qty} ${material(r.code)?.unit ?? ""}`}
                 </small>
               </div>
             </div>
@@ -139,6 +149,7 @@ export function ReviewQueue({ records, open }) {
               <Badge>{pending(r) ? r.priority : r.status}</Badge>
             </span>
             <button
+              type="button"
               className="ad-review-btn"
               onClick={() =>
                 open(
@@ -147,18 +158,22 @@ export function ReviewQueue({ records, open }) {
                   rows.map((row) => row.id),
                 )
               }
-              aria-label={"Review details for " + r.id}
+              aria-label={`${actionLabel} · ${r.id}`}
             >
-              Review <ArrowRight size={14} />
+              {actionLabel} <ArrowRight size={14} aria-hidden="true" />
             </button>
           </div>
         );
       })}
       {!rows.length && (
         <div className="ad-empty">
-          <p>No requests match these filters.</p>
-          {params.size > 0 && (
-            <button className="ad-link" onClick={() => setParams({})}>
+          <p>{activeFilters ? "No requests match these filters." : "You’re up to date. No requests need your decision."}</p>
+          {activeFilters > 0 && (
+            <button type="button" className="ad-link" onClick={() => {
+              const next = new URLSearchParams(params);
+              for (const key of ["priority", "type", "status", "page"]) next.delete(key);
+              setParams(next);
+            }}>
               Clear filters
             </button>
           )}
@@ -172,20 +187,22 @@ export function ReviewQueue({ records, open }) {
         </span>
         <div>
           <button
+            type="button"
             className="ad-pager"
             aria-label="Previous requests"
             disabled={!current}
             onClick={() => changeFilter("page", current > 1 ? String(current) : null)}
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={16} aria-hidden="true" />
           </button>
           <button
+            type="button"
             className="ad-pager"
             aria-label="Next requests"
             disabled={current >= last}
             onClick={() => changeFilter("page", String(current + 2))}
           >
-            <ChevronRight size={16} />
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
       </footer>

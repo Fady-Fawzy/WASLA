@@ -1,0 +1,703 @@
+/* =============================================
+   WASLA DATABASE
+   SQL Server - Complete Database Creation
+   ============================================= */
+
+-- 1. CREATE DATABASE
+IF DB_ID(N'WASLA_DB') IS NULL
+BEGIN
+    EXEC(N'CREATE DATABASE [WASLA_DB]');
+END;
+GO
+
+USE [WASLA_DB];
+GO
+
+/* =============================================
+   2. USER ACCOUNT & USER TYPES
+   ============================================= */
+
+-- USER ACCOUNT
+CREATE TABLE dbo.UserAccount
+(
+    User_ID INT IDENTITY(1,1) NOT NULL,
+    Uname NVARCHAR(150) NOT NULL,
+    Uphone_number NVARCHAR(20) NULL,
+    Upassword NVARCHAR(255) NOT NULL,
+    Uemail NVARCHAR(254) NOT NULL,
+    Ucreation_date DATETIME2(0) NOT NULL
+        DEFAULT SYSDATETIME(),
+    Uacc_status NVARCHAR(30) NOT NULL
+        DEFAULT N'Pending',
+
+    CONSTRAINT PK_UserAccount PRIMARY KEY (User_ID),
+    CONSTRAINT UQ_UserAccount_Email UNIQUE (Uemail)
+);
+
+-- ADMINISTRATOR
+CREATE TABLE dbo.Administrator
+(
+    User_ID INT NOT NULL,
+    Atitle NVARCHAR(100) NOT NULL,
+    Adepartment NVARCHAR(100) NOT NULL,
+    Asalary DECIMAL(18,2) NOT NULL,
+
+    CONSTRAINT PK_Administrator PRIMARY KEY (User_ID),
+    CONSTRAINT FK_Administrator_UserAccount
+        FOREIGN KEY (User_ID)
+        REFERENCES dbo.UserAccount(User_ID),
+    CONSTRAINT CK_Administrator_Salary
+        CHECK (Asalary >= 0)
+);
+
+-- ENGINEER
+CREATE TABLE dbo.Engineer
+(
+    User_ID INT NOT NULL,
+    ENGspecialization NVARCHAR(150) NOT NULL,
+    ENGyear_of_exp INT NOT NULL,
+    ENGsalary DECIMAL(18,2) NOT NULL,
+
+    CONSTRAINT PK_Engineer PRIMARY KEY (User_ID),
+    CONSTRAINT FK_Engineer_UserAccount
+        FOREIGN KEY (User_ID)
+        REFERENCES dbo.UserAccount(User_ID),
+    CONSTRAINT CK_Engineer_Experience
+        CHECK (ENGyear_of_exp >= 0),
+    CONSTRAINT CK_Engineer_Salary
+        CHECK (ENGsalary >= 0)
+);
+
+-- CLIENT
+CREATE TABLE dbo.Client
+(
+    User_ID INT NOT NULL,
+    Caddress NVARCHAR(500) NOT NULL,
+
+    CONSTRAINT PK_Client PRIMARY KEY (User_ID),
+    CONSTRAINT FK_Client_UserAccount
+        FOREIGN KEY (User_ID)
+        REFERENCES dbo.UserAccount(User_ID)
+);
+
+-- SUPPLIER
+CREATE TABLE dbo.Supplier
+(
+    User_ID INT NOT NULL,
+    Stax_reg_no NVARCHAR(50) NOT NULL,
+    Srating DECIMAL(3,2) NULL,
+    Saddress NVARCHAR(500) NOT NULL,
+
+    CONSTRAINT PK_Supplier PRIMARY KEY (User_ID),
+    CONSTRAINT FK_Supplier_UserAccount
+        FOREIGN KEY (User_ID)
+        REFERENCES dbo.UserAccount(User_ID),
+    CONSTRAINT CK_Supplier_Rating
+        CHECK (Srating IS NULL OR Srating BETWEEN 0 AND 5)
+);
+
+-- WORKER
+CREATE TABLE dbo.Worker
+(
+    User_ID INT NOT NULL,
+    Wsalary DECIMAL(18,2) NOT NULL,
+    Wskills NVARCHAR(MAX) NULL,
+    Wavailability BIT NOT NULL DEFAULT 1,
+    Task_ID INT NULL,
+    Assignment_date DATE NULL,
+
+    CONSTRAINT PK_Worker PRIMARY KEY (User_ID),
+    CONSTRAINT FK_Worker_UserAccount
+        FOREIGN KEY (User_ID)
+        REFERENCES dbo.UserAccount(User_ID),
+    CONSTRAINT CK_Worker_Salary
+        CHECK (Wsalary >= 0)
+);
+
+
+/* =============================================
+   3. WAREHOUSE & MATERIAL
+   ============================================= */
+
+-- WAREHOUSE
+CREATE TABLE dbo.Warehouse
+(
+    WAR_ID INT IDENTITY(1,1) NOT NULL,
+    WARname NVARCHAR(150) NOT NULL,
+    WARaddress NVARCHAR(500) NOT NULL,
+    WARcapacity DECIMAL(18,3) NOT NULL,
+    WARphone NVARCHAR(20) NULL,
+
+    CONSTRAINT PK_Warehouse PRIMARY KEY (WAR_ID),
+    CONSTRAINT CK_Warehouse_Capacity
+        CHECK (WARcapacity >= 0)
+);
+
+-- MATERIAL
+CREATE TABLE dbo.Material
+(
+    MAT_code NVARCHAR(50) NOT NULL,
+    MATname NVARCHAR(200) NOT NULL,
+    MATunit_of_measure NVARCHAR(50) NOT NULL,
+
+    CONSTRAINT PK_Material PRIMARY KEY (MAT_code)
+);
+
+
+/* =============================================
+   4. WORK REQUEST & CLIENT QUOTATION
+   ============================================= */
+
+-- WORK REQUEST
+CREATE TABLE dbo.WorkRequest
+(
+    WR_ID INT IDENTITY(1,1) NOT NULL,
+    WRtitle NVARCHAR(200) NOT NULL,
+    WRdescription NVARCHAR(MAX) NOT NULL,
+    WRsite_address NVARCHAR(500) NOT NULL,
+    WRsubmission_date DATETIME2(0) NOT NULL,
+    WRstatus NVARCHAR(50) NOT NULL,
+    Client_id INT NOT NULL,
+
+    CONSTRAINT PK_WorkRequest PRIMARY KEY (WR_ID),
+    CONSTRAINT FK_WorkRequest_Client
+        FOREIGN KEY (Client_id)
+        REFERENCES dbo.Client(User_ID)
+);
+
+-- CLIENT QUOTATION
+CREATE TABLE dbo.ClientQuotation
+(
+    CQ_ID INT IDENTITY(1,1) NOT NULL,
+    CQissue_date DATE NOT NULL,
+    CQvalid_until_date DATE NOT NULL,
+    CQproposed_total_amount DECIMAL(18,2) NOT NULL,
+    QCsummary NVARCHAR(MAX) NULL,
+    QCdecision_status NVARCHAR(50) NOT NULL,
+    Admin_id INT NOT NULL,
+    Work_request_id INT NOT NULL,
+
+    CONSTRAINT PK_ClientQuotation PRIMARY KEY (CQ_ID),
+    CONSTRAINT FK_ClientQuotation_Administrator
+        FOREIGN KEY (Admin_id)
+        REFERENCES dbo.Administrator(User_ID),
+    CONSTRAINT FK_ClientQuotation_WorkRequest
+        FOREIGN KEY (Work_request_id)
+        REFERENCES dbo.WorkRequest(WR_ID),
+    CONSTRAINT CK_ClientQuotation_Amount
+        CHECK (CQproposed_total_amount >= 0),
+    CONSTRAINT CK_ClientQuotation_Validity
+        CHECK (CQvalid_until_date >= CQissue_date)
+);
+
+
+/* =============================================
+   5. COMPANY MATERIAL REQUEST
+   ============================================= */
+
+CREATE TABLE dbo.CompanyMaterialRequest
+(
+    CMR_ID INT IDENTITY(1,1) NOT NULL,
+    CMRclosing_date DATE NULL,
+    CMRissue_date DATE NOT NULL,
+    CMR_status NVARCHAR(50) NOT NULL,
+    Admin_id INT NOT NULL,
+    Warehouse_id INT NOT NULL,
+
+    CONSTRAINT PK_CompanyMaterialRequest PRIMARY KEY (CMR_ID),
+    CONSTRAINT FK_CMR_Administrator
+        FOREIGN KEY (Admin_id)
+        REFERENCES dbo.Administrator(User_ID),
+    CONSTRAINT FK_CMR_Warehouse
+        FOREIGN KEY (Warehouse_id)
+        REFERENCES dbo.Warehouse(WAR_ID),
+    CONSTRAINT CK_CMR_Dates
+        CHECK (
+            CMRclosing_date IS NULL
+            OR CMRclosing_date >= CMRissue_date
+        )
+);
+
+
+/* =============================================
+   6. PROJECT
+   ============================================= */
+
+CREATE TABLE dbo.Project
+(
+    P_ID INT IDENTITY(1,1) NOT NULL,
+    Pname NVARCHAR(200) NOT NULL,
+    Plocation NVARCHAR(500) NOT NULL,
+    Papproved_budget DECIMAL(18,2) NOT NULL,
+    Pstatus NVARCHAR(50) NOT NULL,
+    Pcompletion_percent DECIMAL(5,2) NOT NULL
+        DEFAULT 0,
+    Pactual_end_date DATE NULL,
+    Ptarget_date DATE NOT NULL,
+    Pstart_date DATE NOT NULL,
+    Leader_eng_id INT NOT NULL,
+    Assignment_date DATE NOT NULL,
+    Client_quotation_id INT NOT NULL,
+
+    CONSTRAINT PK_Project PRIMARY KEY (P_ID),
+    CONSTRAINT FK_Project_Engineer
+        FOREIGN KEY (Leader_eng_id)
+        REFERENCES dbo.Engineer(User_ID),
+    CONSTRAINT FK_Project_ClientQuotation
+        FOREIGN KEY (Client_quotation_id)
+        REFERENCES dbo.ClientQuotation(CQ_ID),
+    CONSTRAINT CK_Project_Budget
+        CHECK (Papproved_budget >= 0),
+    CONSTRAINT CK_Project_Completion
+        CHECK (Pcompletion_percent BETWEEN 0 AND 100),
+    CONSTRAINT CK_Project_Dates
+        CHECK (
+            Ptarget_date >= Pstart_date
+            AND (
+                Pactual_end_date IS NULL
+                OR Pactual_end_date >= Pstart_date
+            )
+        )
+);
+
+
+/* =============================================
+   7. PROJECT TASK
+   ============================================= */
+
+CREATE TABLE dbo.ProjectTask
+(
+    PT_ID INT IDENTITY(1,1) NOT NULL,
+    PTname NVARCHAR(200) NOT NULL,
+    PTdescription NVARCHAR(MAX) NULL,
+    PTstart_date DATE NOT NULL,
+    PTdeadline_date DATE NOT NULL,
+    PTtask_status NVARCHAR(50) NOT NULL,
+    Supervisor_eng_id INT NOT NULL,
+    Project_ID INT NOT NULL,
+
+    CONSTRAINT PK_ProjectTask PRIMARY KEY (PT_ID),
+    CONSTRAINT FK_ProjectTask_Engineer
+        FOREIGN KEY (Supervisor_eng_id)
+        REFERENCES dbo.Engineer(User_ID),
+    CONSTRAINT FK_ProjectTask_Project
+        FOREIGN KEY (Project_ID)
+        REFERENCES dbo.Project(P_ID),
+    CONSTRAINT CK_ProjectTask_Dates
+        CHECK (PTdeadline_date >= PTstart_date)
+);
+
+-- ADD WORKER TASK FOREIGN KEY
+ALTER TABLE dbo.Worker
+ADD CONSTRAINT FK_Worker_ProjectTask
+    FOREIGN KEY (Task_ID)
+    REFERENCES dbo.ProjectTask(PT_ID);
+
+
+/* =============================================
+   8. SITE INSPECTION
+   ============================================= */
+
+CREATE TABLE dbo.SiteInspection
+(
+    SI_ID INT IDENTITY(1,1) NOT NULL,
+    SIdate DATETIME2(0) NOT NULL,
+    SIdescription NVARCHAR(MAX) NOT NULL,
+    SInotes NVARCHAR(MAX) NULL,
+    SIestimated_cost DECIMAL(18,2) NOT NULL,
+    SIstatus NVARCHAR(50) NOT NULL,
+    Cond_Engineer_ID INT NOT NULL,
+    Assignment_date DATE NOT NULL,
+    P_ID INT NOT NULL,
+
+    CONSTRAINT PK_SiteInspection PRIMARY KEY (SI_ID),
+    CONSTRAINT FK_SiteInspection_Engineer
+        FOREIGN KEY (Cond_Engineer_ID)
+        REFERENCES dbo.Engineer(User_ID),
+    CONSTRAINT FK_SiteInspection_Project
+        FOREIGN KEY (P_ID)
+        REFERENCES dbo.Project(P_ID),
+    CONSTRAINT CK_SiteInspection_Cost
+        CHECK (SIestimated_cost >= 0)
+);
+
+
+/* =============================================
+   9. MESSAGES & COMPLAINTS
+   ============================================= */
+
+-- MESSAGE
+CREATE TABLE dbo.[Message]
+(
+    M_ID INT IDENTITY(1,1) NOT NULL,
+    Mbody NVARCHAR(MAX) NOT NULL,
+    Msubject NVARCHAR(255) NOT NULL,
+    Msent_time DATETIME2(0) NOT NULL,
+    Sender_ID INT NOT NULL,
+    Recipient_ID INT NOT NULL,
+
+    CONSTRAINT PK_Message PRIMARY KEY (M_ID),
+    CONSTRAINT FK_Message_Sender
+        FOREIGN KEY (Sender_ID)
+        REFERENCES dbo.UserAccount(User_ID),
+    CONSTRAINT FK_Message_Recipient
+        FOREIGN KEY (Recipient_ID)
+        REFERENCES dbo.UserAccount(User_ID)
+);
+
+-- COMPLAINT
+CREATE TABLE dbo.Complaint
+(
+    COM_ID INT IDENTITY(1,1) NOT NULL,
+    COMbody NVARCHAR(MAX) NOT NULL,
+    COMsubject NVARCHAR(255) NOT NULL,
+    COMsent_date DATETIME2(0) NOT NULL,
+    COMstatus NVARCHAR(50) NOT NULL,
+    Comp_User_ID INT NOT NULL,
+
+    CONSTRAINT PK_Complaint PRIMARY KEY (COM_ID),
+    CONSTRAINT FK_Complaint_UserAccount
+        FOREIGN KEY (Comp_User_ID)
+        REFERENCES dbo.UserAccount(User_ID)
+);
+
+
+/* =============================================
+   10. MATERIAL TRANSFER
+   ============================================= */
+
+CREATE TABLE dbo.MaterialTransfer
+(
+    MT_ID INT IDENTITY(1,1) NOT NULL,
+    MTdate DATETIME2(0) NOT NULL,
+    MTstatus NVARCHAR(50) NOT NULL,
+    MTtype NVARCHAR(50) NOT NULL,
+    Admin_id INT NOT NULL,
+
+    CONSTRAINT PK_MaterialTransfer PRIMARY KEY (MT_ID),
+    CONSTRAINT FK_MaterialTransfer_Administrator
+        FOREIGN KEY (Admin_id)
+        REFERENCES dbo.Administrator(User_ID)
+);
+
+
+/* =============================================
+   11. SUPPLIER OFFER
+   ============================================= */
+
+CREATE TABLE dbo.SupplierOffer
+(
+    SO_ID INT IDENTITY(1,1) NOT NULL,
+    SOsubmission_date DATETIME2(0) NOT NULL,
+    SOstatus NVARCHAR(50) NOT NULL,
+    SOvalidity_days INT NOT NULL,
+    Supplier_id INT NOT NULL,
+    Company_material_request_id INT NOT NULL,
+
+    CONSTRAINT PK_SupplierOffer PRIMARY KEY (SO_ID),
+    CONSTRAINT FK_SupplierOffer_Supplier
+        FOREIGN KEY (Supplier_id)
+        REFERENCES dbo.Supplier(User_ID),
+    CONSTRAINT FK_SupplierOffer_CMR
+        FOREIGN KEY (Company_material_request_id)
+        REFERENCES dbo.CompanyMaterialRequest(CMR_ID),
+    CONSTRAINT CK_SupplierOffer_Validity
+        CHECK (SOvalidity_days >= 0)
+);
+
+
+/* =============================================
+   12. PAYMENT
+   ============================================= */
+
+CREATE TABLE dbo.Payment
+(
+    PAY_ref NVARCHAR(100) NOT NULL,
+    PAYamount DECIMAL(18,2) NOT NULL,
+    PAYdate DATETIME2(0) NOT NULL,
+    PAYstatus NVARCHAR(50) NOT NULL,
+    PAYvalidation_link NVARCHAR(2048) NULL,
+    Supplier_offer_id INT NOT NULL,
+    Admin_id INT NOT NULL,
+    Verification_date DATETIME2(0) NULL,
+
+    CONSTRAINT PK_Payment PRIMARY KEY (PAY_ref),
+    CONSTRAINT FK_Payment_SupplierOffer
+        FOREIGN KEY (Supplier_offer_id)
+        REFERENCES dbo.SupplierOffer(SO_ID),
+    CONSTRAINT FK_Payment_Administrator
+        FOREIGN KEY (Admin_id)
+        REFERENCES dbo.Administrator(User_ID),
+    CONSTRAINT CK_Payment_Amount
+        CHECK (PAYamount >= 0)
+);
+
+
+/* =============================================
+   13. PROJECT MATERIAL REQUEST
+   ============================================= */
+
+CREATE TABLE dbo.ProjectMaterialRequest
+(
+    PMR_ID INT IDENTITY(1,1) NOT NULL,
+    PMRstatus NVARCHAR(50) NOT NULL,
+    PMRpriority NVARCHAR(30) NOT NULL,
+    PMRdate DATE NOT NULL,
+    PMRnotes NVARCHAR(MAX) NULL,
+    PMRneeded_by_date DATE NOT NULL,
+    Project_ID INT NOT NULL,
+
+    CONSTRAINT PK_ProjectMaterialRequest PRIMARY KEY (PMR_ID),
+    CONSTRAINT FK_PMR_Project
+        FOREIGN KEY (Project_ID)
+        REFERENCES dbo.Project(P_ID),
+    CONSTRAINT CK_PMR_Dates
+        CHECK (PMRneeded_by_date >= PMRdate)
+);
+
+
+/* =============================================
+   14. WORK REQUEST SITE INSPECTION
+   ============================================= */
+
+CREATE TABLE dbo.WorkRequestSiteInspection
+(
+    SI_ID INT NOT NULL,
+    WR_ID INT NOT NULL,
+
+    CONSTRAINT PK_WorkRequestSiteInspection
+        PRIMARY KEY (SI_ID, WR_ID),
+
+    CONSTRAINT FK_WRSI_SiteInspection
+        FOREIGN KEY (SI_ID)
+        REFERENCES dbo.SiteInspection(SI_ID),
+
+    CONSTRAINT FK_WRSI_WorkRequest
+        FOREIGN KEY (WR_ID)
+        REFERENCES dbo.WorkRequest(WR_ID)
+);
+
+
+/* =============================================
+   15. OFFER CONTAINS MATERIAL
+   ============================================= */
+
+CREATE TABLE dbo.OfferContainsMaterial
+(
+    Supplier_offer_id INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Qty DECIMAL(18,3) NOT NULL,
+    Unit_Price DECIMAL(18,2) NOT NULL,
+
+    CONSTRAINT PK_OfferContainsMaterial
+        PRIMARY KEY (Supplier_offer_id, Material_code),
+
+    CONSTRAINT FK_OCM_SupplierOffer
+        FOREIGN KEY (Supplier_offer_id)
+        REFERENCES dbo.SupplierOffer(SO_ID),
+
+    CONSTRAINT FK_OCM_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_OCM_Qty
+        CHECK (Qty > 0),
+
+    CONSTRAINT CK_OCM_UnitPrice
+        CHECK (Unit_Price >= 0)
+);
+
+
+/* =============================================
+   16. COMPANY REQUEST CONTAINS MATERIAL
+   ============================================= */
+
+CREATE TABLE dbo.CompanyRequestContainsMaterial
+(
+    Company_material_request_id INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Target_unit_price DECIMAL(18,2) NOT NULL,
+
+    CONSTRAINT PK_CompanyRequestContainsMaterial
+        PRIMARY KEY (Company_material_request_id, Material_code),
+
+    CONSTRAINT FK_CRCM_CMR
+        FOREIGN KEY (Company_material_request_id)
+        REFERENCES dbo.CompanyMaterialRequest(CMR_ID),
+
+    CONSTRAINT FK_CRCM_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_CRCM_TargetPrice
+        CHECK (Target_unit_price >= 0)
+);
+
+
+/* =============================================
+   17. PAYMENT PROJECT
+   ============================================= */
+
+CREATE TABLE dbo.PaymentProject
+(
+    PAY_ref NVARCHAR(100) NOT NULL,
+    Project_ID INT NOT NULL,
+
+    CONSTRAINT PK_PaymentProject PRIMARY KEY (PAY_ref),
+
+    CONSTRAINT FK_PaymentProject_Payment
+        FOREIGN KEY (PAY_ref)
+        REFERENCES dbo.Payment(PAY_ref),
+
+    CONSTRAINT FK_PaymentProject_Project
+        FOREIGN KEY (Project_ID)
+        REFERENCES dbo.Project(P_ID)
+);
+
+
+/* =============================================
+   18. PROJECT MATERIAL REQUESTS MATERIAL
+   ============================================= */
+
+CREATE TABLE dbo.ProjectMaterialRequestsMaterial
+(
+    Project_material_request_id INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Quantity DECIMAL(18,3) NOT NULL,
+
+    CONSTRAINT PK_ProjectMaterialRequestsMaterial
+        PRIMARY KEY (Project_material_request_id, Material_code),
+
+    CONSTRAINT FK_PMRM_ProjectMaterialRequest
+        FOREIGN KEY (Project_material_request_id)
+        REFERENCES dbo.ProjectMaterialRequest(PMR_ID),
+
+    CONSTRAINT FK_PMRM_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_PMRM_Quantity
+        CHECK (Quantity > 0)
+);
+
+
+/* =============================================
+   19. WAREHOUSE MATERIAL
+   ============================================= */
+
+CREATE TABLE dbo.WarehouseMaterial
+(
+    Warehouse_id INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Available_Quantity DECIMAL(18,3) NOT NULL,
+
+    CONSTRAINT PK_WarehouseMaterial
+        PRIMARY KEY (Warehouse_id, Material_code),
+
+    CONSTRAINT FK_WM_Warehouse
+        FOREIGN KEY (Warehouse_id)
+        REFERENCES dbo.Warehouse(WAR_ID),
+
+    CONSTRAINT FK_WM_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_WM_Quantity
+        CHECK (Available_Quantity >= 0)
+);
+
+
+/* =============================================
+   20. TRANSFERRING DETAILS
+   ============================================= */
+
+CREATE TABLE dbo.TransferringDetails
+(
+    Material_transfer_ID INT NOT NULL,
+    Source_project INT NULL,
+    Destination_project INT NULL,
+    Involved_warehouse_id INT NULL,
+
+    CONSTRAINT PK_TransferringDetails
+        PRIMARY KEY (Material_transfer_ID),
+
+    CONSTRAINT FK_TD_MaterialTransfer
+        FOREIGN KEY (Material_transfer_ID)
+        REFERENCES dbo.MaterialTransfer(MT_ID),
+
+    CONSTRAINT FK_TD_SourceProject
+        FOREIGN KEY (Source_project)
+        REFERENCES dbo.Project(P_ID),
+
+    CONSTRAINT FK_TD_DestinationProject
+        FOREIGN KEY (Destination_project)
+        REFERENCES dbo.Project(P_ID),
+
+    CONSTRAINT FK_TD_Warehouse
+        FOREIGN KEY (Involved_warehouse_id)
+        REFERENCES dbo.Warehouse(WAR_ID)
+);
+
+
+/* =============================================
+   21. TRANSFERRED MATERIALS
+   ============================================= */
+
+CREATE TABLE dbo.TransferredMaterials
+(
+    Material_transfer_ID INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Quantity DECIMAL(18,3) NOT NULL,
+
+    CONSTRAINT PK_TransferredMaterials
+        PRIMARY KEY (Material_transfer_ID, Material_code),
+
+    CONSTRAINT FK_TM_MaterialTransfer
+        FOREIGN KEY (Material_transfer_ID)
+        REFERENCES dbo.MaterialTransfer(MT_ID),
+
+    CONSTRAINT FK_TM_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_TM_Quantity
+        CHECK (Quantity > 0)
+);
+
+
+/* =============================================
+   22. PROJECT STOCK
+   ============================================= */
+
+CREATE TABLE dbo.ProjectStock
+(
+    Project_ID INT NOT NULL,
+    Material_code NVARCHAR(50) NOT NULL,
+    Allocated_Quantity DECIMAL(18,3) NOT NULL,
+    Consumed_Quantity DECIMAL(18,3) NOT NULL,
+
+    CONSTRAINT PK_ProjectStock
+        PRIMARY KEY (Project_ID, Material_code),
+
+    CONSTRAINT FK_PS_Project
+        FOREIGN KEY (Project_ID)
+        REFERENCES dbo.Project(P_ID),
+
+    CONSTRAINT FK_PS_Material
+        FOREIGN KEY (Material_code)
+        REFERENCES dbo.Material(MAT_code),
+
+    CONSTRAINT CK_PS_AllocatedQuantity
+        CHECK (Allocated_Quantity >= 0),
+
+    CONSTRAINT CK_PS_ConsumedQuantity
+        CHECK (Consumed_Quantity >= 0)
+);
+
+
+/* =============================================
+   END OF DATABASE CREATION
+   ============================================= */
+
+PRINT 'WASLA Database created successfully!';
+PRINT 'All 29 tables and their relationships have been created.';

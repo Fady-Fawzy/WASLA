@@ -73,3 +73,15 @@ test("unsupported client payment, pre-project inspection creation and invalid me
   const cmp = updateDemo(state, NORTHLINE, { action: "complaint", values: { subject: "Access delay", body: "Gate locked." } });
   assert.equal(clientView(cmp, NORTHLINE).complaints[0].status, "Open");
 });
+
+test("ISS-08: quotation expiry uses explicit local ISO calendar date boundary", () => {
+  const state = createClientDemo();
+  const quote5 = state.quotations.find((q) => q.id === 5);
+  assert.ok(quote5);
+  const validDay = quote5.validUntilDate;
+  const viewOnValidDay = clientView(state, NORTHLINE, validDay);
+  assert.equal(viewOnValidDay.quotations.find((q) => q.id === 5).canRespond, true);
+
+  const viewAfterExpiry = clientView(state, NORTHLINE, "2099-01-01");
+  assert.equal(viewAfterExpiry.quotations.find((q) => q.id === 5).canRespond, false);
+});

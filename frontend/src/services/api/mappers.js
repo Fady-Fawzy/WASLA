@@ -1,4 +1,6 @@
 // This module maps Backend SQL/API DTOs into schema-aligned React view models.
+import { addIsoDays, localIsoDate } from "../../utils/dateFormat.js";
+
 function pick(dto, ...keys) {
   if (!dto || typeof dto !== "object") return undefined;
   for (const key of keys) {
@@ -40,6 +42,7 @@ export function mapUserAccountDto(dto) {
     userId,
     displayRef: deriveDisplayRef("USR", userId),
     name: pick(dto, "Uname", "name") ?? "",
+    avatar: pick(dto, "avatar") ?? null,
     phone: pick(dto, "Uphone_number", "phone") ?? null,
     email: pick(dto, "Uemail", "email") ?? "",
     createdAt: pick(dto, "Ucreation_date", "createdAt", "creationDate") ?? null,
@@ -96,7 +99,7 @@ export function mapWorkRequestDto(dto, clientsById = new Map()) {
   };
 }
 
-export function mapClientQuotationDto(dto, { hasAcceptedSibling = false, today = new Date().toISOString().slice(0, 10) } = {}) {
+export function mapClientQuotationDto(dto, { hasAcceptedSibling = false, today = localIsoDate() } = {}) {
   const id = pick(dto, "CQ_ID", "cqId", "id");
   const status = pick(dto, "QCdecision_status", "decisionStatus", "status") ?? "Pending";
   const validUntilDate = pick(dto, "CQvalid_until_date", "validUntilDate") ?? "";
@@ -138,7 +141,7 @@ export function mapProjectDto(dto) {
   };
 }
 
-export function mapProjectTaskDto(dto, { workers = [], today = new Date().toISOString().slice(0, 10) } = {}) {
+export function mapProjectTaskDto(dto, { workers = [], today = localIsoDate() } = {}) {
   const id = pick(dto, "PT_ID", "ptId", "id");
   const deadlineDate = pick(dto, "PTdeadline_date", "deadlineDate") ?? "";
   const taskStatus = pick(dto, "PTtask_status", "taskStatus", "status") ?? "Pending";
@@ -286,15 +289,11 @@ export function mapCompanyMaterialRequestDto(dto, lines = []) {
   };
 }
 
-function addDays(isoDate, days) {
-  if (!isoDate) return null;
-  const datePart = String(isoDate).slice(0, 10);
-  const [y, m, d] = datePart.split("-").map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
-  return next.toISOString().slice(0, 10);
+export function addDays(isoDate, days) {
+  return addIsoDays(isoDate, days);
 }
 
-export function mapSupplierOfferDto(dto, lines = [], { today = new Date().toISOString().slice(0, 10) } = {}) {
+export function mapSupplierOfferDto(dto, lines = [], { today = localIsoDate() } = {}) {
   const id = pick(dto, "SO_ID", "soId", "id");
   const submissionDate = pick(dto, "SOsubmission_date", "submissionDate") ?? "";
   const validityDays = Number(pick(dto, "SOvalidity_days", "validityDays") ?? 0);

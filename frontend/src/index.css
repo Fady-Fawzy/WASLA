@@ -1,20 +1,44 @@
-/* Sets the global styles, fonts, and brand colors. */
+/* Sets the global styles, Poppins typography, and WASLA editorial brand defaults. */
+@font-face {
+  font-family: "Poppins";
+  src: url("./assets/fonts/poppins/poppins-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("./assets/fonts/poppins/poppins-semibold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("./assets/fonts/poppins/poppins-bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
+  --wasla-navy: #253137;
+  --wasla-orange: #9a4128;
+  --wasla-cream: #f5f2eb;
+  --wasla-slate: #5d5a52;
+  --wasla-white: #fffdf8;
+  --wasla-text: #253137;
+  --wasla-muted: #5d5a52;
+
   color-scheme: light;
-  font-family: "Segoe UI", system-ui, sans-serif;
-  color: #0B2D4D;
-  background: #FFFFFF;
+  font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+  color: var(--wasla-text);
+  background: var(--wasla-cream);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-
-  --wasla-navy: #0B2D4D;
-  --wasla-orange: #F57C00;
-  --wasla-cream: #F2E9DF;
-  --wasla-slate: #8A93A3;
-  --wasla-white: #FFFFFF;
-  --wasla-text: #25364A;
-  --wasla-muted: #8491A2;
 }
 
 *,
@@ -36,7 +60,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -50,5 +76,6 @@ input:disabled {
 }
 
 ::selection {
-  background: rgba(245, 124, 0, 0.2);
+  background: #ead2bd;
+  color: var(--wasla-text);
 }

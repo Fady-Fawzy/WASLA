@@ -3,18 +3,32 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
 import Conversation from "../../components/Conversation";
-import PasswordToggle from "../../components/auth/PasswordToggle";
-import { Badge, DataTable, Facts, OpenLink, Panel } from "../../components/DashboardUI";
-import { dateText, money } from "../admin/operations";
+import { Badge, DataTable, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
 
-const dateOf = (value) => (value ? dateText(String(value).slice(0, 10)) : "—");
+const dateOf = (value) => formatDate(value);
 
 export function Overview({ account, data, open, pathFor, apply, showHomeActivity }) {
+  const [starting, setStarting] = useState(false);
+  const [actionError, setActionError] = useState("");
   const task = data.assignedTask;
   const project = data.projectContext;
   const operational = workerPolicy.isTaskOperational(task, project, account);
   const canStart = workerPolicy.canStartTask(task, project, account);
+
+  async function handleStartTask() {
+    if (starting || !task) return;
+    setStarting(true);
+    setActionError("");
+    try {
+      await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`);
+    } catch (problem) {
+      setActionError(problem?.message || "Unable to start task right now.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   const kpis = [
     ["Assigned task", task ? task.displayRef : "Unassigned", ListChecks, "tasks"],
@@ -25,7 +39,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
 
   return (
     <>
-      <section className="wk-briefing">
+      <section className="ws-portal-briefing wk-briefing">
         <div className="wk-briefing-copy">
           <span>{account.displayRef} · Field execution</span>
           <h1>Welcome, {account.name}</h1>
@@ -37,18 +51,20 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               Assigned task {task.displayRef} is read-only while its project is {project?.status ?? "inactive"} or the task is Completed.
             </p>
           )}
+          {actionError && <p className="cl-error" role="alert">{actionError}</p>}
           <div className="ws-portal-actions-row">
             {canStart && (
               <button
                 type="button"
                 className="ad-primary"
-                onClick={() => apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`)}
+                disabled={starting}
+                onClick={handleStartTask}
               >
-                Start assigned task
+                {starting ? "Starting…" : "Start assigned task"}
               </button>
             )}
             {data.recipients.length > 0 && (
-              <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm")}>
+              <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm", undefined, true)}>
                 <Plus size={18} aria-hidden="true" /> Message supervisor
               </button>
             )}
@@ -61,7 +77,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
         </div>
         <div className="wk-briefing-card">
           {task ? (
-            <button type="button" className="wk-priority-task" onClick={() => open("tasks", task.id)}>
+            <button type="button" className="ws-brief-priority" onClick={() => open("tasks", task.id)}>
               <ListChecks size={20} aria-hidden="true" />
               <span>
                 <small>
@@ -73,7 +89,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           ) : (
-            <div className="wk-priority-empty">
+            <div className="ws-brief-priority">
               <CheckCircle2 size={20} aria-hidden="true" />
               <span>No task currently assigned. Your account is marked Available for placement.</span>
             </div>
@@ -112,6 +128,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
                   "Deadline date": dateOf(task.deadlineDate),
                 }}
               />
+              {data.recipients.length > 0 && <OpenLink onClick={() => open("newMessageForm", undefined, true)}>Message supervisor about {task.displayRef}</OpenLink>}
               {task.description && <p className="wk-task-notes">{task.description}</p>}
             </div>
           ) : (
@@ -145,7 +162,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
         </Panel>
 
         {showHomeActivity && (
-          <Panel title="Derived activity" className="wk-notifications">
+          <Panel title="Recent activity" className="wk-notifications">
             <ul className="ws-portal-activity ws-portal-panel-list">
               {data.activityItems.map((item) => (
                 <li key={item.id}>
@@ -156,7 +173,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
                 </li>
               ))}
             </ul>
-            {!data.activityItems.length && <p className="ad-empty">No derived activity items right now.</p>}
+            {!data.activityItems.length && <p className="ad-empty">No recent activity right now.</p>}
           </Panel>
         )}
       </div>
@@ -165,10 +182,25 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
 }
 
 export function Tasks({ account, data, open, apply }) {
+  const [starting, setStarting] = useState(false);
+  const [actionError, setActionError] = useState("");
   const task = data.assignedTask;
   const project = data.projectContext;
   const operational = workerPolicy.isTaskOperational(task, project, account);
   const canStart = workerPolicy.canStartTask(task, project, account);
+
+  async function handleStartTask() {
+    if (starting || !task) return;
+    setStarting(true);
+    setActionError("");
+    try {
+      await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} started.`);
+    } catch (problem) {
+      setActionError(problem?.message || "Unable to start task right now.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   return (
     <>
@@ -184,6 +216,7 @@ export function Tasks({ account, data, open, apply }) {
         )}
       </header>
       <Panel title="Current assignment" icon={ListChecks}>
+        {actionError && <p className="cl-error" role="alert">{actionError}</p>}
         {task ? (
           <DataTable
             headers={["Task", "Project & Site", "Supervisor", "Assigned on", "Deadline", "Status", "Action"]}
@@ -205,7 +238,7 @@ export function Tasks({ account, data, open, apply }) {
               </>,
               <Badge>{task.taskStatus}</Badge>,
               canStart ? (
-                <OpenLink onClick={() => apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} started.`)}>Start task</OpenLink>
+                <OpenLink onClick={handleStartTask}>{starting ? "Starting…" : "Start task"}</OpenLink>
               ) : (
                 <OpenLink onClick={() => open("tasks", task.id)}>Inspect</OpenLink>
               ),
@@ -227,10 +260,10 @@ export function UnsupportedUpdatesNotice({ pathFor }) {
       <header className="ws-portal-title">
         <div>
           <h1>Daily updates unavailable</h1>
-          <p>Standalone daily work logs, site obstacles, and completion request queues are not part of the approved SQL schema.</p>
+          <p>Standalone daily work logs and site obstacle forms are not available in this portal.</p>
         </div>
       </header>
-      <Panel title="Schema boundary notice">
+      <Panel title="Section unavailable">
         <div className="ws-portal-panel-body">
           <p className="wk-readonly-note">
             Progress notes and site blockers should be communicated directly to your assigned Task Supervisor or Main Engineer using Messages.
@@ -266,16 +299,13 @@ export function Messages({ data, apply, open }) {
       <div className="ws-portal-messages">
         <Panel title="Supervisor contacts" icon={Mail}>
           {thread && (
-            <select
+            <Select
               className="ws-portal-thread-picker"
-              aria-label="Choose conversation"
+              label="Choose conversation"
               value={active}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {data.conversations.map((item) => (
-                <option key={item.id} value={item.id}>{item.contact} · {item.title}</option>
-              ))}
-            </select>
+              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
+              onChange={setSelectedId}
+            />
           )}
           <ul className="ws-portal-threads">
             {data.conversations.map((item) => (
@@ -298,111 +328,6 @@ export function Messages({ data, apply, open }) {
             <Conversation thread={thread} key={thread.id} apply={apply} />
           </Panel>
         )}
-      </div>
-    </>
-  );
-}
-
-export function Account({ section, account, data, showHomeActivity = true, apply }) {
-  const [visible, setVisible] = useState(false);
-  const [passwordResult, setPasswordResult] = useState(null);
-
-  if (section === "profile") {
-    return (
-      <>
-        <header className="ws-portal-title">
-          <div>
-            <h1>My Profile</h1>
-            <p>Verified worker account and field assignment status.</p>
-          </div>
-        </header>
-        <div className="ws-portal-account">
-          <Panel title="Worker account record">
-            <div className="ws-portal-panel-body">
-              <div className="wk-identity">
-                <span className="ws-portal-avatar">{account.initials}</span>
-                <h3>{account.name}</h3>
-                <Badge>{account.availability ? "Available" : "Assigned"}</Badge>
-              </div>
-              <Facts
-                values={{
-                  Reference: account.displayRef ?? "—",
-                  "Full name": account.name,
-                  Email: account.email,
-                  Phone: account.phone ?? "Not provided",
-                  Skills: account.skills ?? "Not specified",
-                  "Monthly salary": money(account.salary),
-                  "Assignment eligibility": account.availability ? "Available" : "Assigned to active task",
-                  "Current task": data.assignedTask ? `${data.assignedTask.displayRef} · ${data.assignedTask.name}` : "None",
-                  "Assigned on": dateOf(account.assignmentDate),
-                  "Account status": account.accStatus ?? "Active",
-                }}
-              />
-            </div>
-          </Panel>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <header className="ws-portal-title">
-        <div>
-          <h1>Settings</h1>
-          <p>Browser-local workspace display preferences and password form check.</p>
-        </div>
-      </header>
-      <div className="ws-portal-account">
-        <Panel title="Browser-local preferences">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const fields = new FormData(event.currentTarget);
-              apply(
-                { action: "localPreferences", values: { home: fields.get("home") === "on" } },
-                "Browser display preference updated (stored in this session only).",
-              );
-            }}
-          >
-            <label className="ws-portal-check">
-              <input type="checkbox" name="home" defaultChecked={showHomeActivity} /> Show derived activity on overview
-            </label>
-            <button className="ad-primary ws-portal-fit" type="submit">Apply preference</button>
-          </form>
-        </Panel>
-        <Panel title="Change password">
-          <form
-            className="ws-portal-form ws-portal-panel-body"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              if (fields.get("new") !== fields.get("confirm")) {
-                setPasswordResult({ error: true, text: "The new passwords do not match." });
-                return;
-              }
-              setPasswordResult({ text: "Password change requires Backend authentication integration (Pending Backend)." });
-              form.reset();
-              setVisible(false);
-            }}
-          >
-            <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>
-            <label htmlFor="worker-new-password">New password</label>
-            <div className="ws-portal-password">
-              <input id="worker-new-password" type={visible ? "text" : "password"} name="new" required autoComplete="new-password" />
-              <PasswordToggle visible={visible} onToggle={() => setVisible(!visible)} />
-            </div>
-            <label>Confirm new password<input type="password" name="confirm" required autoComplete="new-password" /></label>
-            {passwordResult && (
-              <p role={passwordResult.error ? "alert" : "status"} className={passwordResult.error ? "cl-error" : "cl-feedback"}>
-                {passwordResult.text}
-              </p>
-            )}
-            <button className="ad-secondary ws-portal-fit" type="submit">Check password form</button>
-          </form>
-        </Panel>
       </div>
     </>
   );
