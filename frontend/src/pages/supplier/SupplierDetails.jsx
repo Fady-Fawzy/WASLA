@@ -1,7 +1,7 @@
 // This file renders Supplier details drawers, multi-line offer submission and complaint forms.
 import { useRef, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, Dialog, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, Facts, Select } from "../../components/DashboardUI";
 import { addDays } from "../../services/api/mappers";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate } from "../../utils/dateFormat";
@@ -348,8 +348,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
             {kind === "complaints" && (
               <>
                 <Facts values={{ Reference: record.displayRef, Subject: record.subject, Submitted: dateOf(record.sentDate), Status: record.status }} />
-                <h3>Complaint details</h3>
-                <p>{record.body}</p>
+                <DetailText title="Complaint details">{record.body}</DetailText>
               </>
             )}
 

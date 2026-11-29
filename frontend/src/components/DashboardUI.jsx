@@ -2,6 +2,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
+import "./DashboardUI.css";
+
+function displayValue(value) {
+  return value == null || (typeof value === "string" && !value.trim()) ? "—" : value;
+}
 
 export function Panel({ id, title, icon: Icon, extra, children, className = "" }) {
   return (
@@ -18,9 +23,11 @@ export function Panel({ id, title, icon: Icon, extra, children, className = "" }
   );
 }
 export function Badge({ children }) {
-  const tone = ["High", "On hold", "Open"].includes(children)
-    ? "amber"
-    : [
+  const tone = ["Rejected", "Cancelled", "Inactive"].includes(children)
+    ? "red"
+    : ["High", "On hold", "Open", "Pending", "Scheduled", "Submitted", "Dispatched"].includes(children)
+      ? "amber"
+      : [
           "Verified",
           "Resolved",
           "Approved",
@@ -29,9 +36,11 @@ export function Badge({ children }) {
           "Completed",
           "In progress",
           "Selected",
+          "Active",
+          "Available",
         ].includes(children)
-      ? "green"
-      : "gray";
+        ? "green"
+        : "gray";
   return <span className={"ad-badge " + tone}>{children}</span>;
 }
 export function Select({
@@ -103,8 +112,8 @@ export function Select({
 
   function choose(nextValue) {
     if (!isControlled) setInternalValue(nextValue);
-    onChange?.(nextValue);
     closeMenu(true);
+    onChange?.(nextValue);
   }
 
   useLayoutEffect(() => {
@@ -417,7 +426,7 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
               {row.map((value, j) => (
                 <td key={j} role="cell">
                   <span className="ad-cell-label" aria-hidden="true">{headers[j]}</span>
-                  <div className="ad-cell-value">{value}</div>
+                  <div className="ad-cell-value">{displayValue(value)}</div>
                 </td>
               ))}
             </tr>
@@ -435,13 +444,23 @@ export function OpenLink({ children, onClick }) {
     </button>
   );
 }
-export function Facts({ values }) {
+export function DetailText({ title, children, className = "" }) {
+  const headingId = useId();
+  return (
+    <section className="ws-detail-section" aria-labelledby={headingId}>
+      <h3 id={headingId}>{title}</h3>
+      <p className={"ws-detail-copy " + className}>{displayValue(children)}</p>
+    </section>
+  );
+}
+
+export function Facts({ values, textKeys = [] }) {
   return (
     <dl className="ad-facts">
       {Object.entries(values).map(([k, v]) => (
-        <div key={k}>
+        <div key={k} className={textKeys.includes(k) ? "ad-fact-text" : undefined}>
           <dt>{k}</dt>
-          <dd>{v}</dd>
+          <dd>{displayValue(v)}</dd>
         </div>
       ))}
     </dl>

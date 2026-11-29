@@ -23,6 +23,7 @@ function WorkspaceSearch({ getRows, open, limit }) {
         !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
+        setFocus(true);
         if (window.matchMedia("(max-width: 650px)").matches) setPhoneSearchOpen(true);
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -36,9 +37,10 @@ function WorkspaceSearch({ getRows, open, limit }) {
     .filter((r) => r.slice(1).join(" ").toLowerCase().includes(searchTerm))
     .slice(0, limit) : [];
   function choose(row) {
-    if (phoneSearchOpen && window.matchMedia("(max-width: 650px)").matches) {
-      phoneSearchButton.current.focus();
-    }
+    // A result button disappears on selection. Give the dialog a stable return target.
+    const returnTarget = phoneSearchOpen && window.matchMedia("(max-width: 650px)").matches
+      ? phoneSearchButton.current : searchRef.current;
+    returnTarget.focus({ preventScroll: true });
     open(row[0], row[1]);
     setQuery("");
     setFocus(false);
@@ -71,6 +73,11 @@ function WorkspaceSearch({ getRows, open, limit }) {
             return;
           }
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          if (!focus && searchTerm && e.key === "ArrowDown") {
+            e.preventDefault();
+            setFocus(true);
+            return;
+          }
           const buttons = [...e.currentTarget.querySelectorAll(".ad-search-results button")];
           if (!buttons.length) return;
           e.preventDefault();
@@ -79,7 +86,9 @@ function WorkspaceSearch({ getRows, open, limit }) {
           else buttons[Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1))].focus();
         }}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setFocus(false);
+          if (e.currentTarget.contains(e.relatedTarget)) return;
+          setFocus(false);
+          if (e.relatedTarget && e.relatedTarget !== phoneSearchButton.current) setPhoneSearchOpen(false);
         }}
       >
         <Search size={16} aria-hidden="true" />
@@ -188,7 +197,12 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
             <ChevronDown size={14} aria-hidden="true" />
           </summary>
           <div>
-            <button type="button" className="ws-mobile-activity" onClick={(event) => { event.currentTarget.closest("details").open = false; onActivity(); }}>{activityLabel}</button>
+            <button type="button" className="ws-mobile-activity" onClick={(event) => {
+              const menu = event.currentTarget.closest("details");
+              menu.open = false;
+              menu.querySelector("summary").focus({ preventScroll: true });
+              onActivity();
+            }}>{activityLabel}</button>
             {children}
           </div>
         </details>

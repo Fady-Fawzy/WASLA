@@ -93,6 +93,10 @@
 }
 .ad-search-results {
   width: 300px;
+  max-height: min(420px, calc(100dvh - var(--topbar-height) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 .ad-search-results p {
   margin: 0;
@@ -162,6 +166,14 @@
 .ad-top .ad-profile summary small {
   font-size: 10px;
 }
+.ad-top .ad-profile summary > div { min-width: 0; max-width: 180px; }
+.ad-top .ad-profile summary > div :is(b, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ad-profile[open] > div { overflow-wrap: anywhere; }
 .ad-profile[open] > div > strong {
   display: block;
   padding: 7px;

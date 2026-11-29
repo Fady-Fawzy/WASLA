@@ -14,6 +14,7 @@
 .acct-page .acct-identity h2 { font-size: clamp(19px,2vw,26px); color: inherit; margin-bottom: 12px; }
 .acct-photo { height: 64px; width: 64px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; overflow: hidden; background: var(--sand); color: var(--ink); font-size: 22px; font-weight: 600; }
 .acct-photo img, .ad-profile summary > span img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.acct-photo:not(:has(img)) { min-inline-size: 2.25em; min-block-size: 2.25em; white-space: nowrap; line-height: 1; }
 .acct-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--nav-hover); border-radius: 20px; font-size: 12px; }
 .acct-card dl { margin: 0; padding: 5px 21px; }
 .acct-card dl div { padding: 12px 0; }
@@ -121,6 +122,8 @@
   }
 }
 @media (max-width: 590px) {
+  .acct-identity { grid-template-columns: auto minmax(0,1fr); }
+  .acct-identity .acct-badge { grid-column: 2; grid-row: auto; justify-self: start; margin-top: 5px; }
   .acct-page h1 { font-size: clamp(24px, 6.4vw, 30px); letter-spacing: -0.025em; margin-bottom: 12px; }
   .acct-fields { grid-template-columns: minmax(0,1fr); }
   .acct-page .acct-field :is(input,textarea) { font-size: 14px; border-radius: 9px; }

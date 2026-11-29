@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -393,9 +393,18 @@ function ProjectDetail({ project, account, data, open }) {
             </div>
           )}
           <DataTable
-            headers={["Code", "Allocated", "Consumed", "Remaining"]}
+            headers={["Material / Code", "Unit", "Allocated", "Consumed", "Remaining"]}
             rowKeys={projectStocks.map((s) => `${s.projectId}:${s.materialCode}`)}
-            rows={projectStocks.map((s) => [s.materialCode, s.allocatedQuantity, s.consumedQuantity, s.remainingQuantity])}
+            rows={projectStocks.map((s) => {
+              const mat = materialMeta(data.materials, s.materialCode);
+              return [
+                <>{s.materialName ?? mat?.name ?? s.materialCode}<small>{s.materialCode}</small></>,
+                s.unit || mat?.unitOfMeasure,
+                s.allocatedQuantity,
+                s.consumedQuantity,
+                s.remainingQuantity,
+              ];
+            })}
             empty="No site stock allocated."
           />
         </>
@@ -455,15 +464,18 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           "Assigned crew": task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
         }}
       />
-      {!isMain && (
+      {!isMain && canUpdate && (
         <p className="en-readonly-note">
           Task supervisor scope: you may update task status and description. Worker assignments and project stock belong to the Main Engineer.
         </p>
       )}
       {!canUpdate ? (
-        <p className="en-readonly-note">
-          Read-only · Tasks on {contextProject?.status ?? "inactive"} projects cannot be modified.
-        </p>
+        <>
+          <DetailText title="Task description">{task.description || "No task description provided."}</DetailText>
+          <p className="en-readonly-note">
+            Read-only · Tasks on {contextProject?.status ?? "inactive"} projects cannot be modified.
+          </p>
+        </>
       ) : (
         <>
           <form
@@ -624,11 +636,10 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                     "Estimated cost": money(record.estimatedCost),
                   }}
                 />
-                <h3>Description</h3>
-                <p>{record.description}</p>
+                <DetailText title="Description">{record.description}</DetailText>
                 {data.assignedProjects.some(project => project.id === record.projectId) &&
                   <OpenLink onClick={() => open("projects", record.projectId)}>Open project and site details</OpenLink>}
-                {record.notes && <><h3>Technical notes</h3><p>{record.notes}</p></>}
+                {record.notes && <DetailText title="Technical notes">{record.notes}</DetailText>}
                 {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId)) && (
                   <div className="ws-portal-actions-row">
                     <button type="button" className="ad-primary" onClick={() => open("inspectionReportForm", record.id)}>
@@ -642,6 +653,7 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             {kind === "materialRequests" && (
               <>
                 <Facts
+                  textKeys={["Notes"]}
                   values={{
                     Request: record.displayRef,
                     Project: `PR-${record.projectId}`,

@@ -15,7 +15,7 @@ import {
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { Badge, DataTable, Dialog, Facts, Progress } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, Facts, Progress } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -71,28 +71,22 @@ function Receipt({ row }) {
         <FileCheck2 size={16} aria-hidden="true" /> {visible ? "Hide" : "View"} payment verification summary
       </button>
       {visible && (
-        <svg
-          className="ad-receipt-svg"
-          viewBox="0 0 420 150"
-          role="img"
+        <section
+          className="ad-payment-summary"
           aria-label={"Payment verification summary for " + (row.fields?.["Transaction reference"] ?? row.id)}
         >
-          <rect width="420" height="150" rx="8" fill="#f5f2eb" />
-          <g fill="#253137" fontFamily="Poppins, system-ui, sans-serif">
-            <text x="22" y="34" fontSize="14" fontWeight="600">
-              SUPPLIER PAYMENT RECORD
-            </text>
-            <text x="22" y="72" fontSize="26" fontWeight="700">
-              {money(row.amount)}
-            </text>
-            <text x="22" y="103" fontSize="13">
-              {row.fields?.["Transaction reference"] ?? row.id} · {row.supplierOfferId ?? ""}
-            </text>
-            <text x="22" y="128" fontSize="13">
-              {dateText(row.fields?.["Payment date"] ?? row.date)} · {row.who}
-            </text>
-          </g>
-        </svg>
+          <h3>Supplier payment record</h3>
+          <strong>{money(row.amount)}</strong>
+          <Facts
+            textKeys={["Reference", "Supplier"]}
+            values={{
+              Reference: row.fields?.["Transaction reference"] ?? row.id,
+              "Supplier offer": row.supplierOfferId,
+              "Payment date": dateText(row.fields?.["Payment date"] ?? row.date),
+              Supplier: row.who,
+            }}
+          />
+        </section>
       )}
     </div>
   );
@@ -104,8 +98,10 @@ function ProjectDetails({ db, p }) {
   return (
     <>
       <Badge>{p.status}</Badge>
-      <h3>{p.name}</h3>
-      <Progress value={p.completion} />
+      <div className="ws-progress-pair">
+        <small>Official completion</small>
+        <Progress value={p.completion} />
+      </div>
       <Facts
         values={{
           Location: p.location,
@@ -113,8 +109,8 @@ function ProjectDetails({ db, p }) {
           "Client email": client?.email ?? "—",
           "Main engineer": p.engineer,
           Team: [...new Set([p.engineer, ...teamTasks.flatMap((t) => [t.supervisor, t.worker].filter(Boolean))])].join(", "),
-          Start: dateText(p.start),
-          Target: dateText(p.end),
+          "Start date": dateText(p.start),
+          "Target date": dateText(p.end),
           "Approved budget": money(p.budget),
           Quotation: p.quotation,
         }}
@@ -122,12 +118,20 @@ function ProjectDetails({ db, p }) {
       <h3>Tasks & deadlines</h3>
       <DataTable
         headers={["Task", "Supervisor", "Worker", "Status", "Due"]}
-        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker ?? "Unassigned", t.status, dateText(t.due)])}
+        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker ?? "Unassigned", <Badge>{t.status}</Badge>, dateText(t.due)])}
+        empty="No tasks recorded for this project."
       />
       <h3>Project stock</h3>
       <DataTable
-        headers={["Code", "Allocated", "Consumed", "Remaining"]}
-        rows={db.stocks.filter((s) => s.site === p.id).map((s) => [s.code, s.allocated, s.consumed, available(s)])}
+        headers={["Material / Code", "Unit", "Allocated", "Consumed", "Remaining"]}
+        rows={db.stocks.filter((s) => s.site === p.id).map((s) => [
+          <>{material(s.code)?.name ?? s.code}<small>{s.code}</small></>,
+          material(s.code)?.unit,
+          s.allocated,
+          s.consumed,
+          available(s),
+        ])}
+        empty="No materials allocated to this project."
       />
       <h3>Project material requests</h3>
       <DataTable
@@ -136,18 +140,20 @@ function ProjectDetails({ db, p }) {
           .filter((r) => r.project === p.id)
           .map((r) => [
             r.id,
-            r.priority ?? "Normal",
-            (r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => `${i.code}: ${i.qty}`).join(", "),
+            <Badge>{r.priority ?? "Normal"}</Badge>,
+            (r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => `${i.code}: ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()).join(", "),
             r.neededBy ? dateText(r.neededBy) : "—",
-            r.status ?? "Pending",
+            <Badge>{r.status ?? "Pending"}</Badge>,
           ])}
+        empty="No material requests recorded for this project."
       />
       <h3>Linked supplier payments</h3>
       <DataTable
         headers={["Payment", "Supplier", "Offer", "Amount", "Status"]}
         rows={db.records
           .filter((r) => r.kind === "payment" && r.project === p.id)
-          .map((r) => [r.fields?.["Transaction reference"] ?? r.id, r.who, r.supplierOfferId ?? "—", money(r.amount), r.status])}
+          .map((r) => [r.fields?.["Transaction reference"] ?? r.id, r.who, r.supplierOfferId ?? "—", money(r.amount), <Badge>{r.status}</Badge>])}
+        empty="No supplier payments linked to this project."
       />
     </>
   );
@@ -235,6 +241,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
         <h3>{r.title}</h3>
         {r.kind === "transfer" && <TransferJourney db={db} row={r} />}
         <Facts
+          textKeys={["Details", "Description", "Summary", "Notes"]}
           values={{
             "Entity / Requester": r.who,
             Submitted: dateText(r.date),
@@ -259,7 +266,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     );
   } else if (type === "project") {
     const p = target.item;
-    title = p.id;
+    title = `${p.id} · ${p.name}`;
     body = <ProjectDetails db={db} p={p} />;
   } else if (type === "message") {
     const m = target.item;
@@ -267,7 +274,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     body = (
       <>
         <Facts values={{ From: m.from, To: m.to, Subject: m.subject ?? m.name, Date: formatDateTime(m.date), Reference: m.id }} />
-        <p>{m.body}</p>
+        <DetailText title="Message">{m.body}</DetailText>
       </>
     );
   } else if (type === "companyRequest" || type === "supplierOffer") {
@@ -315,6 +322,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
         <QuotationNextStep status={q.status} project={q.project} expired={q.end && q.end < day()}
           superseded={q.requestId && db.quotations.some(other => other.id !== q.id && other.requestId === q.requestId && other.status === "Accepted")} />
         <Facts
+          textKeys={["Summary"]}
           values={{
             Client: q.client,
             Location: q.location,

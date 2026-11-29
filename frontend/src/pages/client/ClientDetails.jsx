@@ -1,6 +1,6 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useState } from "react";
-import { Badge, DataTable, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -218,7 +218,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
     const editable = clientPolicy.requestEditable(record, data.quotations);
     return (
       <>
-        <p>{record.description}</p>
+        <DetailText title="Request description">{record.description}</DetailText>
         <Facts
           values={{
             Reference: record.displayRef,
@@ -259,9 +259,8 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             "Estimated cost": money(record.estimatedCost),
           }}
         />
-        <h3>Description</h3>
-        <p>{record.description}</p>
-        {record.notes && <><h3>Inspection notes</h3><p>{record.notes}</p></>}
+        <DetailText title="Description">{record.description}</DetailText>
+        {record.notes && <DetailText title="Inspection notes">{record.notes}</DetailText>}
         <p className="cl-muted">Site inspections are linked to an approved project and managed by WASLA Administration and Engineering.</p>
       </>
     );
@@ -275,7 +274,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
     return (
       <>
         <QuotationNextStep client status={record.decisionStatus} project={project} expired={record.isExpired} superseded={acceptedSibling} />
-        {record.summary && <p>{record.summary}</p>}
+        {record.summary && <DetailText title="Quotation summary">{record.summary}</DetailText>}
         <Facts
           values={{
             Reference: record.displayRef,
@@ -314,10 +313,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
   return (
     <>
       <Facts values={{ Complaint: record.displayRef, Submitted: dateOf(record.sentDate), Status: record.status }} />
-      <h3>Subject</h3>
-      <p>{record.subject}</p>
-      <h3>Details</h3>
-      <p>{record.body}</p>
+      <DetailText title="Complaint details">{record.body}</DetailText>
     </>
   );
 }

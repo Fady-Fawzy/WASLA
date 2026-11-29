@@ -1,0 +1,101 @@
+/* Detail controls shared by the Admin and all role portals. */
+:is(.ad-app, .ws-app) .ad-dialog-head > h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.ad-app, .ws-app) .ad-dialog-head > .ad-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+:is(.ad-app, .ws-app) .ad-dialog-head > .ad-icon:hover {
+  background: var(--sand);
+}
+
+:is(.ad-app, .ws-app) .ad-panel-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.ad-app, .ws-app) .ad-panel-head h2 svg { flex: none; }
+
+:is(.ad-app, .ws-app) .ad-detail-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Keep every project view discoverable inside narrow detail drawers. */
+:is(.ad-app, .ws-app) .ad-detail-body > .ad-tabs {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow: visible;
+}
+
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 6px 16px;
+  padding-block: 10px;
+  font-size: 13px;
+}
+
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts :is(dt, dd) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts dd { text-align: end; }
+
+/* Narrative fields need the full line, rather than a compact value column. */
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts > .ad-fact-text {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 14px;
+}
+
+:is(.ad-app, .ws-app) .ad-detail-body .ad-fact-text dd {
+  text-align: start;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+:is(.ad-app, .ws-app) .ws-detail-section {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+:is(.ad-app, .ws-app) .ws-detail-section > .ws-detail-copy {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+:is(.ad-app, .ws-app) .ad-detail-body > h3 { margin-block-start: 8px; }
+
+:is(.ad-app, .ws-app) .ad-detail-body .ad-progress { min-width: 0; }
+:is(.ad-app, .ws-app) .ad-detail-body .ws-progress-pair { display: grid; gap: 6px; }
+:is(.ad-app, .ws-app) .ad-detail-body .ad-progress progress {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+:is(.ad-app, .ws-app) .ad-progress > span { flex: none; white-space: nowrap; }
+
+:is(.ad-app, .ws-app) .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); }
+:is(.ad-app, .ws-app) .ws-detail-copy { white-space: pre-wrap; overflow-wrap: anywhere; }

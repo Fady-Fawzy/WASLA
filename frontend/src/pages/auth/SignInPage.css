@@ -143,6 +143,7 @@ html:has(.signin-page) {
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.065em;
+  overflow-wrap: anywhere;
 }
 
 .signin-header h1:focus {

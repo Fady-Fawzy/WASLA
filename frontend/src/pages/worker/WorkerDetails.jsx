@@ -1,7 +1,7 @@
 // This file renders Worker task inspection details and direct supervisor message composition.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, Dialog, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DetailText, Dialog, Facts, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
@@ -107,8 +107,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                   Deadline: dateOf(task.deadlineDate),
                 }}
               />
-              <h3>Task description</h3>
-              <p className="wk-task-notes">{task.description || "No task description provided."}</p>
+              <DetailText title="Task description" className="wk-task-notes">{task.description || "No task description provided."}</DetailText>
 
               {!operational ? (
                 <p className="wk-readonly-note">
