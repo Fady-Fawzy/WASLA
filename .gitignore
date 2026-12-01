@@ -25,3 +25,11 @@ appsettings.Development.json
 /output/
 /tmp/
 /.playwright-mcp/
+
+# Test coverage, TypeScript build caches, local DB data, and OS artifacts
+coverage/
+*.tsbuildinfo
+pgdata/
+postgres-data/
+.DS_Store
+Thumbs.db

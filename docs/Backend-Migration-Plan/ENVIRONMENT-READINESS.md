@@ -104,7 +104,7 @@ npm run verify:schema -- --live
 npm run test:integration
 ```
 
-`prisma.config.ts` selects `MIGRATION_DATABASE_URL` / `DATABASE_URL` (and optional `SHADOW_DATABASE_URL`). Prisma v7 (`prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`) is pinned together in `backend/package.json` and `backend/package-lock.json`. No `db push` substitute, automatic destructive reset, execution of `schema.txt` against SQL Server, ETL, or export/import/transfer of existing SQL Server records is permitted. See [schema mapping](POSTGRESQL-SCHEMA-MAPPING.md), [verification report](../../Database/PostgreSQL-Schema-Verification.md), and [acceptance plan](TESTING-AND-ACCEPTANCE-PLAN.md).
+`prisma.config.ts` selects `MIGRATION_DATABASE_URL` / `DATABASE_URL` (and optional `SHADOW_DATABASE_URL`). Prisma v7 (`prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`) is pinned together in `backend/package.json` and `backend/package-lock.json`. No `db push` substitute, automatic destructive reset, execution of `schema.txt` against SQL Server, ETL, or export/import/transfer of existing SQL Server records is permitted. See [schema mapping](POSTGRESQL-SCHEMA-MAPPING.md), [verification report](../Database/PostgreSQL-Schema-Verification.md), and [acceptance plan](TESTING-AND-ACCEPTANCE-PLAN.md).
 
 ## Outstanding approvals and readiness exit criteria
 
