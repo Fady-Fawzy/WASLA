@@ -6,8 +6,11 @@
   --line: #d8d1c5;
   --paper: #f5f2eb;
   --surface: #fffdf8;
+  --surface-subtle: #faf7f1;
   --sand: #e9e4da;
   --accent: #9a4128;
+  --accent-hover: #84351f;
+  --accent-active: #6d2c1b;
   --accent-soft: #f5e6dc;
   --charcoal: #252d30;
   --copper: #ce8968;
@@ -21,9 +24,23 @@
   --success-border: #c8e0ce;
   --warning-bg: #fff0de;
   --warning-text: #8b450b;
+  --warning-border: #e8cfa4;
   --danger-bg: #fff2ef;
   --danger-text: #872f20;
   --danger-border: #efc8be;
+  --info-bg: #edf2f7;
+  --info-text: #2c4a6b;
+  --info-border: #c9d6e4;
+  --progress-fill: #3d7a64;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --shadow-panel: 0 1px 2px rgb(37 45 48 / 5%), 0 4px 14px rgb(37 45 48 / 4%);
+  --shadow-card-hover: 0 4px 14px rgb(37 45 48 / 9%);
+  --shadow-popover: 0 10px 30px rgb(23 31 39 / 14%), 0 2px 6px rgb(23 31 39 / 6%);
+  --shadow-dialog: 0 20px 60px rgb(16 40 59 / 24%);
   --rail: 225px;
   --topbar-height: 72px;
   --briefing-radius: 14px;
@@ -40,9 +57,9 @@
 .ws-app :is(h1, h2, h3, p) { margin: 0; }
 .ws-app :is(h1, h2, h3) { text-wrap: balance; }
 .ws-app :is(a, button, select, summary) { touch-action: manipulation; }
-.ws-app h1 { font-size: clamp(30px, 3.1vw, 47px); line-height: 1.14; letter-spacing: -0.055em; }
-.ws-app h2 { font-size: 20px; letter-spacing: -0.04em; line-height: 1.25; }
-.ws-app h3 { font-size: 15px; line-height: 1.4; letter-spacing: -0.025em; }
+.ws-app h1 { font-size: clamp(28px, 3vw, 44px); line-height: 1.14; letter-spacing: -0.03em; font-weight: 700; }
+.ws-app h2 { font-size: 20px; letter-spacing: -0.02em; line-height: 1.25; font-weight: 600; }
+.ws-app h3 { font-size: 15px; line-height: 1.4; letter-spacing: -0.01em; font-weight: 600; }
 .ws-app small { display: block; color: var(--muted); font-size: 12px; }
 
 .ws-app button,
@@ -57,7 +74,7 @@
 .ws-app button { background: none; border: 0; }
 .ws-app a { color: inherit; }
 .ws-app button:disabled { opacity: 0.45; cursor: not-allowed; }
-.ws-app :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.ws-app :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .ws-app input,
 .ws-app select,
@@ -66,9 +83,16 @@
   min-height: 38px;
   padding: 7px 12px;
   border: 1px solid var(--control-border);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 13px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.ws-app :is(input, select, textarea):hover:not(:disabled):not(:focus) {
+  border-color: var(--ink);
+}
+.ws-app :is(input, select, textarea):focus {
+  border-color: var(--accent);
 }
 
 :is(.ad-app, .ws-app) select {
@@ -107,17 +131,18 @@
   width: 100%;
   min-width: 0;
   min-height: 39px;
-  padding: 7px 11px;
+  padding: 7px 12px;
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
   font: 500 13px/1.35 Poppins, "Segoe UI", sans-serif;
   text-align: start;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
-:is(.ad-app, .ws-app) .ws-select-trigger:hover {
+:is(.ad-app, .ws-app) .ws-select-trigger:hover:not(:disabled) {
   border-color: var(--ink);
-  background: var(--paper);
+  background: var(--surface-subtle);
 }
 :is(.ad-app, .ws-app) .ws-select[data-open="true"] .ws-select-trigger {
   border-color: var(--accent);
@@ -151,9 +176,9 @@
   scrollbar-width: thin;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 12px 32px rgb(23 31 39 / 18%), 0 2px 6px rgb(23 31 39 / 8%);
+  box-shadow: var(--shadow-popover);
 }
 :is(.ad-app, .ws-app) .ws-select-option {
   display: flex;

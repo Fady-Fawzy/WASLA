@@ -99,7 +99,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                   Task: `${task.displayRef} · ${task.name}`,
                   Project: `${task.projectRef} · ${task.projectName}`,
                   Location: task.projectLocation,
-                  "Project status": task.projectStatus,
+                  "Project status": <Badge>{task.projectStatus}</Badge>,
                   "Task supervisor": task.supervisorName,
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),
@@ -133,7 +133,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                     </button>
                   )}
                   {data.recipients.length > 0 && (
-                    <button type="button" className="ad-secondary" onClick={() => open("newMessageForm", undefined, true)}>
+                    <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm", undefined, true)}>
                       Message supervisor
                     </button>
                   )}

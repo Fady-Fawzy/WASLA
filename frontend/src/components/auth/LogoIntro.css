@@ -103,3 +103,13 @@
 @keyframes intro-dock {
   to { transform: translate(var(--dock-x, 0), var(--dock-y, 0)) scale(var(--dock-scale, 1)); }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-intro,
+  .logo-intro *,
+  .logo-intro *::before,
+  .logo-intro *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

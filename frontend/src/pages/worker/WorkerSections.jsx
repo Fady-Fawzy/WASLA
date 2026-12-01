@@ -118,10 +118,10 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               <Facts
                 values={{
                   Task: `${task.displayRef} · ${task.name}`,
-                  Status: task.taskStatus,
+                  Status: <Badge>{task.taskStatus}</Badge>,
                   Project: `${task.projectRef} · ${task.projectName}`,
                   Location: task.projectLocation,
-                  "Project status": task.projectStatus,
+                  "Project status": <Badge>{task.projectStatus}</Badge>,
                   "Task supervisor": task.supervisorName,
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),

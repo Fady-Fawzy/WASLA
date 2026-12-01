@@ -11,9 +11,24 @@
 .wk-briefing-copy > span::before { content: ""; width: 20px; height: 2px; background: var(--copper); }
 .wk-briefing-copy h1 { margin: 10px 0; color: var(--nav-text); }
 .wk-briefing-copy p { max-width: 48ch; margin-bottom: 14px; color: var(--nav-dim); font-size: 13px; }
-.ws-app .wk-briefing-copy p.wk-briefing-note { color: var(--nav-focus); font-weight: 600; }
-.wk-briefing .ad-secondary { background: transparent; border-color: #ffffff44; color: var(--nav-text); }
-.wk-briefing .ad-secondary:hover { background: var(--nav-hover); }
+.ws-app .wk-briefing-copy p.wk-briefing-note {
+  display: inline-block;
+  padding: 8px 12px;
+  border: 1px solid rgb(241 188 155 / 35%);
+  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 7%);
+  color: var(--nav-focus);
+  font-weight: 600;
+}
+.wk-briefing .ad-secondary {
+  background: rgb(255 255 255 / 6%);
+  border-color: #ffffff4d;
+  color: var(--nav-text);
+}
+.wk-briefing .ad-secondary:hover:not(:disabled) {
+  background: var(--nav-hover);
+  border-color: #ffffff80;
+}
 
 .wk-overview-grid {
   display: grid;
@@ -28,26 +43,37 @@
 
 .wk-readonly-note {
   padding: 10px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   border: 1px solid var(--line);
-  background: var(--paper);
+  border-inline-start: 3px solid var(--control-border);
+  background: var(--surface-subtle);
   color: var(--muted);
 }
 
 .wk-overdue-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   margin-inline-start: 6px;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--warning-bg);
-  color: var(--warning-text);
+  padding: 2px 8px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-xs);
+  background: var(--danger-bg);
+  color: var(--danger-text);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 .wk-muted-note { color: var(--muted); font-size: 12px; }
-.wk-task-notes { padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); font-size: 13px; }
+.wk-task-notes {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--copper);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  line-height: 1.55;
+}
 
 .wk-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .wk-identity .ws-portal-avatar { width: 44px; height: 44px; }

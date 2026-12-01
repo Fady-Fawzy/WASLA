@@ -2,6 +2,8 @@
 :is(.ad-app, .ws-app) .ad-dialog-head > h2 {
   flex: 1;
   min-width: 0;
+  font-size: 18px;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -40,7 +42,7 @@
 :is(.ad-app, .ws-app) .ad-detail-body .ad-facts > div {
   display: grid;
   grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr);
-  align-items: start;
+  align-items: center;
   gap: 6px 16px;
   padding-block: 10px;
   font-size: 13px;
@@ -51,7 +53,7 @@
   overflow-wrap: anywhere;
 }
 
-:is(.ad-app, .ws-app) .ad-detail-body .ad-facts dd { text-align: end; }
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts dd { text-align: end; color: var(--ink); font-weight: 500; }
 
 /* Narrative fields need the full line, rather than a compact value column. */
 :is(.ad-app, .ws-app) .ad-detail-body .ad-facts > .ad-fact-text {
@@ -82,8 +84,8 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 :is(.ad-app, .ws-app) .ad-detail-body > h3 { margin-block-start: 8px; }
@@ -97,5 +99,5 @@
 }
 :is(.ad-app, .ws-app) .ad-progress > span { flex: none; white-space: nowrap; }
 
-:is(.ad-app, .ws-app) .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); }
+:is(.ad-app, .ws-app) .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
 :is(.ad-app, .ws-app) .ws-detail-copy { white-space: pre-wrap; overflow-wrap: anywhere; }

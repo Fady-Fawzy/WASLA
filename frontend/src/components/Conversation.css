@@ -5,19 +5,21 @@
 .cl-message-list li {
   justify-self: start;
   max-width: min(90%, 620px);
-  padding: 10px 12px;
-  border-radius: 11px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   border-start-start-radius: 4px;
   background: var(--paper);
 }
 .cl-message-list li[data-sent="true"] {
   justify-self: end;
-  border-radius: 11px;
+  border-color: rgb(154 65 40 / 24%);
+  border-radius: 12px;
   border-start-end-radius: 4px;
-  background: var(--sand);
+  background: var(--accent-soft);
 }
-.cl-message-list p { margin-top: 3px; white-space: pre-wrap; }
-.cl-compose { display: grid; gap: 8px; }
+.cl-message-list p { margin-top: 4px; white-space: pre-wrap; }
+.cl-compose { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 
 .cl-message-list { margin: 0; padding: 0; list-style: none; }
 .cl-conversation { overflow-wrap: anywhere; }
@@ -25,13 +27,15 @@
 .cl-conversation textarea {
   width: 100%;
   min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
+  transition: border-color 150ms ease;
 }
+.cl-conversation :is(input, textarea):hover:not(:disabled):not(:focus) { border-color: var(--ink); }
 .cl-conversation textarea { resize: vertical; }
 .cl-conversation label { font-size: 12px; font-weight: 600; }
 .cl-conversation .cl-fit { justify-self: start; }
