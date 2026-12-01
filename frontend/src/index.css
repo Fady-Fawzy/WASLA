@@ -79,3 +79,19 @@ input:disabled {
   background: #ead2bd;
   color: var(--wasla-text);
 }
+
+html[data-theme="dark"] {
+  --wasla-navy: #f3eee5;
+  --wasla-orange: #e07d5e;
+  --wasla-cream: #14191b;
+  --wasla-slate: #b5aea1;
+  --wasla-white: #1b2124;
+  --wasla-text: #f3eee5;
+  --wasla-muted: #b5aea1;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] ::selection {
+  background: rgb(224 125 94 / 32%);
+  color: #fffdf8;
+}

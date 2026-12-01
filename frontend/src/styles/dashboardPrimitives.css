@@ -53,8 +53,8 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 }
 .ws-app .ad-primary {
   text-decoration: none;
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--accent-fill, var(--accent));
+  color: var(--on-accent, #fffdf8);
   box-shadow: 0 1px 2px rgb(37 45 48 / 14%);
 }
 .ws-app .ad-primary:hover:not(:disabled) { background: var(--accent-hover); }

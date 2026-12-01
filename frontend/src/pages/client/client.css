@@ -135,16 +135,16 @@
   background: linear-gradient(
     95deg,
     var(--charcoal),
-    rgb(37 45 48 / 94%) 42%,
-    rgb(37 45 48 / 14%) 82%
+    color-mix(in srgb, var(--charcoal) 94%, transparent) 42%,
+    color-mix(in srgb, var(--charcoal) 14%, transparent) 82%
   );
 }
 .cl-app:dir(rtl) .cl-welcome::before {
   background: linear-gradient(
     265deg,
     var(--charcoal),
-    rgb(37 45 48 / 94%) 42%,
-    rgb(37 45 48 / 14%) 82%
+    color-mix(in srgb, var(--charcoal) 94%, transparent) 42%,
+    color-mix(in srgb, var(--charcoal) 14%, transparent) 82%
   );
 }
 .cl-welcome :focus-visible { outline-color: var(--nav-focus); }
@@ -465,7 +465,7 @@ margin-inline-end: auto; background: var(--charcoal); }
   }
   .cl-welcome::before,
   .cl-app:dir(rtl) .cl-welcome::before {
-    background: linear-gradient(180deg, var(--charcoal) 20%, rgb(37 45 48 / 72%) 100%);
+    background: linear-gradient(180deg, var(--charcoal) 20%, color-mix(in srgb, var(--charcoal) 72%, transparent) 100%);
   }
   .cl-site-photo {
     position: static;

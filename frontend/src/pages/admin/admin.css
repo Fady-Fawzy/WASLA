@@ -143,6 +143,10 @@
   background: #353c3c;
   border-color: #525853;
 }
+html[data-theme="dark"] .ad-nav-section[data-open="true"] {
+  background: #171d20;
+  border-color: #2b3438;
+}
 .ad-app .ad-group > svg:first-child {
   color: var(--nav-dim);
   flex: none;
@@ -346,8 +350,8 @@
   font-weight: 600;
 }
 .ad-app .ad-primary {
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--accent-fill, var(--accent));
+  color: var(--on-accent, #fffdf8);
   box-shadow: 0 1px 2px rgb(37 45 48 / 14%);
 }
 .ad-primary:hover:not(:disabled) {
@@ -412,13 +416,13 @@
   border-radius: 9px;
 }
 .ad-section-icon {
-  background: #fff0dd;
-  color: #9a4a05;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .ad-count {
-  background: #fbefdd;
-  border: 1px solid #eed6af;
-  color: #7b450b;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
   font-weight: 600;
   font-size: 12px;
   border-radius: 20px;
@@ -479,16 +483,16 @@
   color: var(--muted);
 }
 .ad-request-icon.payment {
-  background: #e8f2ed;
-  color: #346247;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 .ad-request-icon.work {
-  background: #f4eee4;
-  color: #72562c;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .ad-request-icon.job {
-  background: #e9edf7;
-  color: #46577e;
+  background: var(--info-bg);
+  color: var(--info-text);
 }
 .ad-review-row small {
   font-size: 11px;
@@ -1575,9 +1579,9 @@ body:has(.ad-app),
   padding: 6px 12px;
 }
 .ad-app .ad-priority-toggle[aria-pressed="true"] {
-  background: #fff0dd;
-  border-color: #ae601c;
-  color: #814010;
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
 }
 .ad-review-btn,
 .ad-link {
@@ -1636,7 +1640,7 @@ body:has(.ad-app),
   font-size: 11px;
 }
 .ad-journey li[data-complete="true"] {
-  border-color: #53846e;
+  border-color: var(--progress-fill);
 }
 .ad-journey li[aria-current] {
   font-weight: 700;
@@ -1804,19 +1808,19 @@ body:has(.ad-app),
   place-items: center;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fffdf8;
+  background: var(--surface);
   overflow: hidden;
 }
 .ad-schedule time span {
   display: block;
   width: 100%;
-  background: #eee9df;
+  background: var(--sand);
   text-align: center;
   font-size: 10px;
   line-height: 1.7;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #574c3b;
+  color: var(--muted);
 }
 .ad-schedule time b {
   font-size: 17px;
@@ -1957,8 +1961,8 @@ body:has(.ad-app),
 .ad-filter-disclosure b {
   border-radius: 4px;
   padding: 1px 5px;
-  background: #f4e8d7;
-  color: #79501f;
+  background: var(--warning-bg);
+  color: var(--warning-text);
   font-size: 11px;
 }
 @media (min-width: 1230px) {
@@ -1990,7 +1994,7 @@ body:has(.ad-app),
     z-index: 12;
     padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
-    background: rgb(255 253 248 / 96%);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
     backdrop-filter: blur(12px);
     box-shadow: 0 -4px 20px rgb(23 31 39 / 8%);
   }
@@ -2007,7 +2011,7 @@ body:has(.ad-app),
     width: 44px;
     height: 26px;
     border-radius: 99px;
-    background: #f5e6dc;
+    background: var(--accent-soft);
     color: var(--accent);
   }
   .ad-app .ws-phone-nav :active {
@@ -2022,10 +2026,10 @@ body:has(.ad-app),
     border-end-end-radius: 18px;
     overflow: hidden;
   }
-  .ad-app :is(.ad-main, .cl-main) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .ad-app :is(.ad-main, .cl-main) { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
   html:has(.ws-phone-nav) { scroll-padding-block: 68px calc(76px + env(safe-area-inset-bottom)); }
   .ad-app .ad-toast { bottom: calc(74px + env(safe-area-inset-bottom)); }
-  .ad-review-row[data-urgent="true"] .ad-request-icon { border: 1px solid #e0b998; background: #faeade; color: #803c22; }
+  .ad-review-row[data-urgent="true"] .ad-request-icon { border: 1px solid var(--warning-border); background: var(--warning-bg); color: var(--warning-text); }
   .ad-review-row .ad-review-btn { padding-inline: 14px; min-height: 44px; }
   .ad-app .ad-mobile-nav :is(.ad-children a, .ad-nav-main a, .ad-group) { min-height: 44px; }
   .cl-mobile-nav .cl-nav-group a { min-height: 44px; }

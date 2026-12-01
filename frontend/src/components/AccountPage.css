@@ -45,6 +45,8 @@
 .acct-settings p { color: var(--muted); margin-block: 8px 16px; }
 .acct-settings .ad-secondary svg:dir(rtl) { transform: scaleX(-1); }
 .acct-toggle { justify-content: space-between; gap: 16px; padding-block: 18px; cursor: pointer; }
+.acct-toggle + .acct-toggle { border-top: 1px solid var(--line); }
+.acct-toggle-title { display: inline-flex; align-items: center; gap: 7px; }
 .acct-page .acct-toggle input {
   appearance: none;
   -webkit-appearance: none;
