@@ -1,0 +1,474 @@
+// WASLA Complete PostgreSQL Schema (Converted from authoritative schema.txt)
+// Source parity: 29 business tables, 151 columns, 29 PKs, 7 composite PKs, 46 FKs,
+// 25 CHECKs (enforced in migration SQL), 1 non-PK UNIQUE, 13 identities, 4 defaults.
+//
+// Scope: Schema conversion only (empty target PostgreSQL database). No existing SQL Server record transfer.
+//
+// Unresolved owner decisions documented without invention:
+// - BD-11 (timestamp/timezone convention): 9 Timestamp(0) columns + Ucreation_date default
+//   (clock_timestamp()::timestamp(0) is provisional until session timezone UTC vs Africa/Cairo is approved).
+// - BD-12 (collation/string equality): Uemail (UNIQUE), MAT_code (+ 6 Material_code FKs), and PAY_ref
+//   (+ PaymentProject.PAY_ref) rely on PostgreSQL equality/collation proof against SQL_Latin1_General_CP1_CI_AS.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["dbo"]
+}
+
+model UserAccount {
+  User_ID       Int      @id(map: "PK_UserAccount") @default(autoincrement()) @db.Integer
+  Uname         String   @db.VarChar(150)
+  Uphone_number String?  @db.VarChar(20)
+  Upassword     String   @db.VarChar(255)
+  Uemail        String   @unique(map: "UQ_UserAccount_Email") @db.VarChar(254)
+  Ucreation_date DateTime @default(dbgenerated("clock_timestamp()::timestamp(0)")) @db.Timestamp(0)
+  Uacc_status   String   @default("Pending") @db.VarChar(30)
+
+  administrator    Administrator?
+  engineer         Engineer?
+  client           Client?
+  supplier         Supplier?
+  worker           Worker?
+  sentMessages     Message[]      @relation("MessageSender")
+  receivedMessages Message[]      @relation("MessageRecipient")
+  complaints       Complaint[]
+
+  @@schema("dbo")
+  @@map("UserAccount")
+}
+
+model Administrator {
+  User_ID     Int     @id(map: "PK_Administrator") @db.Integer
+  Atitle      String  @db.VarChar(100)
+  Adepartment String  @db.VarChar(100)
+  Asalary     Decimal @db.Decimal(18, 2)
+
+  userAccount             UserAccount              @relation(fields: [User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Administrator_UserAccount")
+  clientQuotations        ClientQuotation[]
+  companyMaterialRequests CompanyMaterialRequest[]
+  materialTransfers       MaterialTransfer[]
+  verifiedPayments        Payment[]
+
+  @@schema("dbo")
+  @@map("Administrator")
+}
+
+model Engineer {
+  User_ID           Int     @id(map: "PK_Engineer") @db.Integer
+  ENGspecialization String  @db.VarChar(150)
+  ENGyear_of_exp    Int     @db.Integer
+  ENGsalary         Decimal @db.Decimal(18, 2)
+
+  userAccount          UserAccount      @relation(fields: [User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Engineer_UserAccount")
+  ledProjects          Project[]        @relation("ProjectLeaderEngineer")
+  supervisedTasks      ProjectTask[]    @relation("TaskSupervisorEngineer")
+  conductedInspections SiteInspection[] @relation("InspectionConductingEngineer")
+
+  @@schema("dbo")
+  @@map("Engineer")
+}
+
+model Client {
+  User_ID  Int    @id(map: "PK_Client") @db.Integer
+  Caddress String @db.VarChar(500)
+
+  userAccount  UserAccount   @relation(fields: [User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Client_UserAccount")
+  workRequests WorkRequest[]
+
+  @@schema("dbo")
+  @@map("Client")
+}
+
+model Supplier {
+  User_ID     Int      @id(map: "PK_Supplier") @db.Integer
+  Stax_reg_no String   @db.VarChar(50)
+  Srating     Decimal? @db.Decimal(3, 2)
+  Saddress    String   @db.VarChar(500)
+
+  userAccount    UserAccount     @relation(fields: [User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Supplier_UserAccount")
+  supplierOffers SupplierOffer[]
+
+  @@schema("dbo")
+  @@map("Supplier")
+}
+
+model Worker {
+  User_ID         Int       @id(map: "PK_Worker") @db.Integer
+  Wsalary         Decimal   @db.Decimal(18, 2)
+  Wskills         String?   @db.Text
+  Wavailability   Boolean   @default(true)
+  Task_ID         Int?      @db.Integer
+  Assignment_date DateTime? @db.Date
+
+  userAccount  UserAccount  @relation(fields: [User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Worker_UserAccount")
+  assignedTask ProjectTask? @relation(fields: [Task_ID], references: [PT_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Worker_ProjectTask")
+
+  @@schema("dbo")
+  @@map("Worker")
+}
+
+model Warehouse {
+  WAR_ID      Int     @id(map: "PK_Warehouse") @default(autoincrement()) @db.Integer
+  WARname     String  @db.VarChar(150)
+  WARaddress  String  @db.VarChar(500)
+  WARcapacity Decimal @db.Decimal(18, 3)
+  WARphone    String? @db.VarChar(20)
+
+  companyMaterialRequests CompanyMaterialRequest[]
+  warehouseMaterials      WarehouseMaterial[]
+  transferringDetails     TransferringDetails[]
+
+  @@schema("dbo")
+  @@map("Warehouse")
+}
+
+model Material {
+  MAT_code           String @id(map: "PK_Material") @db.VarChar(50)
+  MATname            String @db.VarChar(200)
+  MATunit_of_measure String @db.VarChar(50)
+
+  offerContainsMaterials          OfferContainsMaterial[]
+  companyRequestContainsMaterials CompanyRequestContainsMaterial[]
+  projectMaterialRequestsMaterial ProjectMaterialRequestsMaterial[]
+  warehouseMaterials              WarehouseMaterial[]
+  transferredMaterials            TransferredMaterials[]
+  projectStocks                   ProjectStock[]
+
+  @@schema("dbo")
+  @@map("Material")
+}
+
+model WorkRequest {
+  WR_ID             Int      @id(map: "PK_WorkRequest") @default(autoincrement()) @db.Integer
+  WRtitle           String   @db.VarChar(200)
+  WRdescription     String   @db.Text
+  WRsite_address    String   @db.VarChar(500)
+  WRsubmission_date DateTime @db.Timestamp(0)
+  WRstatus          String   @db.VarChar(50)
+  Client_id         Int      @db.Integer
+
+  client                     Client                      @relation(fields: [Client_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_WorkRequest_Client")
+  clientQuotations           ClientQuotation[]
+  workRequestSiteInspections WorkRequestSiteInspection[]
+
+  @@schema("dbo")
+  @@map("WorkRequest")
+}
+
+model ClientQuotation {
+  CQ_ID                   Int      @id(map: "PK_ClientQuotation") @default(autoincrement()) @db.Integer
+  CQissue_date            DateTime @db.Date
+  CQvalid_until_date      DateTime @db.Date
+  CQproposed_total_amount Decimal  @db.Decimal(18, 2)
+  QCsummary               String?  @db.Text
+  QCdecision_status       String   @db.VarChar(50)
+  Admin_id                Int      @db.Integer
+  Work_request_id         Int      @db.Integer
+
+  administrator Administrator @relation(fields: [Admin_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_ClientQuotation_Administrator")
+  workRequest   WorkRequest   @relation(fields: [Work_request_id], references: [WR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_ClientQuotation_WorkRequest")
+  projects      Project[]
+
+  @@schema("dbo")
+  @@map("ClientQuotation")
+}
+
+model CompanyMaterialRequest {
+  CMR_ID         Int       @id(map: "PK_CompanyMaterialRequest") @default(autoincrement()) @db.Integer
+  CMRclosing_date DateTime? @db.Date
+  CMRissue_date  DateTime  @db.Date
+  CMR_status     String    @db.VarChar(50)
+  Admin_id       Int       @db.Integer
+  Warehouse_id   Int       @db.Integer
+
+  administrator  Administrator                    @relation(fields: [Admin_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_CMR_Administrator")
+  warehouse      Warehouse                        @relation(fields: [Warehouse_id], references: [WAR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_CMR_Warehouse")
+  supplierOffers SupplierOffer[]
+  materials      CompanyRequestContainsMaterial[]
+
+  @@schema("dbo")
+  @@map("CompanyMaterialRequest")
+}
+
+model Project {
+  P_ID                Int       @id(map: "PK_Project") @default(autoincrement()) @db.Integer
+  Pname               String    @db.VarChar(200)
+  Plocation           String    @db.VarChar(500)
+  Papproved_budget    Decimal   @db.Decimal(18, 2)
+  Pstatus             String    @db.VarChar(50)
+  Pcompletion_percent Decimal   @default(0) @db.Decimal(5, 2)
+  Pactual_end_date    DateTime? @db.Date
+  Ptarget_date        DateTime  @db.Date
+  Pstart_date         DateTime  @db.Date
+  Leader_eng_id       Int       @db.Integer
+  Assignment_date     DateTime  @db.Date
+  Client_quotation_id Int       @db.Integer
+
+  leaderEngineer          Engineer                 @relation("ProjectLeaderEngineer", fields: [Leader_eng_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Project_Engineer")
+  clientQuotation         ClientQuotation          @relation(fields: [Client_quotation_id], references: [CQ_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Project_ClientQuotation")
+  tasks                   ProjectTask[]
+  siteInspections         SiteInspection[]
+  projectMaterialRequests ProjectMaterialRequest[]
+  paymentProjects         PaymentProject[]
+  sourceTransfers         TransferringDetails[]    @relation("TransferSourceProject")
+  destinationTransfers    TransferringDetails[]    @relation("TransferDestinationProject")
+  projectStocks           ProjectStock[]
+
+  @@schema("dbo")
+  @@map("Project")
+}
+
+model ProjectTask {
+  PT_ID             Int      @id(map: "PK_ProjectTask") @default(autoincrement()) @db.Integer
+  PTname            String   @db.VarChar(200)
+  PTdescription     String?  @db.Text
+  PTstart_date      DateTime @db.Date
+  PTdeadline_date   DateTime @db.Date
+  PTtask_status     String   @db.VarChar(50)
+  Supervisor_eng_id Int      @db.Integer
+  Project_ID        Int      @db.Integer
+
+  supervisorEngineer Engineer @relation("TaskSupervisorEngineer", fields: [Supervisor_eng_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_ProjectTask_Engineer")
+  project            Project  @relation(fields: [Project_ID], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_ProjectTask_Project")
+  assignedWorkers    Worker[]
+
+  @@schema("dbo")
+  @@map("ProjectTask")
+}
+
+model SiteInspection {
+  SI_ID            Int      @id(map: "PK_SiteInspection") @default(autoincrement()) @db.Integer
+  SIdate           DateTime @db.Timestamp(0)
+  SIdescription    String   @db.Text
+  SInotes          String?  @db.Text
+  SIestimated_cost Decimal  @db.Decimal(18, 2)
+  SIstatus         String   @db.VarChar(50)
+  Cond_Engineer_ID Int      @db.Integer
+  Assignment_date  DateTime @db.Date
+  P_ID             Int      @db.Integer
+
+  conductingEngineer         Engineer                    @relation("InspectionConductingEngineer", fields: [Cond_Engineer_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_SiteInspection_Engineer")
+  project                    Project                     @relation(fields: [P_ID], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_SiteInspection_Project")
+  workRequestSiteInspections WorkRequestSiteInspection[]
+
+  @@schema("dbo")
+  @@map("SiteInspection")
+}
+
+model Message {
+  M_ID         Int      @id(map: "PK_Message") @default(autoincrement()) @db.Integer
+  Mbody        String   @db.Text
+  Msubject     String   @db.VarChar(255)
+  Msent_time   DateTime @db.Timestamp(0)
+  Sender_ID    Int      @db.Integer
+  Recipient_ID Int      @db.Integer
+
+  sender    UserAccount @relation("MessageSender", fields: [Sender_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Message_Sender")
+  recipient UserAccount @relation("MessageRecipient", fields: [Recipient_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Message_Recipient")
+
+  @@schema("dbo")
+  @@map("Message")
+}
+
+model Complaint {
+  COM_ID       Int      @id(map: "PK_Complaint") @default(autoincrement()) @db.Integer
+  COMbody      String   @db.Text
+  COMsubject   String   @db.VarChar(255)
+  COMsent_date DateTime @db.Timestamp(0)
+  COMstatus    String   @db.VarChar(50)
+  Comp_User_ID Int      @db.Integer
+
+  userAccount UserAccount @relation(fields: [Comp_User_ID], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Complaint_UserAccount")
+
+  @@schema("dbo")
+  @@map("Complaint")
+}
+
+model MaterialTransfer {
+  MT_ID    Int      @id(map: "PK_MaterialTransfer") @default(autoincrement()) @db.Integer
+  MTdate   DateTime @db.Timestamp(0)
+  MTstatus String   @db.VarChar(50)
+  MTtype   String   @db.VarChar(50)
+  Admin_id Int      @db.Integer
+
+  administrator        Administrator          @relation(fields: [Admin_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_MaterialTransfer_Administrator")
+  transferringDetails  TransferringDetails?
+  transferredMaterials TransferredMaterials[]
+
+  @@schema("dbo")
+  @@map("MaterialTransfer")
+}
+
+model SupplierOffer {
+  SO_ID                       Int      @id(map: "PK_SupplierOffer") @default(autoincrement()) @db.Integer
+  SOsubmission_date           DateTime @db.Timestamp(0)
+  SOstatus                    String   @db.VarChar(50)
+  SOvalidity_days             Int      @db.Integer
+  Supplier_id                 Int      @db.Integer
+  Company_material_request_id Int      @db.Integer
+
+  supplier               Supplier                @relation(fields: [Supplier_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_SupplierOffer_Supplier")
+  companyMaterialRequest CompanyMaterialRequest  @relation(fields: [Company_material_request_id], references: [CMR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_SupplierOffer_CMR")
+  payments               Payment[]
+  materials              OfferContainsMaterial[]
+
+  @@schema("dbo")
+  @@map("SupplierOffer")
+}
+
+model Payment {
+  PAY_ref            String    @id(map: "PK_Payment") @db.VarChar(100)
+  PAYamount          Decimal   @db.Decimal(18, 2)
+  PAYdate            DateTime  @db.Timestamp(0)
+  PAYstatus          String    @db.VarChar(50)
+  PAYvalidation_link String?   @db.VarChar(2048)
+  Supplier_offer_id  Int       @db.Integer
+  Admin_id           Int       @db.Integer
+  Verification_date  DateTime? @db.Timestamp(0)
+
+  supplierOffer        SupplierOffer   @relation(fields: [Supplier_offer_id], references: [SO_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Payment_SupplierOffer")
+  verifyingAdmin       Administrator   @relation(fields: [Admin_id], references: [User_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_Payment_Administrator")
+  paymentProject       PaymentProject?
+
+  @@schema("dbo")
+  @@map("Payment")
+}
+
+model ProjectMaterialRequest {
+  PMR_ID            Int      @id(map: "PK_ProjectMaterialRequest") @default(autoincrement()) @db.Integer
+  PMRstatus         String   @db.VarChar(50)
+  PMRpriority       String   @db.VarChar(30)
+  PMRdate           DateTime @db.Date
+  PMRnotes          String?  @db.Text
+  PMRneeded_by_date DateTime @db.Date
+  Project_ID        Int      @db.Integer
+
+  project   Project                           @relation(fields: [Project_ID], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_PMR_Project")
+  materials ProjectMaterialRequestsMaterial[]
+
+  @@schema("dbo")
+  @@map("ProjectMaterialRequest")
+}
+
+model WorkRequestSiteInspection {
+  SI_ID Int @db.Integer
+  WR_ID Int @db.Integer
+
+  siteInspection SiteInspection @relation(fields: [SI_ID], references: [SI_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_WRSI_SiteInspection")
+  workRequest    WorkRequest    @relation(fields: [WR_ID], references: [WR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_WRSI_WorkRequest")
+
+  @@id([SI_ID, WR_ID], map: "PK_WorkRequestSiteInspection")
+  @@schema("dbo")
+  @@map("WorkRequestSiteInspection")
+}
+
+model OfferContainsMaterial {
+  Supplier_offer_id Int     @db.Integer
+  Material_code     String  @db.VarChar(50)
+  Qty               Decimal @db.Decimal(18, 3)
+  Unit_Price        Decimal @db.Decimal(18, 2)
+
+  supplierOffer SupplierOffer @relation(fields: [Supplier_offer_id], references: [SO_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_OCM_SupplierOffer")
+  material      Material      @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_OCM_Material")
+
+  @@id([Supplier_offer_id, Material_code], map: "PK_OfferContainsMaterial")
+  @@schema("dbo")
+  @@map("OfferContainsMaterial")
+}
+
+model CompanyRequestContainsMaterial {
+  Company_material_request_id Int     @db.Integer
+  Material_code               String  @db.VarChar(50)
+  Target_unit_price           Decimal @db.Decimal(18, 2)
+
+  companyMaterialRequest CompanyMaterialRequest @relation(fields: [Company_material_request_id], references: [CMR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_CRCM_CMR")
+  material               Material               @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_CRCM_Material")
+
+  @@id([Company_material_request_id, Material_code], map: "PK_CompanyRequestContainsMaterial")
+  @@schema("dbo")
+  @@map("CompanyRequestContainsMaterial")
+}
+
+model PaymentProject {
+  PAY_ref    String @id(map: "PK_PaymentProject") @db.VarChar(100)
+  Project_ID Int    @db.Integer
+
+  payment Payment @relation(fields: [PAY_ref], references: [PAY_ref], onDelete: NoAction, onUpdate: NoAction, map: "FK_PaymentProject_Payment")
+  project Project @relation(fields: [Project_ID], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_PaymentProject_Project")
+
+  @@schema("dbo")
+  @@map("PaymentProject")
+}
+
+model ProjectMaterialRequestsMaterial {
+  Project_material_request_id Int     @db.Integer
+  Material_code               String  @db.VarChar(50)
+  Quantity                    Decimal @db.Decimal(18, 3)
+
+  projectMaterialRequest ProjectMaterialRequest @relation(fields: [Project_material_request_id], references: [PMR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_PMRM_ProjectMaterialRequest")
+  material               Material               @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_PMRM_Material")
+
+  @@id([Project_material_request_id, Material_code], map: "PK_ProjectMaterialRequestsMaterial")
+  @@schema("dbo")
+  @@map("ProjectMaterialRequestsMaterial")
+}
+
+model WarehouseMaterial {
+  Warehouse_id       Int     @db.Integer
+  Material_code      String  @db.VarChar(50)
+  Available_Quantity Decimal @db.Decimal(18, 3)
+
+  warehouse Warehouse @relation(fields: [Warehouse_id], references: [WAR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_WM_Warehouse")
+  material  Material  @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_WM_Material")
+
+  @@id([Warehouse_id, Material_code], map: "PK_WarehouseMaterial")
+  @@schema("dbo")
+  @@map("WarehouseMaterial")
+}
+
+model TransferringDetails {
+  Material_transfer_ID  Int  @id(map: "PK_TransferringDetails") @db.Integer
+  Source_project        Int? @db.Integer
+  Destination_project   Int? @db.Integer
+  Involved_warehouse_id Int? @db.Integer
+
+  materialTransfer   MaterialTransfer @relation(fields: [Material_transfer_ID], references: [MT_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_TD_MaterialTransfer")
+  sourceProject      Project?         @relation("TransferSourceProject", fields: [Source_project], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_TD_SourceProject")
+  destinationProject Project?         @relation("TransferDestinationProject", fields: [Destination_project], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_TD_DestinationProject")
+  involvedWarehouse  Warehouse?       @relation(fields: [Involved_warehouse_id], references: [WAR_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_TD_Warehouse")
+
+  @@schema("dbo")
+  @@map("TransferringDetails")
+}
+
+model TransferredMaterials {
+  Material_transfer_ID Int     @db.Integer
+  Material_code        String  @db.VarChar(50)
+  Quantity             Decimal @db.Decimal(18, 3)
+
+  materialTransfer MaterialTransfer @relation(fields: [Material_transfer_ID], references: [MT_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_TM_MaterialTransfer")
+  material         Material         @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_TM_Material")
+
+  @@id([Material_transfer_ID, Material_code], map: "PK_TransferredMaterials")
+  @@schema("dbo")
+  @@map("TransferredMaterials")
+}
+
+model ProjectStock {
+  Project_ID         Int     @db.Integer
+  Material_code      String  @db.VarChar(50)
+  Allocated_Quantity Decimal @db.Decimal(18, 3)
+  Consumed_Quantity  Decimal @db.Decimal(18, 3)
+
+  project  Project  @relation(fields: [Project_ID], references: [P_ID], onDelete: NoAction, onUpdate: NoAction, map: "FK_PS_Project")
+  material Material @relation(fields: [Material_code], references: [MAT_code], onDelete: NoAction, onUpdate: NoAction, map: "FK_PS_Material")
+
+  @@id([Project_ID, Material_code], map: "PK_ProjectStock")
+  @@schema("dbo")
+  @@map("ProjectStock")
+}

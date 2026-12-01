@@ -1,7 +1,8 @@
 # WASLA — Backend API Integration Status & Mismatch Tracker (`API-INTEGRATION-STATUS.md`)
 
 **Document Role:** Official Backend Team Implementation Tracker, Contract Mismatch Register & OpenAPI Preparation Guide
-**Last Audited Against Code:** `frontend/src/**`, `backend/src/**`, `schema.txt` (`WASLA_DB` — 29 tables)
+**Last Audited Against Code:** `frontend/src/**`, `backend/**` (PERN foundation), `schema.txt` (`WASLA_DB` — 29 tables)
+**PERN Structural Migration Note (2026-12-01):** Legacy ASP.NET Core / EF Core scaffold files have been replaced by the Node.js / Express 5 / TypeScript / Prisma 7 / PostgreSQL 17 Backend foundation (`backend/src/routes/index.ts` exposes `GET /health` with configured credentialed CORS and RFC 7807 `ProblemDetails` middleware). Complete 29-table Prisma models and initial PostgreSQL migration SQL are generated and statically verified (`docs/Database/PostgreSQL-Schema-Verification.md`), while live PostgreSQL runtime execution awaits PostgreSQL 17 provisioning. **All `/api/v1/*` business endpoints remain NOT implemented.**
 **Companion Documents:** [`API-ENDPOINTS.md`](./API-ENDPOINTS.md) | [`API-DATA-CONTRACTS.md`](./API-DATA-CONTRACTS.md)
 
 ---
@@ -18,7 +19,7 @@ Status legend:
 
 | Endpoint ID | Domain | Method & Path | Frontend Ready | Backend Implemented | Verified | Missing Requirements | Priority |
 |---|---|---|---|---|---|---|---|
-| `AUTH-008` | Auth/System | `GET /health` | Service Only | Yes (`Program.cs:8`) | Yes (unit & route verified) | Optional UI health indicator (not required) | Complete (Infra) |
+| `AUTH-008` | Auth/System | `GET /health` | Service Only | Yes (`backend/src/routes/index.ts`, PERN Express) | Yes (Supertest + live HTTP smoke test) | Optional UI health indicator (not required) | Complete (Infra) |
 | `AUTH-001` | Auth | `POST /api/v1/auth/sign-in` | Yes (UI-Wired) | No | No | Backend controller, password hashing, HttpOnly cookie issuance, CORS `AllowCredentials`, `403` Pending/Inactive ProblemDetails | **P0 — Critical** |
 | `AUTH-002` | Auth | `POST /api/v1/auth/register/client` | Yes (UI-Wired) | No | No | Backend controller, atomic `UserAccount` (`Pending`) + `Client` insert, `409` duplicate email | **P0 — Critical** |
 | `AUTH-003` | Auth | `POST /api/v1/auth/register/supplier` | Yes (UI-Wired) | No | No | Backend controller, atomic `UserAccount` (`Pending`) + `Supplier` insert, `409` duplicate email | **P0 — Critical** |
@@ -88,9 +89,9 @@ Status legend:
 
 | Endpoint | Verified Source | Integration Readiness |
 |---|---|---|
-| `GET /health` (`AUTH-008`) | `backend/src/WASLA.API/Program.cs:8` (`app.MapHealthChecks("/health")`) on `http://localhost:5080` | **Verified & Ready.** `apiClient.checkHealth()` and `authService.checkBackendHealth()` already target `${VITE_API_BASE_URL}/health` and parse plain-text `"Healthy"`. Note: CORS headers are not yet configured in `Program.cs`, so browser cross-origin calls from `http://localhost:5173` will require `UseCors(...)` in `Program.cs` before calling `/health` from the browser. |
+| `GET /health` (`AUTH-008`) | `backend/src/routes/index.ts` & `backend/src/app.ts` on `http://localhost:5080` | **Verified & Ready.** `apiClient.checkHealth()` and `authService.checkBackendHealth()` target `${VITE_API_BASE_URL}/health` and parse plain-text `"Healthy"`. Configured credentialed CORS (`ALLOWED_ORIGINS`, default `http://localhost:5173`) and RFC 7807 `ProblemDetails` error handling are active in `backend/src/app.ts`. |
 
-No other Backend endpoints exist in `backend/` at the time of this audit.
+No `/api/v1/*` business endpoints are implemented yet in `backend/`.
 
 ---
 
