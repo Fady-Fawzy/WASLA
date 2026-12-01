@@ -2,7 +2,11 @@
 
 WASLA is a construction company management system. This repository contains the completed React Frontend, the authoritative 29-table SQL Server schema reference (`schema.txt`), and the **PERN Backend foundation** (Node.js, Express 5, strict TypeScript, PostgreSQL 17, Prisma 7, Zod, Vitest, Supertest).
 
-> **Current Migration Status:** The legacy ASP.NET Core / C# / EF Core Backend scaffold has been replaced with the Node.js / Express / TypeScript / Prisma 7 Backend foundation (`GET /health` implemented) and the complete 29-table PostgreSQL schema and initial Prisma migration SQL (`backend/prisma/`). Live PostgreSQL 17 runtime migration verification is blocked locally until PostgreSQL 17 or Docker is installed. Operational `/api/v1/*` business endpoints and live Frontend API wiring remain pending implementation by the Backend team.
+> **Development Baseline Status:** Published to `main` as the approved PERN development baseline. Live PostgreSQL 17 migration verification and BD-11/BD-12 approval remain pending. This baseline is not yet production-database verified.
+>
+> - **Completed:** Legacy ASP.NET Core scaffold replaced with Node.js / Express 5 / TypeScript / Prisma 7 Backend foundation (`GET /health` implemented); complete 29-table PostgreSQL schema (`backend/prisma/schema.prisma`), PostgreSQL migration SQL (`backend/prisma/migrations/20261201000000_initial_wasla/migration.sql`), static schema parity verification (`npm run verify:schema`), Prisma validation, and Prisma Client generation; existing React Frontend preserved unchanged.
+> - **Pending Backend Team Verification:** PostgreSQL 17 runtime provisioning, applying migrations to an empty PostgreSQL 17 database (`prisma migrate deploy`), live schema catalog verification (`verify:schema -- --live`), `SQLSTATE` constraint probes, identity generation verification, PostgreSQL integration tests, and `/api/v1/*` business module implementation.
+> - **Owner Decisions Still Open:** `BD-11` (timestamp/timezone convention) and `BD-12` (collation/string equality), plus module-level business decisions in `docs/Backend-Migration-Plan/BUSINESS-DECISIONS-REGISTER.md`.
 
 ## Technology stack
 

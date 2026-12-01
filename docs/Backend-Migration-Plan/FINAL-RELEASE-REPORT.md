@@ -4,7 +4,9 @@
 **Repository:** `C:\Users\PC\Desktop\data-base-wasla`  
 **Active Migration Branch:** `feat/wasla-pern-postgres-migration`  
 **Target Release Branch:** `main` (`origin/main`)  
-**Overall Release Verdict:** **BLOCKED FROM `main` MERGE & PUSH** — Structural migration, cleanup, static schema conversion, Backend foundation checks, Frontend regression, and secret audit are **PASS**, while live PostgreSQL 17 runtime verification remains **BLOCKED** locally (PostgreSQL 17 and Docker are unavailable) and `BD-11`/`BD-12` remain unresolved.
+**Overall Release Verdict:** **PRE-AUTHORIZED DEVELOPMENT BASELINE AUDIT (NOT PRODUCTION-DATABASE VERIFIED)** — Structural migration, cleanup, static schema conversion, Backend foundation checks, Frontend regression, and secret audit are **PASS**. Live PostgreSQL 17 runtime verification remains **BLOCKED** locally (PostgreSQL 17 and Docker are unavailable) and `BD-11`/`BD-12` remain unresolved; the project owner subsequently authorized merging this verified development baseline to `main` for Backend team handover while keeping those runtime checks and owner decisions mandatory future gates (see [MAIN-INTEGRATION-REPORT.md](./MAIN-INTEGRATION-REPORT.md)).
+
+> Published to main as the approved PERN development baseline. Live PostgreSQL 17 migration verification and BD-11/BD-12 approval remain pending. This baseline is not yet production-database verified.
 
 ---
 

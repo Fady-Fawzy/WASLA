@@ -5,6 +5,13 @@
 **Target Stack:** PostgreSQL 17 (`dbo` schema) + Prisma `7.10.1` (`prisma.config.ts` + `@prisma/adapter-pg`)  
 **Scope:** Complete schema conversion only — **empty PostgreSQL database initialization; existing SQL Server record migration is excluded**.
 
+> **Development Baseline Status:** Published to main as the approved PERN development baseline. Live PostgreSQL 17 migration verification and BD-11/BD-12 approval remain pending. This baseline is not yet production-database verified.
+
+### Status Separation
+- **Completed:** PostgreSQL schema conversion artifacts (`prisma/schema.prisma`, `prisma.config.ts`), PostgreSQL migration SQL (`20261201000000_initial_wasla/migration.sql`), static schema parity verification (`npm run verify:schema`: PASS, 0 discrepancies), `prisma validate`, and `prisma generate`.
+- **Pending Backend Team Verification (NOT RUN / BLOCKED locally):** PostgreSQL 17 runtime provisioning, applying migrations to an empty PostgreSQL 17 database (`prisma migrate deploy`), live schema catalog verification (`verify:schema -- --live`), `SQLSTATE` constraint probes, identity generation verification, and integration tests requiring PostgreSQL.
+- **Owner Decisions Still Open:** `BD-11` (timestamp/timezone convention) and `BD-12` (collation/string equality) remain explicitly unresolved; provisional mappings in `schema.prisma` and `migration.sql` must not be treated as finalized production database semantics without owner approval.
+
 ---
 
 ## 1. Execution Status Summary (Generated vs. Validated vs. Runtime-Verified)
