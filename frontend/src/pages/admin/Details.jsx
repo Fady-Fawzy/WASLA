@@ -15,7 +15,7 @@ import {
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { Badge, DataTable, DetailText, Dialog, Facts, Progress } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -237,15 +237,19 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     availableActions = actions(r);
     body = (
       <>
-        <Badge>{r.status}</Badge>
-        <h3>{r.title}</h3>
+        <DrawerSummary
+          status={r.status}
+          extraBadges={r.priority === "High" && <Badge>{r.priority}</Badge>}
+          title={r.title}
+          meta={`${r.who} · ${dateText(r.date)}`}
+        />
         {r.kind === "transfer" && <TransferJourney db={db} row={r} />}
         <Facts
           textKeys={["Details", "Description", "Summary", "Notes"]}
           values={{
             "Entity / Requester": r.who,
             Submitted: dateText(r.date),
-            Priority: r.priority,
+            Priority: r.priority === "High" ? <Badge>{r.priority}</Badge> : r.priority,
             ...fields,
           }}
         />

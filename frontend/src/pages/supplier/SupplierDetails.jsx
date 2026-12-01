@@ -1,7 +1,7 @@
 // This file renders Supplier details drawers, multi-line offer submission and complaint forms.
 import { useRef, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Select } from "../../components/DashboardUI";
 import { addDays } from "../../services/api/mappers";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate } from "../../utils/dateFormat";
@@ -263,14 +263,29 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
   };
   const record = lookup[kind]?.find((item) => item.id === id || item.payRef === id);
 
+  const recordTitle = record?.displayRef ?? record?.payRef ?? record?.title ?? "Record unavailable";
+  const recordMeta = record
+    ? kind === "requests"
+      ? `${record.warehouseName} · Closes ${dateOf(record.closingDate)}`
+      : kind === "offers"
+        ? `${record.companyRequestRef} · ${money(record.totalAmount)}`
+        : kind === "payments"
+          ? `${money(record.amount)} · ${dateOf(record.date)}`
+          : kind === "complaints"
+            ? `${record.subject} · ${dateOf(record.sentDate)}`
+            : record.displayRef
+    : null;
+
   return (
-    <Dialog drawer title={record?.displayRef ?? record?.payRef ?? record?.title ?? "Record unavailable"} close={close}>
+    <Dialog drawer title={recordTitle} close={close}>
       <div className="ad-detail-body">
         {!record ? (
           <p className="ad-empty">This record is unavailable in your Supplier scope.</p>
         ) : (
           <>
-            {record.status && <Badge>{record.status}</Badge>}
+            {kind !== "conversations" && (
+              <DrawerSummary status={record.status} title={recordTitle} meta={recordMeta} />
+            )}
 
             {kind === "requests" && (
               <>

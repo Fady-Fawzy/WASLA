@@ -1,6 +1,6 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useState } from "react";
-import { Badge, DataTable, DetailText, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -364,13 +364,29 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
   }
 
   const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
+  const statusValue = record ? (record.status ?? record.decisionStatus) : null;
+  const summaryMeta = record
+    ? kind === "projects"
+      ? `${record.displayRef} · ${record.location}`
+      : kind === "requests"
+        ? `${record.displayRef} · ${dateOf(record.submissionDate)}`
+        : kind === "inspections"
+          ? `${record.displayRef} · ${dateOf(record.date)}`
+          : kind === "quotes"
+            ? `${record.displayRef} · ${money(record.proposedTotalAmount)}`
+            : kind === "complaints"
+              ? `${record.displayRef} · ${dateOf(record.sentDate)}`
+              : record.displayRef
+    : null;
   return (
     <>
       <Dialog title={title} close={close} drawer>
         <div className="ad-detail-body">
           {record ? (
             <>
-              {(record.status ?? record.decisionStatus) && <Badge>{record.status ?? record.decisionStatus}</Badge>}
+              {kind !== "conversations" && (
+                <DrawerSummary status={statusValue} title={title} meta={summaryMeta} />
+              )}
               {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
               {error && <p className="cl-error" role="alert">{error}</p>}
               <DetailContent

@@ -5,7 +5,7 @@ import {
   ArrowRight, Building2, CalendarDays, ChevronDown, ChevronRight,
   ClipboardList, FileCheck2, Mail, MessageSquareWarning, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
-import Conversation from "../../components/Conversation";
+import Conversation, { ContactThreads } from "../../components/Conversation";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
 import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
@@ -297,29 +297,21 @@ export function Messages({ data, open, apply }) {
           <Button onClick={() => open("newMessageForm")}><Plus size={18} aria-hidden="true" /> New message</Button>
         )}
       </header>
-      <div className="cl-messages-layout">
-        <Panel title="Direct contacts" icon={Mail}>
-          {thread && (
-            <Select
-              className="cl-thread-picker"
-              label="Choose conversation"
-              value={active}
-              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
-              onChange={setSelectedId}
-            />
-          )}
-          <ul className="cl-threads">
-            {data.conversations.map((item) => (
-              <li key={item.id}>
-                <button type="button" aria-pressed={item.id === active} onClick={() => setSelectedId(item.id)}>
-                  <b>{item.contact}</b><small>{item.title} · {item.role}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!data.conversations.length && <p className="ad-empty">You have no direct messages yet.</p>}
-        </Panel>
-        {thread && <Panel title={thread.title}><Conversation thread={thread} key={thread.id} apply={apply} /></Panel>}
+      <div className="ws-messenger-layout">
+        <ContactThreads
+          title="Direct contacts"
+          conversations={data.conversations}
+          activeId={active}
+          onSelect={setSelectedId}
+          pickerClass="cl-thread-picker"
+          listClass="cl-threads"
+          emptyText="You have no direct messages yet."
+        />
+        {thread && (
+          <section className="ad-panel ws-chat-panel" aria-label={thread.title}>
+            <Conversation thread={thread} key={thread.id} apply={apply} />
+          </section>
+        )}
       </div>
     </>
   );

@@ -1,5 +1,7 @@
 /* This stylesheet provides Engineer-specific field briefing, progress and scope styles. */
 
+.en-briefing > img.ws-briefing-bg { object-position: center 36%; }
+
 .en-briefing-copy > span {
   display: inline-flex;
   align-items: center;

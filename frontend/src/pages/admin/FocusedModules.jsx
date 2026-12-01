@@ -1,6 +1,7 @@
 // These views keep procurement and communication destinations focused on schema-aligned records.
 import { useEffect, useRef, useState } from "react";
-import Conversation from "../../components/Conversation";
+import { Mail } from "lucide-react";
+import Conversation, { initialsOf } from "../../components/Conversation";
 import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
 import { dateText, material, money } from "./operations";
@@ -159,34 +160,52 @@ export function MessageInbox({ db, profile, command, open }) {
     messages: selected.thread.map((m) => ({ ...m, author: m.from, receive: m.from !== profile.name })),
   };
   return (
-    <>
-      <Panel title="Message inbox">
+    <div className="ws-messenger-layout">
+      <Panel title="Message inbox" icon={Mail} className="ws-contacts-panel">
         <Filters filters={filters} rows={rows} search="Search messages" />
         <ul className="ad-inbox-list" aria-label="Conversations">
-          {filters.rows.map((m) => (
-            <li key={m.id}>
-              <button type="button" aria-pressed={active === m.id} onClick={() => { command({ action: "readMessage", id: m.id }); setActive(m.id); }}>
-                <span><b>{m.subject ?? m.name}</b><Badge>{m.status}</Badge></span>
-                <small>{m.from} → {m.to} · {formatDateTime(m.date)}</small><p>{m.body}</p>
-              </button>
-            </li>
-          ))}
+          {filters.rows.map((m) => {
+            const contact = m.from === profile.name ? m.to : m.from;
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  className="ws-thread-btn"
+                  aria-pressed={active === m.id}
+                  onClick={() => { command({ action: "readMessage", id: m.id }); setActive(m.id); }}
+                >
+                  <span className="ws-thread-avatar" aria-hidden="true">{initialsOf(contact)}</span>
+                  <span className="ws-thread-meta">
+                    <span className="ws-thread-top">
+                      <b>{contact}</b>
+                      <Badge>{m.status}</Badge>
+                    </span>
+                    <small className="ws-thread-preview">{m.subject ?? m.name} · {m.body}</small>
+                    <span className="ws-thread-role">{formatDateTime(m.date)}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
         {!filters.rows.length && <p className="ad-empty">No matching conversations.</p>}
       </Panel>
-      {selected ? (
-        <div ref={threadPanelRef} style={{ scrollMarginTop: "72px" }}>
-          <Panel title={selected.subject ?? selected.name} extra={<OpenLink onClick={() => open("message", selected.id)}>Message details</OpenLink>}>
-            <Conversation
-              key={selected.id}
-              thread={thread}
-              apply={(c) => command({ action: "sendMessage", id: selected.id, subject: c.values?.subject, text: c.values?.text })}
-            />
-          </Panel>
-        </div>
-      ) : (
-        <p className="ad-note" role="status">Choose a conversation to read and reply.</p>
-      )}
-    </>
+      <section ref={threadPanelRef} style={{ scrollMarginTop: "72px" }} className="ad-panel ws-chat-panel" aria-label={selected ? (selected.subject ?? selected.name) : "Conversation"}>
+        {selected ? (
+          <Conversation
+            key={selected.id}
+            thread={thread}
+            extra={<OpenLink onClick={() => open("message", selected.id)}>Message details</OpenLink>}
+            apply={(c) => command({ action: "sendMessage", id: selected.id, subject: c.values?.subject, text: c.values?.text })}
+          />
+        ) : (
+          <div className="ws-chat-placeholder" role="status">
+            <Mail size={26} aria-hidden="true" />
+            <strong>Choose a conversation</strong>
+            <p>Select a message thread from your inbox to read history and reply.</p>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

@@ -1,5 +1,7 @@
 /* This stylesheet provides Worker-specific single-task briefing and status styles. */
 
+.wk-briefing > img.ws-briefing-bg { object-position: 65% 62%; }
+
 .wk-briefing-copy > span {
   display: inline-flex;
   align-items: center;

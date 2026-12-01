@@ -1,5 +1,7 @@
 /* This stylesheet defines Supplier portal briefing cards, offer lines and responsive layout rules. */
 
+.sp-briefing > img.ws-briefing-bg { object-position: 70% 35%; }
+
 .sp-briefing-copy > span {
   display: inline-flex;
   align-items: center;
