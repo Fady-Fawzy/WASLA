@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageSearch, Plus } from "lucide-react";
-import Conversation from "../../components/Conversation";
+import Conversation, { ContactThreads } from "../../components/Conversation";
+import siteImage from "../../assets/construction-sunset.webp";
 import { Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -25,6 +26,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   return (
     <>
       <section className="ws-portal-briefing sp-briefing">
+        <img className="ws-briefing-bg" src={siteImage} width="1280" height="853" alt="" fetchPriority="high" />
         <div className="sp-briefing-copy">
           <span>{account.displayRef} · Approved vendor</span>
           <h1>Welcome, {account.name}</h1>
@@ -245,33 +247,18 @@ export function Messages({ data, apply, open }) {
           </button>
         )}
       </header>
-      <div className="ws-portal-messages">
-        <Panel title="Administrator contacts" icon={Mail}>
-          {thread && (
-            <Select
-              className="ws-portal-thread-picker"
-              label="Choose conversation"
-              value={active}
-              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
-              onChange={setSelectedId}
-            />
-          )}
-          <ul className="ws-portal-threads">
-            {data.conversations.map((item) => (
-              <li key={item.id}>
-                <button type="button" aria-pressed={item.id === active} onClick={() => setSelectedId(item.id)}>
-                  <b>{item.contact}</b>
-                  <small>{item.title} · {item.role}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!data.conversations.length && <p className="ad-empty">No direct messages yet.</p>}
-        </Panel>
+      <div className="ws-messenger-layout">
+        <ContactThreads
+          title="Administrator contacts"
+          conversations={data.conversations}
+          activeId={active}
+          onSelect={setSelectedId}
+          emptyText="No direct messages yet."
+        />
         {thread && (
-          <Panel title={`${thread.contact} · ${thread.title}`}>
+          <section className="ad-panel ws-chat-panel" aria-label={`${thread.contact} · ${thread.title}`}>
             <Conversation thread={thread} key={thread.id} apply={apply} />
-          </Panel>
+          </section>
         )}
       </div>
     </>

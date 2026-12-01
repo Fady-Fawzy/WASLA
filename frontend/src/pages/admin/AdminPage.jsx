@@ -433,11 +433,11 @@ function AdminPreviewShell({ auth }) {
           {!overview && !accountSection && (
             <div className="ad-page-line">
               <span>
-                <i />
+                <i aria-hidden="true" />
                 Operations workspace
               </span>
               <time dateTime={day()}>
-                <CalendarDays size={14} />
+                <CalendarDays size={14} aria-hidden="true" />
                 {dateText(day())}
               </time>
             </div>
@@ -550,7 +550,7 @@ function AdminPreviewShell({ auth }) {
       )}
       {!selection && (
         <div role="status" className={notice ? "ad-toast" : "ad-sr"}>
-          {notice && <CheckCheck size={16} />}
+          {notice && <CheckCheck size={16} aria-hidden="true" />}
           {notice}
         </div>
       )}

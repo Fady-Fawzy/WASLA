@@ -1,5 +1,7 @@
 /* This stylesheet defines Supplier portal briefing cards, offer lines and responsive layout rules. */
 
+.sp-briefing > img.ws-briefing-bg { object-position: 70% 35%; }
+
 .sp-briefing-copy > span {
   display: inline-flex;
   align-items: center;
@@ -11,8 +13,15 @@
 .sp-briefing-copy > span::before { content: ""; width: 20px; height: 2px; background: var(--copper); }
 .sp-briefing-copy h1 { margin: 10px 0; color: var(--nav-text); }
 .sp-briefing-copy p { max-width: 50ch; margin-bottom: 14px; color: var(--nav-dim); font-size: 13px; }
-.sp-briefing .ad-secondary { background: transparent; border-color: #ffffff44; color: var(--nav-text); }
-.sp-briefing .ad-secondary:hover { background: var(--nav-hover); }
+.sp-briefing .ad-secondary {
+  background: rgb(255 255 255 / 6%);
+  border-color: #ffffff4d;
+  color: var(--nav-text);
+}
+.sp-briefing .ad-secondary:hover:not(:disabled) {
+  background: var(--nav-hover);
+  border-color: #ffffff80;
+}
 
 .sp-overview-grid {
   display: grid;
@@ -37,8 +46,9 @@
 .sp-readonly-note {
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--paper);
+  border-inline-start: 3px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 12px;
 }

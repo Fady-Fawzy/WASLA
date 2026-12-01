@@ -454,6 +454,21 @@ export function DetailText({ title, children, className = "" }) {
   );
 }
 
+export function DrawerSummary({ status, extraBadges, title, meta }) {
+  return (
+    <div className="ws-drawer-summary">
+      {(status || extraBadges) && (
+        <div className="ws-drawer-summary-tags">
+          {status && <Badge>{status}</Badge>}
+          {extraBadges}
+        </div>
+      )}
+      {title && <h3>{title}</h3>}
+      {meta && <p className="ws-drawer-summary-meta">{meta}</p>}
+    </div>
+  );
+}
+
 export function Facts({ values, textKeys = [] }) {
   return (
     <dl className="ad-facts">

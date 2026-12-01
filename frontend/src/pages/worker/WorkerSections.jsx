@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
-import Conversation from "../../components/Conversation";
+import Conversation, { ContactThreads } from "../../components/Conversation";
+import siteImage from "../../assets/construction-sunset.webp";
 import { Badge, DataTable, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
@@ -40,6 +41,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
   return (
     <>
       <section className="ws-portal-briefing wk-briefing">
+        <img className="ws-briefing-bg" src={siteImage} width="1280" height="853" alt="" fetchPriority="high" />
         <div className="wk-briefing-copy">
           <span>{account.displayRef} · Field execution</span>
           <h1>Welcome, {account.name}</h1>
@@ -118,10 +120,10 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               <Facts
                 values={{
                   Task: `${task.displayRef} · ${task.name}`,
-                  Status: task.taskStatus,
+                  Status: <Badge>{task.taskStatus}</Badge>,
                   Project: `${task.projectRef} · ${task.projectName}`,
                   Location: task.projectLocation,
-                  "Project status": task.projectStatus,
+                  "Project status": <Badge>{task.projectStatus}</Badge>,
                   "Task supervisor": task.supervisorName,
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),
@@ -296,37 +298,18 @@ export function Messages({ data, apply, open }) {
           </button>
         )}
       </header>
-      <div className="ws-portal-messages">
-        <Panel title="Supervisor contacts" icon={Mail}>
-          {thread && (
-            <Select
-              className="ws-portal-thread-picker"
-              label="Choose conversation"
-              value={active}
-              options={data.conversations.map((item) => ({ value: item.id, label: `${item.contact} · ${item.title}` }))}
-              onChange={setSelectedId}
-            />
-          )}
-          <ul className="ws-portal-threads">
-            {data.conversations.map((item) => (
-              <li key={item.id}>
-                <button type="button" aria-pressed={item.id === active} onClick={() => setSelectedId(item.id)}>
-                  <b>{item.contact}</b>
-                  <small>{item.title} · {item.role}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!data.conversations.length && (
-            <p className="ad-empty">
-              {data.recipients.length ? "Start a conversation with your supervisor using the button above." : "Messaging is available once a task is assigned."}
-            </p>
-          )}
-        </Panel>
+      <div className="ws-messenger-layout">
+        <ContactThreads
+          title="Supervisor contacts"
+          conversations={data.conversations}
+          activeId={active}
+          onSelect={setSelectedId}
+          emptyText={data.recipients.length ? "Start a conversation with your supervisor using the button above." : "Messaging is available once a task is assigned."}
+        />
         {thread && (
-          <Panel title={`${thread.contact} · ${thread.title}`}>
+          <section className="ad-panel ws-chat-panel" aria-label={`${thread.contact} · ${thread.title}`}>
             <Conversation thread={thread} key={thread.id} apply={apply} />
-          </Panel>
+          </section>
         )}
       </div>
     </>

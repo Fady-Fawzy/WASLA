@@ -2,6 +2,8 @@
 :is(.ad-app, .ws-app) .ad-dialog-head > h2 {
   flex: 1;
   min-width: 0;
+  font-size: 18px;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -40,7 +42,7 @@
 :is(.ad-app, .ws-app) .ad-detail-body .ad-facts > div {
   display: grid;
   grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr);
-  align-items: start;
+  align-items: center;
   gap: 6px 16px;
   padding-block: 10px;
   font-size: 13px;
@@ -51,7 +53,7 @@
   overflow-wrap: anywhere;
 }
 
-:is(.ad-app, .ws-app) .ad-detail-body .ad-facts dd { text-align: end; }
+:is(.ad-app, .ws-app) .ad-detail-body .ad-facts dd { text-align: end; color: var(--ink); font-weight: 500; }
 
 /* Narrative fields need the full line, rather than a compact value column. */
 :is(.ad-app, .ws-app) .ad-detail-body .ad-facts > .ad-fact-text {
@@ -82,8 +84,8 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 :is(.ad-app, .ws-app) .ad-detail-body > h3 { margin-block-start: 8px; }
@@ -97,5 +99,272 @@
 }
 :is(.ad-app, .ws-app) .ad-progress > span { flex: none; white-space: nowrap; }
 
-:is(.ad-app, .ws-app) .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); }
+:is(.ad-app, .ws-app) .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
 :is(.ad-app, .ws-app) .ws-detail-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Elevated architectural detail drawer across Admin and all role portals. */
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) {
+  background: var(--paper);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)::backdrop {
+  background: rgb(37 45 48 / 24%);
+  backdrop-filter: blur(4px);
+}
+@media (min-width: 651px) {
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) {
+    margin: 12px;
+    margin-inline-start: auto;
+    width: min(552px, calc(100vw - 24px));
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 24px 64px rgb(16 28 36 / 26%), 0 4px 16px rgb(16 28 36 / 10%);
+  }
+}
+
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head {
+  background: linear-gradient(135deg, var(--charcoal) 0%, #2d383c 100%);
+  color: var(--nav-text);
+  border-bottom: 2px solid var(--copper);
+  padding: 18px 20px;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > h2 {
+  color: var(--nav-text);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 18%);
+  color: var(--nav-text);
+  border-radius: var(--radius-sm);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon:hover {
+  background: rgb(255 255 255 / 16%);
+  border-color: var(--copper);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon:focus-visible {
+  outline-color: var(--nav-focus);
+}
+
+:is(.ad-app, .ws-app) dialog.ad-drawer > .ad-detail-body {
+  padding: 20px;
+  gap: 14px;
+  background: var(--paper);
+}
+
+:is(.ad-app, .ws-app) .ws-drawer-summary {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: inset 4px 0 0 var(--copper), var(--shadow-panel);
+}
+:is(.ad-app, .ws-app):dir(rtl) .ws-drawer-summary {
+  padding: 16px 20px 16px 18px;
+  box-shadow: inset -4px 0 0 var(--copper), var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) .ws-drawer-summary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:is(.ad-app, .ws-app) .ws-drawer-summary h3 {
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+:is(.ad-app, .ws-app) .ws-drawer-summary-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-facts {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 4px 16px;
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-facts > div:last-child {
+  border-bottom: 0;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-facts > .ad-fact-text {
+  margin: 6px 0 10px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  box-shadow: inset 3px 0 0 var(--copper);
+}
+:is(.ad-app, .ws-app):dir(rtl) dialog.ad-drawer .ad-detail-body .ad-facts > .ad-fact-text {
+  padding: 12px 16px 12px 14px;
+  box-shadow: inset -3px 0 0 var(--copper);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-detail-section {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  gap: 4px;
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-bottom: 0;
+  border-radius: var(--radius-xs);
+  font-weight: 500;
+  color: var(--muted);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button:hover:not([aria-pressed="true"]) {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step {
+  border: 1px solid var(--line);
+  border-inline-start: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 13px 16px 13px 18px;
+  box-shadow: inset 4px 0 0 var(--copper), var(--shadow-panel);
+}
+:is(.ad-app, .ws-app):dir(rtl) dialog.ad-drawer .ad-detail-body .ws-next-step {
+  padding: 13px 18px 13px 16px;
+  box-shadow: inset -4px 0 0 var(--copper), var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body :is(.ws-progress-pair, .en-progress-pair) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  gap: 8px;
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body :is(.ws-progress-pair, .en-progress-pair) > small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-link:hover {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+  box-shadow: var(--shadow-card-hover);
+  text-decoration: none;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-portal-form,
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .en-worker-assign {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > h3 {
+  margin-top: 4px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-app, .ws-app) {
+    --ws-sheet-x: 28px;
+  }
+  :is(.ad-app, .ws-app):dir(rtl) {
+    --ws-sheet-x: -28px;
+  }
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] {
+    animation: ws-sheet-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open]::backdrop {
+    animation: ws-backdrop-enter 200ms ease-out;
+  }
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] > .ad-detail-body > * {
+    animation: ws-drawer-item-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] > .ad-detail-body > *:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] > .ad-detail-body > *:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  @keyframes ws-sheet-enter {
+    from {
+      opacity: 0;
+      transform: translateX(var(--ws-sheet-x, 28px)) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes ws-backdrop-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes ws-drawer-item-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

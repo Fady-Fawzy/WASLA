@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -609,14 +609,36 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
   };
   const record = lookup[kind]?.find((item) => item.id === id);
 
+  const recordTitle = record ? (record.title ?? record.name ?? record.description ?? record.displayRef) : "Record unavailable";
+  const recordMeta = record
+    ? kind === "projects"
+      ? `${record.displayRef} · ${record.location}`
+      : kind === "tasks"
+        ? `${record.displayRef} · Due ${dateOf(record.deadlineDate)}`
+        : kind === "inspections"
+          ? `${record.displayRef} · ${record.location}`
+          : kind === "materialRequests"
+            ? `${record.displayRef} · Needed ${dateOf(record.neededByDate)}`
+            : kind === "transfers"
+              ? `${record.displayRef} · ${dateOf(record.date)}`
+              : record.displayRef
+    : null;
+
   return (
-    <Dialog drawer title={record ? (record.title ?? record.name ?? record.description ?? record.displayRef) : "Record unavailable"} close={close}>
+    <Dialog drawer title={recordTitle} close={close}>
       <div className="ad-detail-body">
         {!record ? (
           <p className="ad-empty">This record is unavailable in your assigned Engineer scope.</p>
         ) : (
           <>
-            {record.status && <Badge>{record.status}</Badge>}
+            {kind !== "conversations" && (
+              <DrawerSummary
+                status={record.status}
+                extraBadges={record.priority === "High" && <Badge>{record.priority}</Badge>}
+                title={recordTitle}
+                meta={recordMeta}
+              />
+            )}
             {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
             {error && <p className="cl-error" role="alert">{error}</p>}
 

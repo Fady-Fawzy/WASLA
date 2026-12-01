@@ -186,7 +186,7 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
       <div className="ad-top-actions">
         {messagesTo && <Link className="ad-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
         <button type="button" className="ad-icon ad-bell" aria-label={activityLabel} aria-haspopup="dialog" onClick={onActivity}>
-          <Bell size={18} aria-hidden="true" />{hasActivity && <i />}
+          <Bell size={18} aria-hidden="true" />{hasActivity && <i aria-hidden="true" />}
         </button>
         <details ref={profileRef} className="ad-profile"
           onKeyDown={(event) => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); } }}

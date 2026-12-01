@@ -1,7 +1,7 @@
 // This file renders Worker task inspection details and direct supervisor message composition.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DetailText, Dialog, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DetailText, Dialog, DrawerSummary, Facts, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
@@ -91,7 +91,11 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
             <p className="ad-empty">Only your single currently assigned task is accessible in this workspace.</p>
           ) : (
             <>
-              <Badge>{task.taskStatus}</Badge>
+              <DrawerSummary
+                status={task.taskStatus}
+                title={task.name}
+                meta={`${task.displayRef} · ${task.projectName}`}
+              />
               {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
               {error && <p className="cl-error" role="alert">{error}</p>}
               <Facts
@@ -99,7 +103,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                   Task: `${task.displayRef} · ${task.name}`,
                   Project: `${task.projectRef} · ${task.projectName}`,
                   Location: task.projectLocation,
-                  "Project status": task.projectStatus,
+                  "Project status": <Badge>{task.projectStatus}</Badge>,
                   "Task supervisor": task.supervisorName,
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),
@@ -133,7 +137,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                     </button>
                   )}
                   {data.recipients.length > 0 && (
-                    <button type="button" className="ad-secondary" onClick={() => open("newMessageForm", undefined, true)}>
+                    <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm", undefined, true)}>
                       Message supervisor
                     </button>
                   )}

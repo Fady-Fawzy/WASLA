@@ -1,5 +1,7 @@
 /* This stylesheet provides Engineer-specific field briefing, progress and scope styles. */
 
+.en-briefing > img.ws-briefing-bg { object-position: center 36%; }
+
 .en-briefing-copy > span {
   display: inline-flex;
   align-items: center;
@@ -11,8 +13,15 @@
 .en-briefing-copy > span::before { content: ""; width: 20px; height: 2px; background: var(--copper); }
 .en-briefing-copy h1 { margin: 10px 0; color: var(--nav-text); }
 .en-briefing-copy p { max-width: 48ch; margin-bottom: 18px; color: var(--nav-dim); font-size: 13px; }
-.en-briefing .ad-secondary { background: transparent; border-color: #ffffff44; color: var(--nav-text); }
-.en-briefing .ad-secondary:hover { background: var(--nav-hover); }
+.en-briefing .ad-secondary {
+  background: rgb(255 255 255 / 6%);
+  border-color: #ffffff4d;
+  color: var(--nav-text);
+}
+.en-briefing .ad-secondary:hover:not(:disabled) {
+  background: var(--nav-hover);
+  border-color: #ffffff80;
+}
 
 .en-overview-grid {
   display: grid;
@@ -35,27 +44,29 @@
   font-size: 12px;
   font-weight: 600;
 }
-.en-action-list { margin: 0 16px; padding: 0; list-style: none; }
+.en-action-list { margin: 0 14px; padding: 0; list-style: none; }
 .en-action-list li + li { border-top: 1px solid var(--line); }
 .en-action-list button {
   width: 100%;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 12px 2px;
+  padding: 12px 8px;
   text-align: start;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms ease;
 }
+.en-action-list button:hover { background: var(--surface-subtle); }
 .en-action-list button:hover strong { text-decoration: underline; }
 .en-action-icon {
   display: grid;
   place-items: center;
-  width: 33px;
+  width: 36px;
   height: 36px;
   color: var(--accent);
   background: var(--sand);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
 }
 .en-action-list strong { display: block; margin-block: 2px; font-size: 14px; line-height: 1.35; }
 .en-expand-actions {
@@ -81,11 +92,17 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  padding: 14px;
+  padding: 15px;
   border: 1px solid var(--line);
-  border-top: 3px solid var(--ink);
-  border-radius: 10px;
+  border-top: 3px solid var(--copper);
+  border-radius: var(--radius-md);
   background: var(--surface);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.en-project:hover {
+  border-color: var(--control-border);
+  border-top-color: var(--accent);
+  box-shadow: var(--shadow-card-hover);
 }
 .en-project header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 .en-project h3 { font-size: 16px; }
@@ -95,36 +112,40 @@
 .en-project dd { margin: 2px 0 0; font-size: 12px; font-weight: 600; }
 
 .en-proposed-tag {
-  padding: 6px 9px;
-  border: 1px solid #eed6af;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-xs);
   background: var(--warning-bg);
   color: var(--warning-text);
   font-size: 12px;
   font-weight: 600;
 }
 .en-readonly-note {
-  padding: 8px 11px;
+  padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--paper);
+  border-inline-start: 3px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 12px;
 }
 .en-form-note {
   padding: 9px 11px;
   border-inline-start: 3px solid var(--accent);
+  border-radius: var(--radius-xs);
   background: var(--paper);
   color: var(--ink);
   font-size: 12px;
 }
 .en-overdue-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   margin-inline-start: 6px;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--warning-bg);
-  color: var(--warning-text);
+  padding: 2px 8px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-xs);
+  background: var(--danger-bg);
+  color: var(--danger-text);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;

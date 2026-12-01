@@ -5,9 +5,10 @@
   --signin-ink: #253137;
   --signin-muted: #5d5a52;
   --signin-line: #d8d1c5;
+  --signin-control: #aba497;
   --signin-field: #fffdf8;
   --signin-accent: #9a4128;
-  --signin-error: #a12d26;
+  --signin-error: #872f20;
   --signin-frame: clamp(16px, 2vw, 32px);
   --auth-transition: 260ms cubic-bezier(0.25, 0.75, 0.25, 1);
 
@@ -139,10 +140,10 @@ html:has(.signin-page) {
 
 .signin-header h1 {
   margin: 0 0 10px;
-  font-size: clamp(44px, 4.7vw, 68px);
+  font-size: clamp(40px, 4.4vw, 62px);
   font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.065em;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
@@ -179,11 +180,11 @@ html:has(.signin-page) {
   gap: 12px;
   min-height: 54px;
   padding-inline: 14px 4px;
-  border: 1px solid #93897c;
-  border-radius: 4px;
+  border: 1px solid var(--signin-control);
+  border-radius: 8px;
   background: var(--signin-field);
   color: var(--signin-muted);
-  transition: border-color 150ms ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .input-shell:hover {
@@ -293,8 +294,8 @@ html:has(.signin-page) {
   content: "";
   width: 18px;
   height: 18px;
-  border: 1.5px solid #93897c;
-  border-radius: 4px;
+  border: 1.5px solid var(--signin-control);
+  border-radius: 5px;
   background: var(--signin-field);
   transition: background-color 140ms ease, border-color 140ms ease;
 }
@@ -365,13 +366,14 @@ html:has(.signin-page) {
   gap: 10px;
   width: 100%;
   min-height: 54px;
-  padding-inline: 16px;
+  padding-inline: 18px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--signin-accent);
   color: #fffdf8;
   font-weight: 600;
-  transition: background-color 150ms ease;
+  box-shadow: 0 2px 6px rgb(37 45 48 / 16%);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .signin-button > svg:not(.signin-spinner) {
@@ -406,8 +408,10 @@ html:has(.signin-page) {
 
 .signin-notice:not(:empty) {
   margin-block-start: 14px;
-  padding: 10px 12px;
+  padding: 11px 14px;
+  border: 1px solid #dfd3c3;
   border-inline-start: 3px solid var(--signin-accent);
+  border-radius: 8px;
   background: #eee4d7;
   color: var(--signin-ink);
   font-size: 14px;
@@ -415,8 +419,9 @@ html:has(.signin-page) {
 }
 
 .signin-notice--error:not(:empty) {
-  border-color: var(--signin-error);
-  background: #f3e4de;
+  border-color: #efc8be;
+  border-inline-start-color: var(--signin-error);
+  background: #fff2ef;
   color: var(--signin-error);
 }
 
@@ -534,7 +539,8 @@ html:has(.signin-page) {
     height: auto;
     margin: var(--signin-frame);
     z-index: 1;
-    border-radius: 5px;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgb(23 31 39 / 12%);
   }
 
   .branding-photo img[data-mode="sign-in"] {
@@ -565,10 +571,10 @@ html:has(.signin-page) {
 
   .branding-caption h2 {
     margin: 0 0 12px;
-    font-size: clamp(30px, 3.65vw, 60px);
+    font-size: clamp(30px, 3.5vw, 54px);
     font-weight: 600;
     line-height: 1.12;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.025em;
   }
 
   .branding-caption p {
