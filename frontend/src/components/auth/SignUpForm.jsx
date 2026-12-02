@@ -222,8 +222,11 @@ export default function SignUpForm({ onSubmit }) {
   }
 
   return (
-    <form className="signup-form" noValidate onSubmit={handleSubmit} onInput={handleInput}>
+    <form className="signup-form" data-step={step} noValidate onSubmit={handleSubmit} onInput={handleInput}>
       <header className="signin-header">
+        <div className="signup-progress" aria-hidden="true">
+          <span data-progress={choosingType ? "1" : "2"} />
+        </div>
         <p className="signup-step">Step {choosingType ? "1" : "2"} of 2</p>
         <h1 id="signup-heading" tabIndex={-1} ref={headingRef}>
           {choosingType ? "Choose your account type" : isApplicant ? "Your job application" : "Your details"}
@@ -264,7 +267,9 @@ export default function SignUpForm({ onSubmit }) {
                 aria-label={label}
                 required
               />
-              <Icon size={21} aria-hidden="true" />
+              <span className="signup-type-icon" aria-hidden="true">
+                <Icon size={20} />
+              </span>
               <span>
                 <strong>{label}</strong>
                 <span className="signup-type-description" id={`signup-type-${value}`}>{description}</span>

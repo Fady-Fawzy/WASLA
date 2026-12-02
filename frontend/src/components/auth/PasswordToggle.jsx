@@ -12,7 +12,7 @@ export default function PasswordToggle({ visible, onToggle, disabled, label = "p
       onClick={onToggle}
       disabled={disabled}
     >
-      <Icon size={18} aria-hidden="true" />
+      <Icon size={18} className="password-toggle-icon" aria-hidden="true" />
     </button>
   );
 }

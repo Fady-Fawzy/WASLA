@@ -123,6 +123,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
       <header className="signin-header">
+        <p className="auth-eyebrow">Workspace access</p>
         <h1 id="signin-heading" tabIndex={-1}>Sign in</h1>
         <p>Use your email to access WASLA.</p>
       </header>
