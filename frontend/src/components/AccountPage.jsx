@@ -1,9 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, useBlocker, useLocation } from "react-router";
-import { ArrowRight, BadgeCheck, Camera, Check, KeyRound, RotateCcw, Settings2, UserRound } from "lucide-react";
+import { ArrowRight, BadgeCheck, Camera, Check, KeyRound, Moon, RotateCcw, Settings2, UserRound } from "lucide-react";
 import { FIELD_LIMITS as limits } from "../services/schema/waslaSchema";
 import { dateText, money } from "../pages/admin/operations";
 import { AccountExitContext } from "../hooks/useAccountExit";
+import { getTheme, setTheme, subscribeTheme } from "../utils/theme";
 import { Dialog } from "./DashboardUI";
 import "./AccountPage.css";
 
@@ -154,16 +155,32 @@ function ProfileEditor({ model }) {
 
 function AccountSettings({ model, search }) {
   const [feedback, setFeedback] = useState("");
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, getTheme);
   function change(home, message) {
     try { model.setHomeActivity(home); setFeedback(message); }
     catch { setFeedback("Your browser could not save this preference."); }
   }
+  function changeTheme(dark) {
+    const next = setTheme(dark ? "dark" : "light");
+    setFeedback(next === "dark" ? "Dark mode enabled across WASLA." : "Light mode enabled across WASLA.");
+  }
+  function restoreDefaults() {
+    setTheme("light");
+    change(true, "Default preferences restored.");
+  }
   return <div className="acct-sheet acct-settings">
     <section><h2>Workspace preferences</h2>
+      <label className="acct-toggle">
+        <span>
+          <strong className="acct-toggle-title"><Moon size={15} aria-hidden="true" /> Dark mode</strong>
+          <small>Switch every WASLA page and portal to a dark charcoal palette.</small>
+        </span>
+        <input type="checkbox" checked={theme === "dark"} onChange={e => changeTheme(e.target.checked)} />
+      </label>
       <label className="acct-toggle"><span><strong>{model.role === "Administrator" ? "Overview briefing" : "Overview activity"}</strong><small>Show this section on your overview in this tab.</small></span>
         <input type="checkbox" checked={model.showHomeActivity} onChange={e => change(e.target.checked, "Preference saved.")} />
       </label>
-      <button type="button" className="ad-secondary" disabled={model.showHomeActivity} onClick={() => change(true, "Default preference restored.")}><RotateCcw size={15} aria-hidden="true" /> Restore default</button>
+      <button type="button" className="ad-secondary" disabled={model.showHomeActivity && theme === "light"} onClick={restoreDefaults}><RotateCcw size={15} aria-hidden="true" /> Restore default</button>
       <span className="acct-status" role="status">{feedback}</span>
     </section>
     <section><KeyRound size={22} aria-hidden="true" /><h2>Password &amp; security</h2>

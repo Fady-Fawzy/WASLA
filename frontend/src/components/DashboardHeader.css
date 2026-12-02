@@ -381,6 +381,13 @@ header.ad-top .ad-icon.ws-phone-search, header.ad-top .ad-icon.ad-menu,
   display: block;
   mix-blend-mode: multiply;
 }
+html[data-theme="dark"] .ad-brand img,
+html[data-theme="dark"] .ad-top .ws-phone-logo {
+  mix-blend-mode: normal;
+  background: #f5f2eb;
+  border-radius: 8px;
+  padding: 3px 6px;
+}
 .ad-brand span {
   border-inline-start: 1px solid var(--line);
   padding-inline-start: 12px;

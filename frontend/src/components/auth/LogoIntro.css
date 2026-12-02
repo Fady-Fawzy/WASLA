@@ -113,3 +113,14 @@
     transition: none !important;
   }
 }
+
+html[data-theme="dark"] .logo-intro::after {
+  background: #14191b;
+}
+
+html[data-theme="dark"] .intro-art {
+  mix-blend-mode: normal;
+  background: #f5f2eb;
+  border-radius: 10px;
+  padding: 2px 6px;
+}

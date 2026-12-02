@@ -246,32 +246,6 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
           <p className="ad-empty">No upcoming inspections scheduled.</p>
         </section>
       )}
-
-      <section aria-label="Workspace sections" className="ad-panel ad-mobile-directory">
-        <header className="ad-panel-head">
-          <h2><Layers3 size={18} aria-hidden="true" /> Workspace sections</h2>
-        </header>
-        <nav aria-label="Admin sections" className="ad-mobile-dir-list">
-          {groups.filter(([group]) => group !== "Main" && can(profile, group)).map(([group, Icon, links]) => (
-            <details key={group}>
-              <summary>
-                <span className="ad-mobile-dir-icon"><Icon size={17} aria-hidden="true" /></span>
-                <span className="ad-mobile-dir-title">{group}</span>
-                <span className="ad-mobile-dir-count">{links.length}</span>
-                <ChevronDown className="ad-mobile-dir-chevron" size={16} aria-hidden="true" />
-              </summary>
-              <div className="ad-mobile-dir-links">
-                {links.map((label) => (
-                  <Link key={label} to={adminPath(label)}>
-                    <span>{label}</span>
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </Link>
-                ))}
-              </div>
-            </details>
-          ))}
-        </nav>
-      </section>
     </div>
   );
 }

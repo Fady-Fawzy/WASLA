@@ -468,3 +468,31 @@
     background: Highlight;
   }
 }
+
+html[data-theme="dark"] .signup-error-summary {
+  border-color: rgb(244 155 144 / 38%);
+  background: rgb(217 87 72 / 16%);
+  color: var(--signin-error);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 32%);
+}
+
+html[data-theme="dark"] .signup-type:is(:hover, :has(:checked)) {
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+html[data-theme="dark"] .signup-type:has(:checked) {
+  background: rgb(224 125 94 / 16%);
+}
+
+html[data-theme="dark"] .signup-back:hover:not(:disabled) {
+  background: #22292d;
+}
+
+html[data-theme="dark"] .signin-page .ws-select-menu {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 28%);
+}
+
+html[data-theme="dark"] .signin-page .ws-select-option[aria-selected="true"] {
+  background: rgb(224 125 94 / 18%);
+  color: var(--signin-accent);
+}
