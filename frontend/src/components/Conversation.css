@@ -454,8 +454,9 @@ html[data-theme="dark"] .ws-chat-stage {
   }
   .cl-conversation .ws-chat-filter button {
     flex: 0 0 auto;
-    min-height: 36px;
-    padding: 5px 9px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 11px;
   }
   .ws-chat-stage {
     padding: 12px;
