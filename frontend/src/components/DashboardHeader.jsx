@@ -1,9 +1,41 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
-import { Bell, ChevronDown, ChevronRight, Mail, Menu, Search, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Bell, ChevronDown, ChevronRight, Mail, Menu, Moon, Search, Sun, X } from "lucide-react";
 import { useAccountExit } from "../hooks/useAccountExit";
+import { getTheme, setTheme, subscribeTheme } from "../utils/theme";
 import logo from "../assets/wasla-auth-logo.webp";
+import logoDark from "../assets/wasla-auth-logo-dark.webp";
 import "./DashboardHeader.css";
+
+function QuickThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, getTheme);
+  const reduced = useReducedMotion();
+  const isDark = theme === "dark";
+  return (
+    <button
+      type="button"
+      className="ad-icon ws-theme-toggle"
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-pressed={isDark}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={theme}
+          className="ws-theme-toggle-icon"
+          initial={reduced ? false : { opacity: 0, rotate: isDark ? -40 : 40, scale: 0.7 }}
+          animate={{ opacity: 1, rotate: 0, scale: 1 }}
+          exit={reduced ? undefined : { opacity: 0, rotate: isDark ? 40 : -40, scale: 0.7 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
+}
 
 function WorkspaceSearch({ getRows, open, limit }) {
   const [query, setQuery] = useState(""),
@@ -118,7 +150,7 @@ function WorkspaceSearch({ getRows, open, limit }) {
             {results.length ? (
               results.map((r) => (
                 <button key={r[0] + ":" + r[1]} type="button" onClick={() => choose(r)}>
-                  <strong>{r[1]}</strong>
+                  <strong>{r[3] ?? r[1]}</strong>
                   <small>{r[2]}</small>
                 </button>
               ))
@@ -133,10 +165,11 @@ function WorkspaceSearch({ getRows, open, limit }) {
 }
 
 export function WorkspaceBrand({ role, home, close }) {
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
     <header className="ad-brand">
       <Link to={home} onClick={close} aria-label={"WASLA " + role + " overview"}>
-        <img src={logo} width="108" height="72" alt="" />
+        <img src={theme === "dark" ? logoDark : logo} width="108" height="72" alt="" />
         <span>{role}<br />workspace</span>
       </Link>
       {close && <button type="button" className="ad-nav-close" onClick={close} aria-label="Close navigation"><X size={19} aria-hidden="true" /></button>}
@@ -173,9 +206,10 @@ export function PortalAccountMenu({ pathFor, accounts, currentId, onSwitch, onSi
 
 export default function DashboardHeader({ workspace, home, title, getRows, open, searchLimit = 10,
   onNavigation, messagesTo, activityLabel, onActivity, hasActivity, profile, profileLabel, profileRef, children }) {
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
     <header className="ad-top">
-      <img className="ws-phone-logo" src={logo} alt="WASLA" width="46" height="38" />
+      <img className="ws-phone-logo" src={theme === "dark" ? logoDark : logo} alt="WASLA" width="46" height="38" />
       <button type="button" className="ad-icon ad-menu" aria-label="Open navigation" onClick={onNavigation}>
         <Menu size={20} aria-hidden="true" />
       </button>
@@ -184,6 +218,7 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
       </nav>
       <WorkspaceSearch getRows={getRows} open={open} limit={searchLimit} />
       <div className="ad-top-actions">
+        <QuickThemeToggle />
         {messagesTo && <Link className="ad-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
         <button type="button" className="ad-icon ad-bell" aria-label={activityLabel} aria-haspopup="dialog" onClick={onActivity}>
           <Bell size={18} aria-hidden="true" />{hasActivity && <i aria-hidden="true" />}

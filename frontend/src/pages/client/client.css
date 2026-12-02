@@ -73,6 +73,8 @@
 .cl-app[data-collapsed="true"] .cl-sidebar .ad-brand img { width: 45px; }
 .cl-app[data-collapsed="true"] .cl-sidebar :is(.cl-nav-group a, .cl-collapse) { justify-content: center; }
 .cl-app[data-collapsed="true"] .cl-collapse svg { transform: rotate(180deg); }
+.cl-collapse:dir(rtl) svg { transform: scaleX(-1); }
+.cl-app[data-collapsed="true"] .cl-collapse:dir(rtl) svg { transform: none; }
 .cl-avatar {
   display: grid;
   flex: none;
@@ -277,7 +279,9 @@
 .cl-project {
   position: relative;
   overflow: hidden;
-  display: grid;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
   padding: 17px 15px 15px;
@@ -285,6 +289,10 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.cl-project > .ad-link:last-child {
+  margin-top: auto;
+  padding-top: 4px;
 }
 .cl-project::before {
   content: "";
@@ -459,7 +467,7 @@ margin-inline-end: auto; background: var(--charcoal); }
     background: var(--paper);
     font-size: 13px;
   }
-  .cl-messages-layout .cl-threads { display: none; }
+  .ws-messenger-layout .cl-threads { display: none; }
   .cl-welcome {
     position: relative;
     isolation: isolate;

@@ -1,6 +1,6 @@
 // This drawer shows a schema-aligned admin record and confirms decisions before applying them.
-import { useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, FileCheck2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, FileCheck2 } from "lucide-react";
 import QuotationNextStep from "../../components/QuotationNextStep";
 import { formatDateTime } from "../../utils/dateFormat";
 import { day, kinds, procurement, tasks as defaultTasks } from "./demoData";
@@ -163,6 +163,11 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
   const [confirm, setConfirm] = useState(null),
     [error, setError] = useState(""),
     [offer, setOffer] = useState("");
+  useEffect(() => {
+    setConfirm(null);
+    setError("");
+    setOffer("");
+  }, [selection.type, selection.id]);
   const target = resolveDetailTarget(selection, db);
   if (!target.found) {
     return (
@@ -220,6 +225,15 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
     const fields = { ...r.fields };
     if (fields["Payment date"]) fields["Payment date"] = dateText(fields["Payment date"]);
+    if (/^https?:\/\//i.test(String(fields["Validation link"] ?? ""))) {
+      const linkUrl = fields["Validation link"];
+      fields["Validation link"] = (
+        <a className="ws-external-link" href={linkUrl} target="_blank" rel="noopener noreferrer">
+          Open verification record
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+      );
+    }
     if (r.project) fields.Project = siteName(db, r.project);
     if (r.amount) fields.Amount = money(r.amount);
     if (r.code) {

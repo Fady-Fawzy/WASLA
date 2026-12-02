@@ -330,11 +330,16 @@
   text-decoration: none;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-table-wrap {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-panel);
-  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto;
+}
+@media (min-width: 820px) {
+  :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-table-wrap:has(tbody tr td:nth-child(5)) {
+    overflow-x: auto;
+  }
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-portal-form,
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .en-worker-assign {

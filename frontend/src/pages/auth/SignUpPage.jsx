@@ -4,7 +4,7 @@ import SignUpForm from "../../components/auth/SignUpForm";
 import { submitJobApplication } from "../../services/domains/jobApplicationService";
 import "./SignUpPage.css";
 
-export default function SignUpPage({ onSignUp }) {
+export default function SignUpPage({ onSignUp, selectedAccountType, onSelectAccountType, onFormProgress }) {
   const auth = useAuth();
 
   async function handleSignUp(details) {
@@ -32,5 +32,12 @@ export default function SignUpPage({ onSignUp }) {
     throw Error("Staff accounts are created directly by WASLA Administration.");
   }
 
-  return <SignUpForm onSubmit={handleSignUp} />;
+  return (
+    <SignUpForm
+      onSubmit={handleSignUp}
+      selectedAccountType={selectedAccountType}
+      onSelectAccountType={onSelectAccountType}
+      onFormProgress={onFormProgress}
+    />
+  );
 }

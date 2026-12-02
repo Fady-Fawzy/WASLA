@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
-import { useState } from "react";
+import { useId, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -38,6 +38,11 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const materials = data.materials ?? [];
   const [selectedProject, setSelectedProject] = useState(Number(prefill?.projectId ?? activeProjects[0]?.id ?? 0));
   const [pmrLines, setPmrLines] = useState([{ materialCode: materials[0]?.code ?? "", quantity: "1" }]);
+  const [completionInput, setCompletionInput] = useState(() => String(record?.completionPercent ?? 0));
+  const parsedCompletion = Number(completionInput);
+  const completionPct = completionInput.trim() !== "" && Number.isFinite(parsedCompletion)
+    ? Math.max(0, Math.min(100, parsedCompletion))
+    : 0;
 
   async function submit(command) {
     if (submitting) return;
@@ -263,9 +268,55 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {kind === "projectCompletionForm" && record && (
           <>
             <Facts values={{ Project: record.displayRef, Name: record.name, Status: record.status }} />
+            <div className="en-completion-slider-box">
+              <Progress value={completionPct} label={`${record.name} live preview`} instant />
+              <input
+                type="range"
+                className="en-completion-range"
+                aria-label="Adjust completion percentage"
+                min="0"
+                max="100"
+                step="0.5"
+                value={completionPct}
+                onChange={(e) => setCompletionInput(e.target.value)}
+              />
+              <div className="en-completion-steps" aria-label="Quick completion adjustments">
+                {[5, 10].map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    className="en-completion-step"
+                    onClick={() => setCompletionInput(String(Math.min(100, Number((completionPct + step).toFixed(2)))))}
+                  >
+                    +{step}%
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="en-completion-step"
+                  onClick={() => setCompletionInput("100")}
+                >
+                  100%
+                </button>
+              </div>
+            </div>
             <label>
               Completion percentage (0–100)
-              <input name="completionPercent" type="number" min="0" max="100" step="0.5" required defaultValue={record.completionPercent} />
+              <input
+                name="completionPercent"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                required
+                value={completionInput}
+                onChange={(e) => setCompletionInput(e.target.value)}
+                onBlur={() => {
+                  if (completionInput.trim() !== "" && Number.isFinite(Number(completionInput))) {
+                    setCompletionInput(String(Math.max(0, Math.min(100, Number(completionInput)))));
+                  }
+                }}
+              />
             </label>
           </>
         )}
@@ -315,6 +366,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 }
 
 function ProjectDetail({ project, account, data, open }) {
+  const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
   const tabs = ["Overview", "Tasks & Crew", "Site Stock", "Inspections", "Transfers"];
   const canManage = engineerPolicy.canManageProject(project, account.userId);
@@ -332,7 +384,15 @@ function ProjectDetail({ project, account, data, open }) {
       )}
       <div className="ad-tabs en-tabs" role="group" aria-label="Project workspace tabs">
         {tabs.map((label) => (
-          <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>
+          <TabButton
+            key={label}
+            active={tab === label}
+            layoutId={`eng-project-detail-${tabGroupId}`}
+            variant="pill"
+            onClick={() => setTab(label)}
+          >
+            {label}
+          </TabButton>
         ))}
       </div>
 
@@ -444,6 +504,7 @@ function ProjectDetail({ project, account, data, open }) {
 const itemLabel = (transfer) => transfer.type || "Material transfer";
 
 function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
+  const [busyAction, setBusyAction] = useState("");
   const fullProject = data.assignedProjects.find((p) => p.id === task.projectId);
   const contextProject = fullProject ?? data.taskContextProjects[task.projectId];
   const isMain = engineerPolicy.isMainEngineer(fullProject, account.userId);
@@ -482,7 +543,9 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
             className="ws-portal-form"
             onSubmit={async (event) => {
               event.preventDefault();
+              if (busyAction) return;
               const fields = new FormData(event.currentTarget);
+              setBusyAction("save");
               try {
                 await apply({ action: "updateTask", id: task.id, values: Object.fromEntries(fields) }, "Task updated.");
                 setFeedback("Task updated.");
@@ -490,6 +553,8 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
               } catch (problem) {
                 setError(problem?.message || "Unable to update task.");
                 setFeedback("");
+              } finally {
+                setBusyAction("");
               }
             }}
           >
@@ -507,7 +572,9 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
               Description
               <textarea name="description" rows={3} maxLength={600} defaultValue={task.description ?? ""} />
             </label>
-            <button type="submit" className="ad-primary ws-portal-fit">Save task update</button>
+            <button type="submit" className="ad-primary ws-portal-fit" disabled={Boolean(busyAction)}>
+              {busyAction === "save" ? "Saving…" : "Save task update"}
+            </button>
           </form>
 
           {canReassign && (
@@ -519,17 +586,22 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
                   <button
                     type="button"
                     className="ad-secondary"
+                    disabled={Boolean(busyAction)}
                     onClick={async () => {
+                      if (busyAction) return;
+                      setBusyAction(`release-${w.userId}`);
                       try {
                         await apply({ action: "assignWorkerTask", values: { workerUserId: w.userId, taskId: null } }, `${w.name} released.`);
                         setFeedback(`${w.name} is now Available for assignment.`);
                         setError("");
                       } catch (problem) {
                         setError(problem?.message || "Unable to release worker.");
+                      } finally {
+                        setBusyAction("");
                       }
                     }}
                   >
-                    Release worker
+                    {busyAction === `release-${w.userId}` ? "Releasing…" : "Release worker"}
                   </button>
                 </div>
               ))}
@@ -538,13 +610,17 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
                   className="ws-portal-form en-worker-assign-form"
                   onSubmit={async (event) => {
                     event.preventDefault();
+                    if (busyAction) return;
                     const workerUserId = Number(new FormData(event.currentTarget).get("workerUserId"));
+                    setBusyAction("assign");
                     try {
                       await apply({ action: "assignWorkerTask", values: { workerUserId, taskId: task.id } }, "Worker assigned to task.");
                       setFeedback("Worker assigned to task.");
                       setError("");
                     } catch (problem) {
                       setError(problem?.message || "Unable to assign worker.");
+                    } finally {
+                      setBusyAction("");
                     }
                   }}
                 >
@@ -561,7 +637,9 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
                       }))}
                     />
                   </label>
-                  <button type="submit" className="ad-primary">Assign worker</button>
+                  <button type="submit" className="ad-primary" disabled={Boolean(busyAction)}>
+                    {busyAction === "assign" ? "Assigning…" : "Assign worker"}
+                  </button>
                 </form>
               )}
             </div>
@@ -591,6 +669,13 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
       }
     } else if (kind === "projectCompletionForm") {
       record = data.assignedProjects.find((p) => p.id === Number(id));
+      if (!record) {
+        return (
+          <Dialog drawer title="Project unavailable" close={close}>
+            <div className="ad-detail-body"><p className="ad-empty">This project is unavailable in your scope.</p></div>
+          </Dialog>
+        );
+      }
     } else if (kind === "consumptionForm" && typeof id === "string" && id.includes(":")) {
       prefill = { stockKey: id };
     } else if (id) {

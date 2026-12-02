@@ -91,7 +91,9 @@
 .en-project {
   position: relative;
   overflow: hidden;
-  display: grid;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
   padding: 17px 15px 15px;
@@ -99,6 +101,11 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.en-project > .ad-link:last-child,
+.en-project > .ws-portal-actions-row:last-child {
+  margin-top: auto;
+  padding-top: 4px;
 }
 .en-project::before {
   content: "";
@@ -134,21 +141,45 @@
   font-weight: 600;
 }
 .en-readonly-note {
-  padding: 9px 12px;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  padding-block: 9px;
+  padding-inline: 15px 12px;
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: 12px;
 }
+.en-readonly-note::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--control-border);
+  pointer-events: none;
+}
 .en-form-note {
-  padding: 9px 11px;
-  border-inline-start: 3px solid var(--accent);
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  padding-block: 9px;
+  padding-inline: 14px 11px;
   border-radius: var(--radius-xs);
   background: var(--paper);
   color: var(--ink);
   font-size: 12px;
+}
+.en-form-note::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--accent);
+  pointer-events: none;
 }
 .en-overdue-tag {
   display: inline-flex;

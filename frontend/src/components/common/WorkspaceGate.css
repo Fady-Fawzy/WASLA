@@ -10,6 +10,7 @@
 .ws-gate-card {
   position: relative;
   overflow: hidden;
+  overflow: clip;
   width: min(560px, 100%);
   padding: clamp(22px, 3.2vw, 34px);
   display: grid;
@@ -50,10 +51,10 @@
 html[data-theme="dark"] .ws-gate-brand img {
   mix-blend-mode: normal;
   object-fit: contain;
-  background: #ffffff;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 7px;
-  padding: 2px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
 }
 
 .ws-gate-card h1 {

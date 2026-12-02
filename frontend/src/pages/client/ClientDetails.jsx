@@ -1,6 +1,6 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
-import { useState } from "react";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select } from "../../components/DashboardUI";
+import { useId, useState } from "react";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -129,6 +129,7 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
 }
 
 function ProjectDetail({ record, account, data, open }) {
+  const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
   const tabs = ["Overview", "Tasks", "Team", "Materials"];
   const tasks = record.tasks ?? [];
@@ -149,7 +150,17 @@ function ProjectDetail({ record, account, data, open }) {
   return (
     <>
       <div className="ad-tabs cl-tabs" role="group" aria-label="Project detail views">
-        {tabs.map((label) => <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
+        {tabs.map((label) => (
+          <TabButton
+            key={label}
+            active={tab === label}
+            layoutId={`client-project-detail-${tabGroupId}`}
+            variant="pill"
+            onClick={() => setTab(label)}
+          >
+            {label}
+          </TabButton>
+        ))}
       </div>
 
       {tab === "Overview" && (
@@ -320,6 +331,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
 
 export default function ClientDetails({ overlay, data, account, apply, open, close }) {
   const [pending, setPending] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const { kind, id } = overlay;
@@ -342,28 +354,104 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
 
   if (kind === "compare") {
     const choices = data.quotations.filter((quote) => quote.workRequestId === id);
+    const amounts = choices.map((q) => Number(q.proposedTotalAmount)).filter(Number.isFinite);
+    const lowest = amounts.length ? Math.min(...amounts) : null;
+    const acceptedSibling = choices.some((q) => q.decisionStatus === "Accepted");
     return (
-      <Dialog title="Compare quotations" close={close} drawer>
-        <div className="ad-detail-body">
-          <p>Quotations for {nameOf(data.requests, id)} · WR-{id}</p>
-          <DataTable
-            headers={["Quotation", "Summary", "Proposed total", "Valid until", "Status"]}
-            rowKeys={choices.map((q) => q.id)}
-            rows={choices.map((quote) => [
-              <OpenLink onClick={() => open("quotes", quote.id)}>{quote.displayRef}</OpenLink>,
-              quote.summary ?? "—",
-              money(quote.proposedTotalAmount),
-              dateOf(quote.validUntilDate),
-              <Badge>{quote.decisionStatus}</Badge>,
-            ])}
-            empty="No quotes are available to compare."
-          />
-        </div>
-      </Dialog>
+      <>
+        <Dialog title="Compare quotations" close={close} drawer>
+          <div className="ad-detail-body">
+            <p>Quotations for {nameOf(data.requests, id)} · WR-{id}</p>
+            {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
+            {error && <p className="cl-error" role="alert">{error}</p>}
+            {choices.length ? (
+              <div className="cl-compare-grid">
+                {choices.map((quote) => {
+                  const amount = Number(quote.proposedTotalAmount);
+                  const isBest = lowest != null && amount === lowest && choices.length > 1;
+                  const delta = lowest != null && Number.isFinite(amount) ? amount - lowest : 0;
+                  const canAccept = clientPolicy.quoteDecision(quote) && !acceptedSibling;
+                  return (
+                    <article className="cl-compare-card" key={quote.id} data-best={isBest}>
+                      <div className="cl-compare-head">
+                        <div>
+                          <OpenLink onClick={() => open("quotes", quote.id)}>{quote.displayRef}</OpenLink>
+                        </div>
+                        <div className="cl-compare-tags">
+                          {isBest && <span className="cl-compare-delta" data-best="true">Lowest quote</span>}
+                          <Badge>{quote.decisionStatus}</Badge>
+                        </div>
+                      </div>
+                      <div className="cl-compare-price">
+                        <strong>{money(quote.proposedTotalAmount)}</strong>
+                        {delta > 0 && <span className="cl-compare-delta">+{money(delta)} vs lowest</span>}
+                      </div>
+                      <p className="cl-compare-summary">{quote.summary ?? "No scope summary provided."}</p>
+                      <div className="cl-compare-foot">
+                        <span>Valid until {dateOf(quote.validUntilDate)}</span>
+                        <div className="cl-compare-actions">
+                          <button type="button" className="ad-secondary" onClick={() => open("quotes", quote.id)}>
+                            Details
+                          </button>
+                          {canAccept && (
+                            <button
+                              type="button"
+                              className="ad-primary"
+                              onClick={() =>
+                                setPending({
+                                  title: `Accept ${quote.displayRef}?`,
+                                  description: `Confirm accepting ${quote.displayRef} (${money(quote.proposedTotalAmount)}). WASLA Administration will review it for project creation.`,
+                                  command: { action: "quote", decision: "Accepted", id: quote.id },
+                                  success: `${quote.displayRef} accepted.`,
+                                })
+                              }
+                            >
+                              Accept
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="ad-empty">No quotes are available to compare.</p>
+            )}
+          </div>
+        </Dialog>
+        {pending && (
+          <Confirmation
+            title={pending.title}
+            busy={submitting}
+            close={() => { if (!submitting) setPending(null); }}
+            submit={async () => {
+              if (submitting) return;
+              setSubmitting(true);
+              try {
+                await apply(pending.command);
+                setFeedback(pending.success);
+                setError("");
+              } catch (problem) {
+                setError(problem?.message || "Action failed.");
+                setFeedback("");
+              } finally {
+                setSubmitting(false);
+                setPending(null);
+              }
+            }}
+          >
+            {pending.description}
+          </Confirmation>
+        )}
+      </>
     );
   }
 
   const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
+  const summaryTitle = record && kind === "quotes"
+    ? `${nameOf(data.requests, record.workRequestId)}`
+    : title;
   const statusValue = record ? (record.status ?? record.decisionStatus) : null;
   const summaryMeta = record
     ? kind === "projects"
@@ -385,7 +473,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
           {record ? (
             <>
               {kind !== "conversations" && (
-                <DrawerSummary status={statusValue} title={title} meta={summaryMeta} />
+                <DrawerSummary status={statusValue} title={summaryTitle} meta={summaryMeta} />
               )}
               {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
               {error && <p className="cl-error" role="alert">{error}</p>}
@@ -407,8 +495,11 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
       {pending && (
         <Confirmation
           title={pending.title}
-          close={() => setPending(null)}
+          busy={submitting}
+          close={() => { if (!submitting) setPending(null); }}
           submit={async () => {
+            if (submitting) return;
+            setSubmitting(true);
             try {
               await apply({ ...pending.command, id });
               setFeedback(pending.success);
@@ -416,8 +507,10 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
             } catch (problem) {
               setError(problem?.message || "Action failed.");
               setFeedback("");
+            } finally {
+              setSubmitting(false);
+              setPending(null);
             }
-            setPending(null);
           }}
         >
           {pending.description}

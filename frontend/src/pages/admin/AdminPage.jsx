@@ -1,7 +1,7 @@
 // This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight, Building2, LayoutDashboard, Inbox, Wallet, CalendarDays, CheckCheck, ChevronDown, ChevronRight, Layers3,
 } from "lucide-react";
@@ -53,9 +53,15 @@ import overviewStyles from "./overview.css?inline";
 
 function Sidebar({ profile, current, done }) {
   const uid = useId();
+  const reduced = useReducedMotion();
   const visible = groups.filter(([group]) => group === "Main" || can(profile, group));
   const currentGroup = visible.find(([, , links]) => links.includes(current))?.[0];
   const [expanded, setExpanded] = useState(currentGroup === "Main" ? null : currentGroup);
+  useEffect(() => {
+    if (currentGroup && currentGroup !== "Main") {
+      setExpanded(currentGroup);
+    }
+  }, [currentGroup]);
   return (
     <>
       <WorkspaceBrand role="Admin" home="/admin" close={done} />
@@ -90,18 +96,29 @@ function Sidebar({ profile, current, done }) {
                 <span>{group}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
-              <div id={sectionId} className="ad-children" hidden={!isOpen}>
-                {links.map((label) => (
-                  <Link
-                    key={label}
-                    to={adminPath(label)}
-                    aria-current={label === current ? "page" : undefined}
-                    onClick={done}
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    id={sectionId}
+                    className="ad-children ad-children-motion"
+                    initial={reduced ? false : { height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={reduced ? undefined : { height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   >
-                    {label}
-                  </Link>
-                ))}
-              </div>
+                    {links.map((label) => (
+                      <Link
+                        key={label}
+                        to={adminPath(label)}
+                        aria-current={label === current ? "page" : undefined}
+                        onClick={done}
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           );
         })}
@@ -129,7 +146,7 @@ export default function AdminPage() {
       {auth.mode !== "api" ? <AdminPreviewShell auth={auth} />
         : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
         : !applications ? <AdminApiShell auth={auth} />
-        : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" />
+        : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
         : <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><h1>Job Applications</h1><JobApplications /></main>}
     </ProtectedRoute>
   );
@@ -205,16 +222,16 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
                 ? `${pendingItems.length} ${pendingItems.length === 1 ? "item is" : "items are"} waiting for your decision.`
                 : "You’re all caught up on operational reviews."}
             </p>
-            <button
-              type="button"
+            <Link
               className="ad-primary ad-mobile-hero-cta"
+              to={urgentCount ? "/admin?priority=high#decisions" : "/admin#decisions"}
               onClick={() => jump?.("decisions")}
             >
               {urgentCount
                 ? `Review ${urgentCount} urgent ${urgentCount === 1 ? "request" : "requests"}`
                 : "Review pending queue"}
               <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            </Link>
           </div>
           {can(profile, "Operations") && visit && (
             <Link className="ad-mobile-visit-card" to={adminPath("Site Inspections")}>
@@ -290,7 +307,7 @@ function AdminPreviewShell({ auth }) {
     return () => {
       document.title = "WASLA";
     };
-  }, [current]);
+  }, [pathname, current]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4200);
@@ -308,6 +325,7 @@ function AdminPreviewShell({ auth }) {
   function closeDetails() {
     const trigger = detailTrigger.current;
     setSelection(null);
+    setNotice("");
     requestAnimationFrame(() => {
       const fallback = document.getElementById("decisions") ?? document.getElementById("admin-content");
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
@@ -319,11 +337,13 @@ function AdminPreviewShell({ auth }) {
   }
   function jump(id) {
     if (!overview) navigate("/admin");
-    requestAnimationFrame(() =>
-      document
-        .getElementById(id)
-        ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" }),
-    );
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+        target.focus({ preventScroll: true });
+      }
+    });
   }
   return (
     <div className="ad-app">
@@ -334,13 +354,13 @@ function AdminPreviewShell({ auth }) {
         Skip to main content
       </a>
       <aside className="ad-sidebar">
-        <Sidebar key={current + profileKey} current={current} profile={profile} />
+        <Sidebar key={profileKey} current={current} profile={profile} />
       </aside>
       {mobile && (
         <Dialog drawer customHeader title="Navigation" close={() => setMobile(false)}>
           <div className="ad-mobile-nav">
             <Sidebar
-              key={current + profileKey}
+              key={profileKey}
               current={current}
               profile={profile}
               done={() => setMobile(false)}
@@ -424,12 +444,7 @@ function AdminPreviewShell({ auth }) {
                 <h1>Operations overview</h1>
               )}
               <OverviewNavigation profile={profile} />
-              <motion.div
-                className="ad-stack"
-                initial={reduced ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
-              >
+              <div className="ad-stack">
                 <div className={"ad-daily-grid" + (can(profile, "Projects") ? " with-schedule" : "")}>
                   <ReviewQueue key={profileKey} records={records} open={open} />
                   {can(profile, "Projects") && <SiteSchedule db={db} open={open} />}
@@ -441,7 +456,7 @@ function AdminPreviewShell({ auth }) {
                 {can(profile, "Finance") && <Finance db={db} open={open} />}
                 {can(profile, "Communication") && <Communication db={db} open={open} />}
                 {can(profile, "Management") && <Reports db={db} />}
-              </motion.div>
+              </div>
             </>
           ) : legacyNotice ? (
             <>
@@ -512,7 +527,6 @@ function AdminPreviewShell({ auth }) {
       ) : (
         selection && (
           <Details
-            key={selection.type + selection.id}
             selection={selection}
             open={open}
             db={db}

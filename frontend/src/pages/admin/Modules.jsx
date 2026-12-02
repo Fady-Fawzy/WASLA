@@ -1,4 +1,5 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
+import { useState } from "react";
 import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouse, warehouses as defaultWarehouses } from "./demoData";
 import { available, dateText, profiles, siteName } from "./operations";
 import {
@@ -10,8 +11,136 @@ import {
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
 import JobApplications from "./JobApplications";
-import { Badge, DataTable, OpenLink, Panel } from "../../components/DashboardUI";
+import { Badge, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
+
+function UserAccountsDirectory({ users, profile, command }) {
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("All roles");
+  const [statusFilter, setStatusFilter] = useState("All statuses");
+  const [pendingChange, setPendingChange] = useState(null);
+  const [error, setError] = useState("");
+  const roles = ["All roles", ...new Set(users.map((u) => u.role).filter(Boolean))];
+  const statuses = ["All statuses", "Active", "Pending", "Inactive"];
+  const term = query.trim().toLowerCase();
+  const filtered = users.filter(
+    (u) =>
+      (roleFilter === "All roles" || u.role === roleFilter) &&
+      (statusFilter === "All statuses" || (u.accStatus ?? "Active") === statusFilter) &&
+      (!term || [u.displayRef, u.name, u.email, u.role, u.accStatus].join(" ").toLowerCase().includes(term)),
+  );
+  const hasFilters = Boolean(term) || roleFilter !== "All roles" || statusFilter !== "All statuses";
+
+  function confirmStatusChange() {
+    if (!pendingChange) return;
+    setError("");
+    try {
+      command({ action: "setAccountStatus", id: pendingChange.user.userId, status: pendingChange.nextStatus });
+      setPendingChange(null);
+    } catch (problem) {
+      setError(problem?.message || "Unable to update account status.");
+      setPendingChange(null);
+    }
+  }
+
+  return (
+    <>
+      <Panel
+        title="User account directory (Active / Pending / Inactive)"
+        extra={<span className="ad-count">{filtered.length} of {users.length}</span>}
+      >
+        <p className="ad-note">
+          Roles and workspace access follow each user’s assigned role and administrator department. Deactivating a user preserves historical records and clears active worker task assignments.
+        </p>
+        <div className="ad-filters ad-module-filters">
+          <input
+            type="search"
+            name="user-account-search"
+            aria-label="Search user accounts"
+            placeholder="Search by name, email, or ID…"
+            autoComplete="off"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Select label="Filter by role" value={roleFilter} onChange={setRoleFilter} options={roles} />
+          <Select label="Filter by account status" value={statusFilter} onChange={setStatusFilter} options={statuses} />
+          {hasFilters && (
+            <button
+              type="button"
+              className="ad-link"
+              onClick={() => {
+                setQuery("");
+                setRoleFilter("All roles");
+                setStatusFilter("All statuses");
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+        {error && <p className="cl-error" role="alert">{error}</p>}
+        <DataTable
+          headers={["User ID", "Name", "Role", "Email", "Status", "Lifecycle action"]}
+          rowKeys={filtered.map((u) => u.userId)}
+          rows={filtered.map((u) => {
+            const isSelf = u.name === profile?.name;
+            const nextStatus = u.accStatus === "Active" ? "Inactive" : "Active";
+            return [
+              u.displayRef ?? `USR-${u.userId}`,
+              u.name,
+              u.role,
+              u.email,
+              <Badge>{u.accStatus}</Badge>,
+              isSelf ? (
+                <Badge>Current session</Badge>
+              ) : (
+                <button
+                  type="button"
+                  className={u.accStatus === "Active" ? "ad-secondary" : "ad-primary"}
+                  onClick={() => setPendingChange({ user: u, nextStatus })}
+                >
+                  {u.accStatus === "Active" ? "Deactivate" : "Activate"}
+                </button>
+              ),
+            ];
+          })}
+          empty="No user accounts match your search or role filter."
+        />
+      </Panel>
+      <Panel title="Administrator access scopes">
+        <DataTable
+          headers={["Administrator", "Title", "Visible workspace groups"]}
+          rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
+        />
+      </Panel>
+      {pendingChange && (
+        <Dialog
+          compact
+          title={`${pendingChange.nextStatus === "Inactive" ? "Deactivate" : "Activate"} ${pendingChange.user.name}?`}
+          close={() => setPendingChange(null)}
+        >
+          <div className="ad-detail-body">
+            <p>
+              {pendingChange.nextStatus === "Inactive"
+                ? pendingChange.user.role === "Worker" && pendingChange.user.taskId
+                  ? `Deactivating ${pendingChange.user.name} will revoke access and clear their active task assignment (${pendingChange.user.taskId}). Historical records will be preserved.`
+                  : `Deactivating ${pendingChange.user.name} will prevent them from signing in while preserving historical records.`
+                : `Activating ${pendingChange.user.name} will allow this ${pendingChange.user.role} account to sign in to WASLA.`}
+            </p>
+            <div className="ad-actions">
+              <button type="button" className="ad-secondary" onClick={() => setPendingChange(null)}>
+                Cancel
+              </button>
+              <button type="button" className="ad-primary" onClick={confirmStatusChange}>
+                Confirm
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
 
 export function Module({ name, db, open, profile, command }) {
   if (name === "Job Applications") return <JobApplications />;
@@ -65,7 +194,7 @@ export function Module({ name, db, open, profile, command }) {
               ])}
             />
           </Panel>
-          <ReviewQueue records={db.records.filter((r) => r.kind === "account")} open={open} />
+          <ReviewQueue records={db.records.filter((r) => r.kind === "account" && r.role === "Supplier")} open={open} />
         </>
       );
     }
@@ -152,44 +281,8 @@ export function Module({ name, db, open, profile, command }) {
         q.project ?? "Awaiting creation",
       ]);
       break;
-    case "User Accounts & Permissions": {
-      const userList = db.users ?? [];
-      return (
-        <>
-          <Panel title="User account directory (Active / Pending / Inactive)">
-            <p className="ad-note">
-              Roles and workspace access follow each user’s assigned role and administrator department. Deactivating a user preserves historical records and clears active worker task assignments.
-            </p>
-            <DataTable
-              headers={["User ID", "Name", "Role", "Email", "Status", "Lifecycle action"]}
-              rows={userList.map((u) => {
-                const nextStatus = u.accStatus === "Active" ? "Inactive" : "Active";
-                return [
-                  u.displayRef ?? `USR-${u.userId}`,
-                  u.name,
-                  u.role,
-                  u.email,
-                  <Badge>{u.accStatus}</Badge>,
-                  <button
-                    type="button"
-                    className={u.accStatus === "Active" ? "ad-secondary" : "ad-primary"}
-                    onClick={() => command({ action: "setAccountStatus", id: u.userId, status: nextStatus })}
-                  >
-                    {u.accStatus === "Active" ? "Deactivate" : "Activate"}
-                  </button>,
-                ];
-              })}
-            />
-          </Panel>
-          <Panel title="Administrator access scopes">
-            <DataTable
-              headers={["Administrator", "Title", "Visible workspace groups"]}
-              rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
-            />
-          </Panel>
-        </>
-      );
-    }
+    case "User Accounts & Permissions":
+      return <UserAccountsDirectory users={db.users ?? []} profile={profile} command={command} />;
     default:
       return (
         <Panel title="Page unavailable">

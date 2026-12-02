@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { resolvePostSignInTarget } from "../../routes/routeAccess";
 import LoginForm from "../../components/auth/LoginForm";
 
-function SignInPage({ onSignIn, onForgotPassword }) {
+function SignInPage({ onSignIn, onForgotPassword, demoEmailRequest, onFormProgress }) {
   const auth = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -44,6 +44,8 @@ function SignInPage({ onSignIn, onForgotPassword }) {
       onSubmit={handleSignIn}
       onForgotPassword={typeof onForgotPassword === "function" ? onForgotPassword : undefined}
       sessionError={auth.error}
+      demoEmailRequest={demoEmailRequest}
+      onFormProgress={onFormProgress}
     />
   );
 }

@@ -1,11 +1,61 @@
 // These small controls keep the dashboard panels and lists consistent.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, ChevronDown, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
 import "./DashboardUI.css";
+
+export function PortalNotice({ message, onDismiss }) {
+  useEffect(() => {
+    if (!message || !onDismiss) return undefined;
+    const timer = window.setTimeout(onDismiss, 4500);
+    return () => window.clearTimeout(timer);
+  }, [message, onDismiss]);
+
+  return (
+    <div role="status" aria-live="polite">
+      {message && (
+        <div className="ws-notice-banner">
+          <span className="ws-notice-copy">
+            <CheckCircle2 size={16} aria-hidden="true" />
+            <span>{message}</span>
+          </span>
+          {onDismiss && (
+            <button type="button" className="ws-notice-close" aria-label="Dismiss notice" onClick={onDismiss}>
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function displayValue(value) {
   return value == null || (typeof value === "string" && !value.trim()) ? "—" : value;
+}
+
+export function TabButton({ active, layoutId, variant = "underline", onClick, children, className = "" }) {
+  const reduced = useReducedMotion();
+  return (
+    <button
+      type="button"
+      className={`ws-tab-btn${className ? " " + className : ""}`}
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      {active && (
+        <motion.span
+          layout="position"
+          layoutId={layoutId}
+          aria-hidden="true"
+          className={variant === "pill" ? "ws-tab-pill" : "ws-tab-underline"}
+          transition={reduced ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        />
+      )}
+      <span className="ws-tab-label">{children}</span>
+    </button>
+  );
 }
 
 export function Panel({ id, title, icon: Icon, extra, children, className = "" }) {
@@ -23,7 +73,7 @@ export function Panel({ id, title, icon: Icon, extra, children, className = "" }
   );
 }
 export function Badge({ children }) {
-  const tone = ["Rejected", "Cancelled", "Inactive"].includes(children)
+  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent"].includes(children)
     ? "red"
     : ["High", "On hold", "Open", "Pending", "Scheduled", "Submitted", "Dispatched"].includes(children)
       ? "amber"
@@ -481,11 +531,69 @@ export function Facts({ values, textKeys = [] }) {
     </dl>
   );
 }
-export function Progress({ value }) {
+export function AnimatedNumber({ value }) {
+  const reduced = useReducedMotion();
+  const isNumeric = typeof value === "number" && Number.isFinite(value);
+  const [display, setDisplay] = useState(() => (isNumeric && !reduced ? 0 : value));
+  const prevRef = useRef(isNumeric && !reduced ? 0 : value);
+
+  useEffect(() => {
+    if (!isNumeric || reduced) {
+      prevRef.current = value;
+      setDisplay(value);
+      return undefined;
+    }
+    const startValue = typeof prevRef.current === "number" ? prevRef.current : 0;
+    const endValue = value;
+    prevRef.current = endValue;
+    if (startValue === endValue) {
+      setDisplay(endValue);
+      return undefined;
+    }
+    const duration = Math.min(520, Math.max(240, Math.abs(endValue - startValue) * 32));
+    const startTime = performance.now();
+    let frameId = 0;
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(startValue + (endValue - startValue) * eased));
+      if (progress < 1) frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [value, isNumeric, reduced]);
+
+  return <>{isNumeric ? display : value}</>;
+}
+
+export function Progress({ value, label = "Project completion", instant = false }) {
+  const reduced = useReducedMotion();
+  const clamped = Math.max(0, Math.min(100, Number(value) || 0));
   return (
     <div className="ad-progress">
-      <progress max="100" value={value} aria-label="Project completion" />
-      <span>{value}%</span>
+      <div
+        className="ws-progress-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={clamped}
+      >
+        <motion.div
+          className="ws-progress-fill"
+          data-complete={clamped >= 100}
+          initial={reduced || instant ? false : { width: 0 }}
+          animate={{ width: `${clamped}%` }}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : instant
+                ? { duration: 0.08, ease: "linear" }
+                : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
+          }
+        />
+      </div>
+      <span>{clamped}%</span>
     </div>
   );
 }
@@ -499,7 +607,13 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const activeBeforeOpen = document.activeElement;
+    const previousFocus =
+      activeBeforeOpen instanceof HTMLElement &&
+      activeBeforeOpen !== document.body &&
+      activeBeforeOpen !== document.documentElement
+        ? activeBeforeOpen
+        : null;
     const entry = { el, closeRef };
     let closingFromEffect = false;
     dialogStack.push(entry);

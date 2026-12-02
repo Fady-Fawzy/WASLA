@@ -172,7 +172,7 @@ export function ReviewQueue({ records, open, compact = false }) {
             <button type="button" className="ad-link" onClick={() => {
               const next = new URLSearchParams(params);
               for (const key of ["priority", "type", "status", "page"]) next.delete(key);
-              setParams(next);
+              setParams(next, { preventScrollReset: true });
             }}>
               Clear filters
             </button>

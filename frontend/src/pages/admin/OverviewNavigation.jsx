@@ -56,7 +56,12 @@ export default function OverviewNavigation({ profile }) {
           options={visible.map(([id, label]) => ({ value: id, label }))}
           onChange={(nextId) => {
             window.location.hash = nextId;
-            document.getElementById(nextId)?.focus({ preventScroll: true });
+            const el = document.getElementById(nextId);
+            if (el) {
+              const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+              el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+              el.focus({ preventScroll: true });
+            }
           }}
         />
       </label>

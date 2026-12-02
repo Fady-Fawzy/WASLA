@@ -24,13 +24,32 @@ export function applyTheme(theme) {
 }
 
 export function setTheme(theme) {
-  const next = applyTheme(theme);
+  const next = theme === "dark" ? "dark" : "light";
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // Ignore storage errors in restricted contexts while keeping live DOM state updated.
   }
-  for (const listener of listeners) listener();
+  const reduced =
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const commit = () => {
+    applyTheme(next);
+    for (const listener of listeners) listener();
+  };
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "visible" &&
+    typeof document.startViewTransition === "function" &&
+    !reduced
+  ) {
+    try {
+      document.startViewTransition(commit);
+    } catch {
+      commit();
+    }
+  } else {
+    commit();
+  }
   return next;
 }
 

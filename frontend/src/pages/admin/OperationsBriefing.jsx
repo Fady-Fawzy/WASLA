@@ -1,6 +1,7 @@
 // The morning briefing connects the review queue with a selected site's progress.
 import { useState } from "react";
 import { Link } from "react-router";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,12 +12,21 @@ import {
   MapPin,
 } from "lucide-react";
 import sitePhoto from "../../assets/construction-sunset.webp";
+import { Progress } from "../../components/DashboardUI";
 import { day, tasks as defaultTasks } from "./demoData";
 import { can, dateText, money, pending } from "./operations";
 import { adminPath } from "./navigation";
 
+const briefVariants = {
+  enter: (dir) => ({ opacity: 0, x: dir * 16 }),
+  center: { opacity: 1, x: 0 },
+  exit: (dir) => ({ opacity: 0, x: dir * -16 }),
+};
+
 function ProjectBrief({ projects, taskList, open }) {
+  const reduced = useReducedMotion();
   const [selected, setSelected] = useState(0);
+  const [direction, setDirection] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const project = projects[selected] ?? projects[0];
   if (!project) return null;
@@ -24,7 +34,10 @@ function ProjectBrief({ projects, taskList, open }) {
     .filter((t) => t.project === project.id && !t.done && t.status !== "Completed")
     .sort((a, b) => a.due.localeCompare(b.due));
   const next = remaining[0];
-  const change = (step) => setSelected((selected + step + projects.length) % projects.length);
+  const change = (step) => {
+    setDirection(step);
+    setSelected((selected + step + projects.length) % projects.length);
+  };
   return (
     <section className="ad-site-brief" aria-label="Project briefing" data-expanded={expanded}>
       <button
@@ -66,34 +79,46 @@ function ProjectBrief({ projects, taskList, open }) {
             </button>
           </div>
         </div>
-        <div className="ad-brief-record" aria-live="polite" aria-atomic="true">
-          <h2>
-            <button type="button" onClick={() => open("project", project.id)}>
-              {project.name}
-              <ArrowUpRight size={17} aria-hidden="true" />
-            </button>
-          </h2>
-          <p>
-            <MapPin size={13} aria-hidden="true" />
-            {project.location}
-            <span>·</span>
-            {project.status}
-          </p>
-          <div className="ad-site-progress">
-            <label htmlFor="brief-completion">Completion</label>
-            <strong>{project.completion}%</strong>
-            <progress id="brief-completion" value={project.completion} max="100" />
-          </div>
-          <dl>
-            <div>
-              <dt>{next && next.due < day() ? "Overdue task" : "Next task"}</dt>
-              <dd>{next ? next.name : "No open tasks"}</dd>
-            </div>
-            <div>
-              <dt>Target handover</dt>
-              <dd>{dateText(project.end)}</dd>
-            </div>
-          </dl>
+        <div aria-live="polite" aria-atomic="true">
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
+            <motion.div
+              key={project.id}
+              className="ad-brief-record"
+              custom={direction}
+              variants={reduced ? undefined : briefVariants}
+              initial={reduced ? false : "enter"}
+              animate="center"
+              exit={reduced ? undefined : "exit"}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <h2>
+                <button type="button" onClick={() => open("project", project.id)}>
+                  {project.name}
+                  <ArrowUpRight size={17} aria-hidden="true" />
+                </button>
+              </h2>
+              <p>
+                <MapPin size={13} aria-hidden="true" />
+                {project.location}
+                <span>·</span>
+                {project.status}
+              </p>
+              <div className="ad-site-progress">
+                <span>Completion</span>
+                <Progress value={project.completion} label={`${project.name} completion`} />
+              </div>
+              <dl>
+                <div>
+                  <dt>{next && next.due < day() ? "Overdue task" : "Next task"}</dt>
+                  <dd>{next ? next.name : "No open tasks"}</dd>
+                </div>
+                <div>
+                  <dt>Target handover</dt>
+                  <dd>{dateText(project.end)}</dd>
+                </div>
+              </dl>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </section>

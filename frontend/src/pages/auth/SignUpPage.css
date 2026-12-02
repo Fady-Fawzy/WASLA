@@ -96,6 +96,7 @@
 .signup-type {
   position: relative;
   overflow: hidden;
+  overflow: clip;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -116,8 +117,10 @@
   width: 4px;
   background: var(--signin-accent);
   opacity: 0;
+  transform: scaleY(0.25);
+  transform-origin: center;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .signup-type input {
@@ -214,6 +217,7 @@
 }
 .signup-type:has(:checked)::before {
   opacity: 1;
+  transform: scaleY(1);
 }
 
 .signup-type:has(:checked) .signup-type-icon {
@@ -223,20 +227,33 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .signup-form[data-step="type"] .signup-type {
-    animation: signup-card-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  .signup-form[data-step="type"][data-step-dir="back"] .signup-type {
+    animation: signup-card-back 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
-  .signup-form[data-step="type"] .signup-type:nth-child(2) { animation-delay: 45ms; }
-  .signup-form[data-step="type"] .signup-type:nth-child(3) { animation-delay: 90ms; }
+  .signin-page:dir(rtl) .signup-form[data-step="type"][data-step-dir="back"] .signup-type {
+    animation-name: signup-card-back-rtl;
+  }
+  .signup-form[data-step="type"][data-step-dir="back"] .signup-type:nth-child(2) { animation-delay: 40ms; }
+  .signup-form[data-step="type"][data-step-dir="back"] .signup-type:nth-child(3) { animation-delay: 80ms; }
 
   .signup-form[data-step="details"] .signup-fields:not([hidden]) {
-    animation: signup-details-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: signup-details-enter 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
 @keyframes signup-card-enter {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes signup-card-back {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes signup-card-back-rtl {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes signup-details-enter {
@@ -509,6 +526,87 @@
   line-height: 1.55;
 }
 
+.signup-pw-meter {
+  display: grid;
+  gap: 8px;
+  margin-block: -4px 2px;
+}
+
+.signup-pw-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.signup-pw-bars > span {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--signin-line);
+  transition: background-color 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.signup-pw-bars[data-score="1"] > span:nth-child(1) {
+  background: var(--signin-error);
+}
+
+.signup-pw-bars[data-score="2"] > span:nth-child(-n+2) {
+  background: #c77b2b;
+}
+
+.signup-pw-bars[data-score="3"] > span {
+  background: #3d7a64;
+}
+
+.signup-pw-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signup-pw-checks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--signin-line);
+  border-radius: 999px;
+  background: var(--signin-field);
+  color: var(--signin-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.signup-pw-checks li svg {
+  opacity: 0.45;
+  transform: scale(0.85);
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.signup-pw-checks li[data-met="true"] {
+  border-color: #c8e0ce;
+  background: #e6f2e9;
+  color: #285d41;
+}
+
+.signup-pw-checks li[data-met="true"] svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+html[data-theme="dark"] .signup-pw-bars[data-score="3"] > span {
+  background: #4fa385;
+}
+
+html[data-theme="dark"] .signup-pw-checks li[data-met="true"] {
+  border-color: rgb(131 212 165 / 32%);
+  background: rgb(61 138 96 / 18%);
+  color: #83d4a5;
+}
+
 .signup-optional {
   margin-inline-start: 8px;
   color: var(--signin-muted);
@@ -577,7 +675,7 @@ html[data-theme="dark"] .signup-progress {
   background: #272f34;
 }
 
-html[data-theme="dark"] .signup-type {
+html[data-theme="dark"] .signup-type:not(:hover):not(:has(:checked)) {
   border-color: var(--signin-control);
 }
 
@@ -619,6 +717,6 @@ html[data-theme="dark"] .signin-page .ws-select-option:focus-visible {
 }
 
 html[data-theme="dark"] .signin-page .ws-select-option[aria-selected="true"] {
-  background: rgb(224 125 94 / 18%);
-  color: var(--signin-accent);
+  background: rgb(234 147 119 / 16%);
+  color: #ea9377;
 }

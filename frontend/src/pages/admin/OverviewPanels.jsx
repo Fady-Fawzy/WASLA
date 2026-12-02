@@ -29,7 +29,7 @@ import {
   siteName,
   workerAvailabilityLabel,
 } from "./operations";
-import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -55,7 +55,7 @@ export function Metrics({ db, records, profile }) {
               <Icon size={19} aria-hidden="true" />
             </span>
             <ArrowUpRight size={15} aria-hidden="true" />
-            <strong>{num}</strong>
+            <strong><AnimatedNumber value={num} /></strong>
             <span>{label}</span>
           </Link>
         ))}
@@ -132,10 +132,16 @@ export function Projects({ db, open }) {
             ["Cards", PanelsTopLeft],
             ["Table", Table2],
           ].map(([name, Icon]) => (
-            <button type="button" key={name} aria-pressed={view === name} onClick={() => change({ view: name === "Table" && "table" })}>
+            <TabButton
+              key={name}
+              active={view === name}
+              layoutId={`admin-projects-view-${filterId}`}
+              variant="pill"
+              onClick={() => change({ view: name === "Table" && "table" })}
+            >
               <Icon size={15} aria-hidden="true" />
               {name}
-            </button>
+            </TabButton>
           ))}
         </div>
       }
@@ -209,14 +215,20 @@ export function Projects({ db, open }) {
 const inventoryTabs = ["Stock balances", "Material requests", "Transfers"];
 
 export function Inventory({ db, open, initialTab = "Stock balances" }) {
+  const tabGroupId = useId();
   const [tab, setTab] = useState(inventoryTabs.includes(initialTab) ? initialTab : "Stock balances");
   return (
     <Panel title="Inventory & materials" icon={Boxes} id="inventory">
-      <div className="ad-tabs">
+      <div className="ad-tabs" role="group" aria-label="Inventory views">
         {inventoryTabs.map((t) => (
-          <button type="button" key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+          <TabButton
+            key={t}
+            active={tab === t}
+            layoutId={`admin-inventory-tabs-${tabGroupId}`}
+            onClick={() => setTab(t)}
+          >
             {t}
-          </button>
+          </TabButton>
         ))}
       </div>
       {tab === "Stock balances" && (

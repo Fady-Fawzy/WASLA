@@ -8,7 +8,7 @@ import {
 import Conversation, { ContactThreads } from "../../components/Conversation";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
-import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
@@ -96,7 +96,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
         {kpis.map(([label, value, Icon, kind]) => (
           <Link key={label} to={pathFor(kind)}>
             <span className="cl-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
-            <strong>{value}</strong><span>{label}</span>
+            <strong><AnimatedNumber value={value} /></strong><span>{label}</span>
           </Link>
         ))}
       </div>
@@ -218,8 +218,23 @@ export function Records({ section, title, data, open }) {
   const rowDate = (row) => String(row.submissionDate ?? row.issueDate ?? row.date ?? row.sentDate ?? row.startDate ?? "");
   const statuses = ["All statuses", ...new Set(records.map(rowStatus).filter(Boolean)), status].filter((value, index, list) => list.indexOf(value) === index);
 
+  const projectNameById = new Map(data.projects.map((p) => [p.id, p.name]));
+  const requestRefById = new Map(data.requests.map((r) => [r.id, r.displayRef]));
   const searched = records.filter((item) =>
-    [item.id, item.displayRef, item.title, item.name, item.subject, item.summary, item.siteAddress, item.location, item.description]
+    [
+      item.id,
+      item.displayRef,
+      item.title,
+      item.name,
+      item.subject,
+      item.summary,
+      item.siteAddress,
+      item.location,
+      item.description,
+      item.engineerName,
+      item.projectId != null ? projectNameById.get(item.projectId) : "",
+      item.workRequestId != null ? requestRefById.get(item.workRequestId) : "",
+    ]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -252,7 +267,14 @@ export function Records({ section, title, data, open }) {
           {section === "projects" ? (
             <div className="ad-tabs cl-tabs" role="group" aria-label="Project groups">
               {["Active", "Completed"].map((name) => (
-                <button type="button" key={name} aria-pressed={name === projectTab} onClick={() => setProjectTab(name)}>{name}</button>
+                <TabButton
+                  key={name}
+                  active={name === projectTab}
+                  layoutId={`client-projects-tabs-${filterId}`}
+                  onClick={() => setProjectTab(name)}
+                >
+                  {name}
+                </TabButton>
               ))}
             </div>
           ) : (

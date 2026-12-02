@@ -1,9 +1,16 @@
 // This conversation view renders counterparty message threads with a Messenger-style layout and required SQL message subjects.
-import { useEffect, useRef, useState } from "react";
-import { Mail, SendHorizontal } from "lucide-react";
-import { Panel, Select } from "./DashboardUI";
+import { useEffect, useId, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { Mail, SendHorizontal, Sparkles } from "lucide-react";
+import { Panel, Select, TabButton } from "./DashboardUI";
 import { formatDateTime } from "../utils/dateFormat";
 import "./Conversation.css";
+
+const QUICK_REPLIES = [
+  "Confirmed, thank you.",
+  "Please share a quick status update.",
+  "Ready for site review.",
+];
 
 function formatMessageTime(value) {
   return formatDateTime(value, String(value ?? ""));
@@ -64,6 +71,8 @@ export function ContactThreads({
 }
 
 export default function Conversation({ thread, apply, extra, feedbackCopy = "Message recorded." }) {
+  const reduced = useReducedMotion();
+  const filterGroupId = useId();
   const defaultSubject = String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255);
   const [subject, setSubject] = useState(defaultSubject);
   const [message, setMessage] = useState("");
@@ -72,13 +81,18 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const stageRef = useRef(null);
+  const textareaRef = useRef(null);
 
   useEffect(() => {
     setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
     setMessage("");
     setError("");
     setSent("");
-  }, [thread.id, thread.title, thread.subject]);
+  }, [thread.id]);
+
+  useEffect(() => {
+    setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
+  }, [thread.title, thread.subject]);
 
   const messages = (thread.messages ?? []).filter((item) => view === "All" || item.receive === (view === "Received"));
 
@@ -123,9 +137,15 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
           {extra}
           <div className="ws-chat-filter" role="group" aria-label="Message direction">
             {["All", "Received", "Sent"].map((label) => (
-              <button key={label} type="button" aria-pressed={view === label} onClick={() => setView(label)}>
+              <TabButton
+                key={label}
+                active={view === label}
+                layoutId={`chat-filter-${filterGroupId}`}
+                variant="pill"
+                onClick={() => setView(label)}
+              >
                 {label}
-              </button>
+              </TabButton>
             ))}
           </div>
         </div>
@@ -133,8 +153,18 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
 
       <div className="ws-chat-stage" ref={stageRef}>
         <ul className="cl-message-list" aria-label="Conversation messages">
-          {messages.map((item) => (
-            <li key={item.id} data-sent={!item.receive}>
+          {messages.map((item, idx) => (
+            <motion.li
+              key={item.id}
+              data-sent={!item.receive}
+              initial={reduced ? false : { opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : { duration: 0.22, delay: Math.min(idx * 0.03, 0.18), ease: [0.22, 1, 0.36, 1] }
+              }
+            >
               {item.receive && (
                 <span className="ws-msg-avatar" aria-hidden="true">{initialsOf(item.author)}</span>
               )}
@@ -145,7 +175,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
                   {item.author} · <time dateTime={item.date}>{formatMessageTime(item.date)}</time>
                 </small>
               </div>
-            </li>
+            </motion.li>
           ))}
         </ul>
         {!messages.length && <p className="ad-empty ws-chat-empty">No messages in this view.</p>}
@@ -168,9 +198,29 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
             }}
           />
         </div>
+        <div className="ws-quick-replies" aria-label="Quick replies">
+          {QUICK_REPLIES.map((snippet) => (
+            <button
+              key={snippet}
+              type="button"
+              className="ws-quick-reply-chip"
+              disabled={sending}
+              onClick={() => {
+                setMessage(snippet);
+                setSent("");
+                setError("");
+                textareaRef.current?.focus();
+              }}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              {snippet}
+            </button>
+          ))}
+        </div>
         <div className="ws-compose-bar">
           <label className="ad-sr" htmlFor={"compose-" + thread.id}>Write a message</label>
           <textarea
+            ref={textareaRef}
             id={"compose-" + thread.id}
             rows={1}
             required

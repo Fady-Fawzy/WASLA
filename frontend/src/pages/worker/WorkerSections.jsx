@@ -212,7 +212,7 @@ export function Tasks({ account, data, open, apply }) {
           <p>Each worker holds at most one active task assignment at a time. Official task status is finalized by your Task Supervisor.</p>
         </div>
         {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+          <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
             <Plus size={18} aria-hidden="true" /> Message supervisor
           </button>
         )}
@@ -293,7 +293,7 @@ export function Messages({ data, apply, open }) {
           <p>Direct messages with your assigned Task Supervisor and Project Main Engineer. Every message requires a subject.</p>
         </div>
         {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+          <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
             <Plus size={18} aria-hidden="true" /> Message supervisor
           </button>
         )}
@@ -306,11 +306,17 @@ export function Messages({ data, apply, open }) {
           onSelect={setSelectedId}
           emptyText={data.recipients.length ? "Start a conversation with your supervisor using the button above." : "Messaging is available once a task is assigned."}
         />
-        {thread && (
-          <section className="ad-panel ws-chat-panel" aria-label={`${thread.contact} · ${thread.title}`}>
+        <section className="ad-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
+          {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
-          </section>
-        )}
+          ) : (
+            <div className="ws-chat-placeholder" role="status">
+              <Mail size={26} aria-hidden="true" />
+              <strong>No conversation selected</strong>
+              <p>Message your assigned task supervisor or main engineer to start a thread.</p>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

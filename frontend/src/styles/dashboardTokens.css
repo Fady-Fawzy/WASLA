@@ -1,4 +1,6 @@
 /* This stylesheet defines shared design tokens and base typography for role workspaces. */
+@import "./revivalMotion.css";
+
 .ad-app,
 .ws-app {
   --ink: #253137;
@@ -57,7 +59,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) {
   --surface: #1b2124;
   --surface-subtle: #22292d;
   --sand: #272f34;
-  --accent: #e07d5e;
+  --accent: #ea9377;
   --accent-fill: #b4492b;
   --on-accent: #fffdf8;
   --accent-hover: #9d3e23;

@@ -1,8 +1,9 @@
 // This panel renders schema-aligned operational charts without fabricated surplus or reservation metrics.
-import { useState } from "react";
+import { useId, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { materials, tasks as defaultTasks, warehouse } from "./demoData";
 import { activeStaffList, available, overdue, siteName } from "./operations";
-import { Panel } from "../../components/DashboardUI";
+import { Panel, TabButton } from "../../components/DashboardUI";
 
 function counts(values) {
   const totals = new Map();
@@ -13,18 +14,44 @@ function counts(values) {
 }
 
 function ReportChart({ name, rows }) {
-  const max = name.includes("(%)") ? 100 : Math.max(1, ...rows.map(([, value]) => value));
+  const reduced = useReducedMotion();
+  const isPercent = name.includes("(%)");
+  const max = isPercent ? 100 : Math.max(1, ...rows.map(([, value]) => value));
   return (
-    <div>
+    <div className="ad-report-group">
       <h3>{name}</h3>
       {rows.length ? (
-        rows.map(([label, value]) => (
-          <div className="ad-bar" key={label}>
-            <span>{label}</span>
-            <meter min="0" max={max} value={value} aria-label={label} />
-            <b>{value}</b>
-          </div>
-        ))
+        rows.map(([label, value], index) => {
+          const pct = Math.max(0, Math.min(100, (value / max) * 100));
+          return (
+            <div className="ad-report-row" key={label} title={`${label}: ${value}${isPercent ? "%" : ""}`}>
+              <span className="ad-report-label">{label}</span>
+              <div
+                className="ad-report-track"
+                role="meter"
+                aria-label={label}
+                aria-valuemin={0}
+                aria-valuemax={max}
+                aria-valuenow={value}
+              >
+                <motion.div
+                  className="ad-report-fill"
+                  initial={reduced ? false : { width: 0 }}
+                  animate={{ width: `${pct}%` }}
+                  transition={
+                    reduced
+                      ? { duration: 0 }
+                      : { duration: 0.55, delay: Math.min(index * 0.045, 0.25), ease: [0.22, 1, 0.36, 1] }
+                  }
+                />
+              </div>
+              <b className="ad-report-value">
+                {value}
+                {isPercent ? "%" : ""}
+              </b>
+            </div>
+          );
+        })
       ) : (
         <p className="ad-empty">No records available for this metric.</p>
       )}
@@ -33,6 +60,8 @@ function ReportChart({ name, rows }) {
 }
 
 export default function Reports({ db }) {
+  const tabGroupId = useId();
+  const reduced = useReducedMotion();
   const [topic, setTopic] = useState("Projects & staff");
   const taskList = db.tasks ?? defaultTasks;
   const projectStocks = db.stocks.filter((stock) => stock.site !== warehouse);
@@ -75,18 +104,32 @@ export default function Reports({ db }) {
   };
   return (
     <Panel title="Management reports" id="reports">
-      <div className="ad-tabs" aria-label="Report topics">
+      <div className="ad-tabs" role="group" aria-label="Report topics">
         {Object.keys(series).map((label) => (
-          <button key={label} type="button" aria-pressed={topic === label} onClick={() => setTopic(label)}>
+          <TabButton
+            key={label}
+            active={topic === label}
+            layoutId={`admin-reports-tabs-${tabGroupId}`}
+            onClick={() => setTopic(label)}
+          >
             {label}
-          </button>
+          </TabButton>
         ))}
       </div>
-      <div className="ad-charts">
-        {series[topic].map(([name, rows]) => (
-          <ReportChart key={name} name={name} rows={rows} />
-        ))}
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={topic}
+          className="ad-charts"
+          initial={reduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduced ? undefined : { opacity: 0, y: -4 }}
+          transition={reduced ? { duration: 0 } : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {series[topic].map(([name, rows]) => (
+            <ReportChart key={name} name={name} rows={rows} />
+          ))}
+        </motion.div>
+      </AnimatePresence>
     </Panel>
   );
 }

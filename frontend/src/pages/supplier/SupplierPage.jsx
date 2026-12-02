@@ -10,7 +10,7 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, OpenLink } from "../../components/DashboardUI";
+import { Dialog, OpenLink, PortalNotice } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
@@ -86,11 +86,11 @@ function Navigation({ close, collapsed, toggle }) {
 
 function searchRows(data) {
   return [
-    ...data.companyRequests.map((record) => ["requests", record.id, `${record.displayRef} · ${record.warehouseName}`]),
-    ...data.offers.map((record) => ["offers", record.id, `${record.displayRef} · ${record.companyRequestRef}`]),
-    ...data.payments.map((record) => ["payments", record.id, `${record.payRef} · ${record.offerRef}`]),
-    ...data.complaints.map((record) => ["complaints", record.id, `${record.subject} · ${record.displayRef}`]),
-    ...data.conversations.map((record) => ["conversations", record.id, `${record.title} · ${record.contact}`]),
+    ...data.companyRequests.map((record) => ["requests", record.id, record.warehouseName, record.displayRef]),
+    ...data.offers.map((record) => ["offers", record.id, record.companyRequestRef, record.displayRef]),
+    ...data.payments.map((record) => ["payments", record.payRef, record.offerRef, record.payRef]),
+    ...data.complaints.map((record) => ["complaints", record.id, record.subject, record.displayRef]),
+    ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
   ];
 }
 
@@ -168,7 +168,7 @@ function SupplierApiShell({ auth }) {
     };
   }, [auth.user.userId]);
 
-  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
   if (resource.error) {
     return (
       <WorkspaceGate
@@ -273,9 +273,9 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
       <aside className="ws-portal-sidebar"><Navigation collapsed={collapsed} toggle={() => setCollapsed(!collapsed)} /></aside>
       <div className="ws-portal-workspace">
         <DashboardHeader
-          key={account.userId + pathname} workspace="Supplier Portal" home="/supplier" title={title}
+          key={account.userId} workspace="Supplier Portal" home="/supplier" title={title}
           getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
-          messagesTo={pathFor("messages")} activityLabel="Procurement activity summary" onActivity={() => open("activity")}
+          messagesTo={pathFor("messages")} activityLabel="Procurement activity summary" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef }} profileLabel="Supplier profile menu"
         >
           <PortalAccountMenu pathFor={pathFor} accounts={supplierAccounts} currentId={supplierId}
@@ -289,7 +289,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
         </DashboardHeader>
 
         <main className="ws-portal-main" id="sp-main" tabIndex={-1}>
-          <div className="ws-portal-status" role="status" aria-live="polite">{notice && <p>{notice}</p>}</div>
+          <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "requests" ? <CompanyRequests {...props} /> :

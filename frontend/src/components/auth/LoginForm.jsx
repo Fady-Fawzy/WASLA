@@ -7,22 +7,49 @@ import PasswordToggle from "./PasswordToggle";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
+function LoginForm({ onSubmit, onForgotPassword, sessionError = "", demoEmailRequest, onFormProgress }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+  const [shaking, setShaking] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const shakeTimerRef = useRef(null);
+
+  useEffect(() => {
+    const score =
+      (email.trim().includes("@") ? 2 : email.trim() ? 1 : 0) +
+      (password.length >= 6 ? 2 : password.length > 0 ? 1 : 0);
+    onFormProgress?.(score);
+  }, [email, password, onFormProgress]);
+
+  useEffect(() => {
+    if (!demoEmailRequest?.seq || !demoEmailRequest.email) return;
+    setEmail(demoEmailRequest.email);
+    setErrors((prev) => (prev.email ? { ...prev, email: undefined } : prev));
+    setNotice(null);
+    passwordRef.current?.focus();
+  }, [demoEmailRequest]);
 
   useEffect(() => () => {
     setPassword("");
     setShowPassword(false);
+    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
   }, []);
+
+  function triggerShake() {
+    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+    setShaking(false);
+    requestAnimationFrame(() => {
+      setShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => setShaking(false), 360);
+    });
+  }
 
   function validate() {
     const nextErrors = {};
@@ -59,6 +86,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
     const { nextErrors, trimmedEmail } = validate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+      triggerShake();
       setNotice(null);
 
       if (nextErrors.email) {
@@ -132,7 +160,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
         <div className="field-group">
           <label htmlFor="email">Email address</label>
 
-          <div className={`input-shell${errors.email ? " has-error" : ""}`}>
+          <div className={`input-shell${errors.email ? " has-error" : ""}${errors.email && shaking ? " auth-shake" : ""}`}>
             <Mail size={18} aria-hidden="true" />
             <input
               ref={emailRef}
@@ -165,7 +193,7 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "" }) {
         <div className="field-group">
           <label htmlFor="password">Password</label>
 
-          <div className={`input-shell${errors.password ? " has-error" : ""}`}>
+          <div className={`input-shell${errors.password ? " has-error" : ""}${errors.password && shaking ? " auth-shake" : ""}`}>
             <LockKeyhole size={18} aria-hidden="true" />
             <input
               ref={passwordRef}

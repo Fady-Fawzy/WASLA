@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-planning.webp";
-import { Badge, DataTable, OpenLink, Panel, Progress, Select } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { engineerPolicy } from "./engineerState";
@@ -34,7 +34,7 @@ function ProjectCard({ project, open }) {
       </div>
       {readOnly && (
         <p className="en-readonly-note">
-          Read-only · {project.status === "On hold" ? "On hold until reactivated by admin" : "Project completed"}
+          Read-only · {project.status === "On hold" ? "On hold until reactivated by admin" : project.status === "Completed" ? "Project completed" : `Project is ${project.status}`}
         </p>
       )}
       <dl>
@@ -114,7 +114,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
         {kpis.map(([label, value, Icon, target]) => (
           <Link key={label} to={pathFor(target)}>
             <span className="ws-portal-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
-            <strong>{value}</strong>
+            <strong><AnimatedNumber value={value} /></strong>
             <span>{label}</span>
           </Link>
         ))}
@@ -186,6 +186,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
 }
 
 export function Projects({ data, open }) {
+  const tabGroupId = useId();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("All");
   const term = query.trim().toLowerCase();
@@ -221,7 +222,14 @@ export function Projects({ data, open }) {
           </label>
           <div className="ad-tabs en-tabs" role="group" aria-label="Project status tabs">
             {["All", "Active", "On hold", "Completed"].map((label) => (
-              <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>
+              <TabButton
+                key={label}
+                active={tab === label}
+                layoutId={`eng-projects-tabs-${tabGroupId}`}
+                onClick={() => setTab(label)}
+              >
+                {label}
+              </TabButton>
             ))}
           </div>
         </div>
@@ -340,7 +348,14 @@ export function TasksAndCrew({ data, open }) {
         extra={
           <div className="ad-tabs en-tabs" role="group" aria-label="Tasks and crew views">
             {["Tasks", "Site Crew"].map((label) => (
-              <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>
+              <TabButton
+                key={label}
+                active={tab === label}
+                layoutId={`eng-tasks-tabs-${filterId}`}
+                onClick={() => setTab(label)}
+              >
+                {label}
+              </TabButton>
             ))}
           </div>
         }
@@ -406,6 +421,7 @@ export function TasksAndCrew({ data, open }) {
 }
 
 export function Materials({ data, open }) {
+  const tabGroupId = useId();
   const [tab, setTab] = useState("Site stock");
   const [projectFilter, setProjectFilter] = useState("All projects");
   const hasActiveProject = data.assignedProjects.some(engineerPolicy.isProjectActive);
@@ -443,7 +459,14 @@ export function Materials({ data, open }) {
       >
         <div className="ad-tabs en-tabs" role="group" aria-label="Material views">
           {["Site stock", "Material requests", "Site transfers"].map((label) => (
-            <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>
+            <TabButton
+              key={label}
+              active={tab === label}
+              layoutId={`eng-materials-tabs-${tabGroupId}`}
+              onClick={() => setTab(label)}
+            >
+              {label}
+            </TabButton>
           ))}
         </div>
 
@@ -565,11 +588,17 @@ export function Messages({ data, open, apply }) {
           onSelect={setSelectedId}
           emptyText="No direct messages yet."
         />
-        {thread && (
-          <section className="ad-panel ws-chat-panel" aria-label={thread.title}>
+        <section className="ad-panel ws-chat-panel" aria-label={thread ? thread.title : "Conversation"}>
+          {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
-          </section>
-        )}
+          ) : (
+            <div className="ws-chat-placeholder" role="status">
+              <Mail size={26} aria-hidden="true" />
+              <strong>No conversation selected</strong>
+              <p>Choose a contact or start a new message to communicate with your project team.</p>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

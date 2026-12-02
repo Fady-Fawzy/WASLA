@@ -60,12 +60,17 @@ export default function LogoIntro({ onFinish }) {
     function handlePreference() {
       if (preference.matches) onFinish();
     }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") onFinish();
+    }
     handlePreference();
     preference.addEventListener("change", handlePreference);
+    window.addEventListener("keydown", handleKeyDown);
     const timeout = window.setTimeout(onFinish, 6500);
     return () => {
       window.clearTimeout(timeout);
       preference.removeEventListener("change", handlePreference);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onFinish, ready]);
 
@@ -154,6 +159,9 @@ export default function LogoIntro({ onFinish }) {
         </g>
         <use className="intro-complete" href="#intro-original" />
       </svg>
+      <button type="button" className="intro-skip" onClick={onFinish}>
+        Skip intro <kbd aria-hidden="true">Esc</kbd>
+      </button>
     </main>
   );
 }

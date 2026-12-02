@@ -258,7 +258,7 @@ export function ResetPasswordPage() {
       next.password = "Enter a new password.";
     } else if (password.length < FIELD_LIMITS.UpasswordMin || password.length > FIELD_LIMITS.UpasswordMax) {
       next.password = `Password must be between ${FIELD_LIMITS.UpasswordMin} and ${FIELD_LIMITS.UpasswordMax} characters.`;
-    } else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    } else if (!/\p{L}/u.test(password) || !/\p{Nd}/u.test(password)) {
       next.password = "Password must include at least one letter and one number.";
     }
 

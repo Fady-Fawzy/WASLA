@@ -8,17 +8,40 @@ const panels = {
     eyebrow: "Returning workspace",
     title: "Back on site.",
     description: "Pick up where you left off with your projects, materials and team.",
+    tag: "Live projects · Field coordination",
   },
   "sign-up": {
     image: planningDesk,
     eyebrow: "New account & careers",
     title: "Build with WASLA.",
     description: "Submit project requests or register as a verified material supplier.",
+    tag: "Verified clients · Suppliers · Field crew",
+  },
+};
+
+const captionContainer = {
+  hidden: {},
+  show: {
+    transition: { staggerChildren: 0.055, delayChildren: 0.04 },
+  },
+  exit: {
+    opacity: 0,
+    y: -8,
+    transition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
+  },
+};
+
+const captionLine = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
   },
 };
 
 function BrandingPanel({ mode }) {
-  const { eyebrow, title, description } = panels[mode];
+  const { eyebrow, title, description, tag } = panels[mode];
   return (
     <figure className="branding-panel" data-mode={mode}>
       <div className="branding-photo" aria-hidden="true">
@@ -31,13 +54,18 @@ function BrandingPanel({ mode }) {
           <motion.div
             key={mode}
             className="branding-caption-inner"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] } }}
-            exit={{ opacity: 0, y: -8, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}
+            variants={captionContainer}
+            initial="hidden"
+            animate="show"
+            exit="exit"
           >
-            <span className="branding-eyebrow">{eyebrow}</span>
-            <h2>{title}</h2>
-            <p>{description}</p>
+            <motion.span className="branding-eyebrow" variants={captionLine}>{eyebrow}</motion.span>
+            <motion.h2 variants={captionLine}>{title}</motion.h2>
+            <motion.p variants={captionLine}>{description}</motion.p>
+            <motion.div className="branding-meta-pill" variants={captionLine} aria-hidden="true">
+              <span className="branding-meta-dot" />
+              <span>{tag}</span>
+            </motion.div>
           </motion.div>
         </AnimatePresence>
       </figcaption>

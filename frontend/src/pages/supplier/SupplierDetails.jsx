@@ -1,5 +1,6 @@
 // This file renders Supplier details drawers, multi-line offer submission and complaint forms.
 import { useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import Conversation from "../../components/Conversation";
 import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Select } from "../../components/DashboardUI";
 import { addDays } from "../../services/api/mappers";
@@ -111,11 +112,32 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
           <small>Enter a quantity for each material you are offering. Leave other quantities empty.</small>
           {lines.map((line, idx) => {
             const cmrLine = activeCmr?.items.find((i) => i.materialCode === line.materialCode);
+            const targetPrice = Number(cmrLine?.targetUnitPrice ?? 0);
+            const hasPrice = String(line.unitPrice ?? "").trim() !== "";
+            const enteredPrice = Number(line.unitPrice);
+            const validPrice = hasPrice && Number.isFinite(enteredPrice) && enteredPrice >= 0;
+            const enteredQty = Number(line.qty);
+            const hasQty = String(line.qty ?? "").trim() !== "" && Number.isFinite(enteredQty) && enteredQty > 0;
+            const variancePct =
+              targetPrice > 0 && validPrice
+                ? Math.round(((enteredPrice - targetPrice) / targetPrice) * 1000) / 10
+                : null;
+            const varianceTone =
+              variancePct == null || variancePct === 0 ? "neutral" : variancePct < 0 ? "good" : "high";
+            const lineTotal = hasQty && validPrice ? Number((enteredQty * enteredPrice).toFixed(2)) : null;
             return (
               <div key={line.materialCode} className="sp-offer-line">
                 <div>
                   <strong>{cmrLine?.materialName ?? line.materialCode} ({line.materialCode})</strong>
-                  <small>Target unit price: {money(cmrLine?.targetUnitPrice ?? 0)} / {cmrLine?.unit || "unit"}</small>
+                  <small>Target unit price: {money(targetPrice)} / {cmrLine?.unit || "unit"}</small>
+                  {variancePct != null && (
+                    <span className="sp-line-variance" data-tone={varianceTone}>
+                      {variancePct === 0
+                        ? "At target price"
+                        : `${variancePct > 0 ? "+" : ""}${variancePct}% vs target`}
+                      {lineTotal != null ? ` · Line total ${money(lineTotal)}` : ""}
+                    </span>
+                  )}
                 </div>
                 <div className="ws-portal-form-grid">
                   <label>
@@ -137,7 +159,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
                       type="number"
                       min="0"
                       step="0.01"
-                      required={line.qty !== ""}
+                      required={String(line.qty ?? "").trim() !== ""}
                       value={line.unitPrice}
                       onChange={(e) => setLines((rows) => rows.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))}
                     />
@@ -147,6 +169,21 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
             );
           })}
         </div>
+        {(() => {
+          const quotedLines = lines.filter((l) => {
+            const q = Number(l.qty);
+            const p = Number(l.unitPrice);
+            return String(l.qty ?? "").trim() !== "" && Number.isFinite(q) && q > 0 &&
+              String(l.unitPrice ?? "").trim() !== "" && Number.isFinite(p) && p >= 0;
+          });
+          const liveTotal = quotedLines.reduce((sum, l) => sum + Number((Number(l.qty) * Number(l.unitPrice)).toFixed(2)), 0);
+          return (
+            <div className="sp-offer-live-summary" aria-live="polite">
+              <span>{quotedLines.length} of {lines.length} material line(s) quoted</span>
+              <strong>{money(liveTotal)}</strong>
+            </div>
+          );
+        })()}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>Review offer</button>
       </form>
@@ -264,15 +301,26 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
   const record = lookup[kind]?.find((item) => item.id === id || item.payRef === id);
 
   const recordTitle = record?.displayRef ?? record?.payRef ?? record?.title ?? "Record unavailable";
+  const summaryTitle = record
+    ? kind === "requests"
+      ? record.warehouseName
+      : kind === "offers"
+        ? `Offer for ${record.companyRequestRef}`
+        : kind === "payments"
+          ? `Payment for ${record.offerRef}`
+          : kind === "complaints"
+            ? record.subject
+            : recordTitle
+    : recordTitle;
   const recordMeta = record
     ? kind === "requests"
-      ? `${record.warehouseName} · Closes ${dateOf(record.closingDate)}`
+      ? `${record.displayRef} · Closes ${dateOf(record.closingDate)}`
       : kind === "offers"
-        ? `${record.companyRequestRef} · ${money(record.totalAmount)}`
+        ? `${record.displayRef} · ${money(record.totalAmount)}`
         : kind === "payments"
-          ? `${money(record.amount)} · ${dateOf(record.date)}`
+          ? `${record.payRef} · ${money(record.amount)} · ${dateOf(record.date)}`
           : kind === "complaints"
-            ? `${record.subject} · ${dateOf(record.sentDate)}`
+            ? `${record.displayRef} · ${dateOf(record.sentDate)}`
             : record.displayRef
     : null;
 
@@ -284,7 +332,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
         ) : (
           <>
             {kind !== "conversations" && (
-              <DrawerSummary status={record.status} title={recordTitle} meta={recordMeta} />
+              <DrawerSummary status={record.status} title={summaryTitle} meta={recordMeta} />
             )}
 
             {kind === "requests" && (
@@ -353,7 +401,19 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     Status: record.status,
                     "Verified by": record.verifierName,
                     "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Pending verification",
-                    "Validation link": record.validationLink ?? "Not attached",
+                    "Validation link": /^https?:\/\//i.test(String(record.validationLink ?? "")) ? (
+                      <a
+                        className="ws-external-link"
+                        href={record.validationLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open verification record
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </a>
+                    ) : (
+                      record.validationLink ?? "Not attached"
+                    ),
                   }}
                 />
                 <p className="sp-readonly-note">Payment verification and reference updates are managed by WASLA Finance Administration.</p>

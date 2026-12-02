@@ -1,0 +1,989 @@
+/* Revival Attempt: Tactile architectural motion & micro-interaction layer for WASLA.
+ * Every accent line, hover glow, and animation is strictly clipped inside card boundaries
+ * across all 5 portals (Desktop, Tablet, Mobile, Light, Dark, LTR, RTL) and respects prefers-reduced-motion. */
+
+/* Atomic GPU-composited View Transition cross-fade for Dark <-> Light mode (zero element desync). */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease-out;
+  }
+}
+
+/* --- Strict Boundary Containment for ALL Cards & Hover Containers --- */
+:is(.ad-app, .ws-app) :is(
+  .ad-metrics > a,
+  .cl-kpis > a,
+  .ws-portal-kpis > a,
+  .ad-site-board > li,
+  .cl-project,
+  .en-project,
+  .cl-compare-card,
+  .ad-report-group,
+  .ad-review-row,
+  .ws-brief-priority,
+  .cl-next-visit,
+  .ad-site-brief,
+  .ad-mobile-visit-card,
+  .ws-drawer-summary,
+  .ws-next-step,
+  .sp-offer-live-summary,
+  .ws-notice-banner
+) {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* Prevent KPI status values like "In progress" from breaking mid-word on narrow viewports */
+:is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) strong {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+:is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Breathing room so lifted project cards never clip their top border/shadow inside .ad-panel */
+:is(.ad-app, .ws-app) :is(.ad-site-board, .cl-project-grid, .en-project-grid) {
+  padding-top: 4px;
+}
+
+/* --- Animated Progress Bar (replaces static native <progress> visuals) --- */
+:is(.ad-app, .ws-app) .ad-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+:is(.ad-app, .ws-app) .ad-table-wrap td .ad-progress {
+  min-width: 112px;
+}
+
+:is(.ad-app, .ws-app) .ad-site-progress .ad-progress {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+:is(.ad-app, .ws-app) .ad-site-progress .ad-progress > span {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+:is(.ad-app, .ws-app) .ad-brief-record {
+  min-height: 172px;
+}
+
+:is(.ad-app, .ws-app) .ws-progress-track {
+  position: relative;
+  flex: 1;
+  min-width: 64px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--sand);
+  box-shadow: inset 0 1px 2px rgb(37 45 48 / 8%);
+}
+
+:is(.ad-app, .ws-app) .ws-progress-fill {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--progress-fill) 0%,
+    color-mix(in srgb, var(--progress-fill) 82%, #72c4a3 18%) 100%
+  );
+  transform-origin: left center;
+}
+
+:is(.ad-app, .ws-app):dir(rtl) .ws-progress-fill {
+  transform-origin: right center;
+}
+
+:is(.ad-app, .ws-app) .ws-progress-fill[data-complete="true"] {
+  background: linear-gradient(
+    90deg,
+    var(--progress-fill) 0%,
+    color-mix(in srgb, var(--progress-fill) 78%, var(--copper) 22%) 100%
+  );
+}
+
+/* --- Sliding Active Tab / Pill Indicator (motion layoutId) --- */
+:is(.ad-app, .ws-app) .ws-tab-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+:is(.ad-app, .ws-app) .ws-tab-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:is(.ad-app, .ws-app) .ws-tab-underline {
+  position: absolute;
+  inset-inline: 4px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+:is(.ad-app, .ws-app) .ws-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(37 45 48 / 16%);
+  pointer-events: none;
+}
+
+:is(.ad-app, .ws-app) .ad-tabs button.ws-tab-btn[aria-pressed="true"] {
+  border-bottom-color: transparent;
+}
+
+:is(.ad-app, .ws-app) :is(.ad-view-switch, .ws-chat-filter, .ad-periods) button.ws-tab-btn[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ad-app .ad-periods .ws-tab-label,
+.ad-app .ad-periods .ws-tab-pill,
+.ad-app .ad-periods button[aria-pressed="true"] .ws-tab-label {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+.ad-app .ad-periods .ws-tab-pill,
+.ad-app .ad-periods button[aria-pressed="true"] .ws-tab-pill {
+  background: var(--surface);
+  border: 0;
+  box-shadow: 0 1px 4px #17324420;
+}
+
+.ad-app .ad-periods .ad-period-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  padding: 1px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 5px;
+}
+
+.ad-app .ad-periods button[aria-pressed="true"] .ad-period-count {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button.ws-tab-btn[aria-pressed="true"] {
+  background: transparent;
+}
+
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button.ws-tab-btn .ws-tab-pill {
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+/* Smooth Admin Sidebar Accordion container */
+.ad-app .ad-children-motion {
+  overflow: hidden;
+}
+
+/* --- Auto-dismissible Portal Status Banner --- */
+:is(.ad-app, .ws-app) .ws-notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-block: 10px;
+  padding-inline: 17px 12px;
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) .ws-notice-banner::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--success-text);
+  pointer-events: none;
+}
+
+:is(.ad-app, .ws-app) .ws-notice-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+:is(.ad-app, .ws-app) .ws-notice-copy svg {
+  flex: none;
+}
+
+:is(.ad-app, .ws-app) .ws-notice-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  color: inherit;
+  opacity: 0.78;
+}
+
+:is(.ad-app, .ws-app) .ws-notice-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--success-text) 12%, transparent);
+}
+
+/* --- Quick Reply Chips in Conversation --- */
+.ws-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+:is(.ad-app, .ws-app) .ws-quick-reply-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(.ad-app, .ws-app) .ws-quick-reply-chip:hover:not(:disabled) {
+  border-color: var(--copper);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* --- Interactive Animated Report Bars (Admin Reports) --- */
+:is(.ad-app, .ws-app) .ad-charts > .ad-report-group {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+:is(.ad-app, .ws-app) .ad-report-group h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+:is(.ad-app, .ws-app) .ad-report-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 145px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  margin-inline: 0;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+:is(.ad-app, .ws-app) .ad-report-row:hover {
+  background: var(--surface);
+  box-shadow: 0 1px 6px rgb(37 45 48 / 7%);
+}
+
+:is(.ad-app, .ws-app) .ad-report-label {
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.ad-app, .ws-app) .ad-report-track {
+  position: relative;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sand);
+  overflow: hidden;
+}
+
+:is(.ad-app, .ws-app) .ad-report-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--accent-fill, var(--accent)) 0%,
+    var(--copper) 100%
+  );
+  transform-origin: left center;
+}
+
+:is(.ad-app, .ws-app) .ad-report-row:hover .ad-report-fill {
+  filter: brightness(1.08);
+}
+
+:is(.ad-app, .ws-app) .ad-report-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+:is(.ad-app, .ws-app) .ad-report-row:hover .ad-report-value {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+/* --- Enhanced Client Quotation Comparison Cards --- */
+.cl-compare-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.cl-compare-card {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px;
+  padding-inline: 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.cl-compare-card::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--copper);
+  pointer-events: none;
+  transition: background-color 160ms ease;
+}
+
+.cl-compare-card[data-best="true"]::before {
+  background: var(--progress-fill);
+}
+
+.cl-compare-card:hover {
+  border-color: var(--copper);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.cl-compare-card[data-best="true"] {
+  border-color: var(--success-border);
+  box-shadow: 0 2px 12px rgb(40 93 65 / 10%);
+}
+
+.cl-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.cl-compare-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cl-compare-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cl-compare-price strong {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.cl-compare-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-border);
+}
+
+.cl-compare-delta[data-best="true"] {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.cl-compare-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.cl-compare-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cl-compare-foot > span {
+  white-space: nowrap;
+}
+
+.cl-compare-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .cl-compare-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cl-compare-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* --- Interactive Completion Slider (Engineer Portal) --- */
+.en-completion-slider-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.en-completion-range {
+  width: 100%;
+  accent-color: var(--accent);
+  min-height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  cursor: pointer;
+}
+
+.en-completion-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.en-completion-step {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.en-completion-step:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --- Live Supplier Offer Calculator Summary --- */
+.sp-offer-live-summary {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-block: 12px;
+  padding-inline: 17px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+}
+.sp-offer-live-summary::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--copper);
+  pointer-events: none;
+}
+
+.sp-offer-live-summary strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.sp-line-variance {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 4px;
+  justify-self: start;
+}
+
+.sp-line-variance[data-tone="good"] {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+
+.sp-line-variance[data-tone="high"] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-border);
+}
+
+.sp-line-variance[data-tone="neutral"] {
+  background: var(--sand);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+/* --- Header Quick Theme Toggle Button --- */
+:is(.ad-app, .ws-app) header.ad-top .ws-theme-toggle {
+  position: relative;
+  overflow: hidden;
+  color: var(--ink);
+}
+
+:is(.ad-app, .ws-app) header.ad-top .ws-theme-toggle-icon {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+@media (max-width: 740px) {
+  :is(.ad-app, .ws-app) .ws-quick-reply-chip {
+    min-height: 44px;
+    padding: 8px 13px;
+    font-size: 12.5px;
+  }
+  .en-completion-range {
+    min-height: 44px !important;
+  }
+  .en-completion-step {
+    min-height: 44px;
+    min-width: 54px;
+    padding: 8px 14px;
+    font-size: 12.5px;
+  }
+}
+
+/* --- External Links inside Detail Facts --- */
+:is(.ad-app, .ws-app) .ws-external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:is(.ad-app, .ws-app) .ws-external-link:hover {
+  color: var(--accent-hover);
+}
+
+/* --- Quick Visual Polish Fixes for Table Cells & Dark Mode Logo --- */
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-table-wrap {
+  overflow-x: auto;
+}
+
+@container (min-width: 741px) {
+  :is(.ad-app, .ws-app) .ad-table-wrap td .ad-link,
+  :is(.ad-app, .ws-app) .ad-table-wrap td .ad-cell-value:has(> .ad-link) {
+    white-space: nowrap;
+  }
+}
+
+/* Clean transparent dark-mode logo integration across sidebar & headers */
+html[data-theme="dark"] .ad-brand img {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* --- Tactile Motion Choreography (only when user has not requested reduced motion) --- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Active progress bar subtle architectural shimmer */
+  :is(.ad-app, .ws-app) .ws-progress-fill[data-complete="false"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 0%,
+      rgb(255 255 255 / 28%) 48%,
+      transparent 70%
+    );
+    transform: translateX(-100%);
+    animation: ws-progress-sheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  /* Single clean page & section entrance stagger across all 5 portals */
+  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > * {
+    animation: ws-revival-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(4) {
+    animation-delay: 115ms;
+  }
+
+  /* Subtle architectural Ken-Burns drift on hero construction photography (clipped by parent overflow: hidden) */
+  :is(.ad-app, .ws-app) :is(.ad-briefing > img, .cl-site-photo > img, .ws-portal-briefing > img.ws-briefing-bg) {
+    animation: ws-hero-drift 22s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  /* Tactile button, chip, and compare card physics */
+  :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn, .ws-quick-reply-chip, .cl-compare-card) {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      box-shadow 180ms ease,
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) .ws-quick-reply-chip:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  :is(.ad-app, .ws-app) .ws-quick-reply-chip:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  :is(.ad-app, .ws-app) .cl-compare-card:hover {
+    transform: translateY(-2px);
+  }
+  :is(.ad-app, .ws-app) .ad-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-fill, var(--accent)) 28%, transparent);
+  }
+  :is(.ad-app, .ws-app) .ad-secondary:hover:not(:disabled),
+  :is(.ad-app, .ws-app) .ad-review-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgb(37 45 48 / 8%);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn):active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* OpenLink & Review button arrow micro-glide */
+  :is(.ad-app, .ws-app) .ad-link svg,
+  :is(.ad-app, .ws-app) .ad-review-btn svg {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) .ad-link:hover svg {
+    transform: translate(2px, -2px);
+  }
+  :is(.ad-app, .ws-app) .ad-link:dir(rtl):hover svg {
+    transform: scaleX(-1) translate(2px, -2px);
+  }
+  :is(.ad-app, .ws-app) .ad-review-btn:hover svg {
+    transform: translateX(3px);
+  }
+  :is(.ad-app, .ws-app) .ad-review-btn:dir(rtl):hover svg {
+    transform: scaleX(-1) translateX(3px);
+  }
+
+  /* KPI cards: cleanly clipped top accent stripe inside border-radius (NEVER escapes corners!) */
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a {
+    isolation: isolate;
+    transition:
+      background-color 180ms ease,
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms ease,
+      border-color 180ms ease;
+  }
+  :is(.ad-app, .ws-app) .ad-metrics > a:hover {
+    transform: translateY(-2px);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 3px;
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    background: var(--copper);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover::after {
+    transform: scaleX(1);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
+    transform: scale(1.08) rotate(-3deg);
+  }
+  .ad-app .ad-metrics > a > svg:first-of-type {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+  }
+  .ad-app .ad-metrics > a:hover > svg:first-of-type {
+    transform: translate(2px, -2px);
+    color: var(--accent);
+  }
+  .ad-app:dir(rtl) .ad-metrics > a:hover > svg:first-of-type {
+    transform: scaleX(-1) translate(2px, -2px);
+  }
+
+  /* Project cards, Action list rows, Review rows, Schedule rows, Priority card */
+  :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) {
+    transition:
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms ease,
+      box-shadow 220ms ease;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project):hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--copper) 65%, var(--line));
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  /* Review queue row inset copper hover highlight (never protrudes past card edges) */
+  .ad-app .ad-review-row {
+    transition: background-color 160ms ease, box-shadow 180ms ease;
+  }
+  .ad-app .ad-review-row:hover {
+    box-shadow: inset 3px 0 0 var(--copper);
+  }
+  .ad-app:dir(rtl) .ad-review-row:hover {
+    box-shadow: inset -3px 0 0 var(--copper);
+  }
+
+  :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button svg:last-child {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button:hover svg:last-child {
+    transform: translateX(3px);
+  }
+  :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) {
+    transition:
+      background-color 160ms ease,
+      box-shadow 200ms ease,
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit):hover {
+    transform: translateY(-2px);
+  }
+  :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) > svg:last-child {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit):hover > svg:last-child {
+    transform: translateX(3px);
+  }
+
+  /* Smooth sidebar navigation & accordion transitions */
+  .cl-app,
+  .ws-portal {
+    transition: grid-template-columns 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-group > svg:last-child, .cl-collapse svg, .ws-portal-collapse svg) {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group, .ad-nav-main, .ad-children) a {
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a svg {
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a:not([aria-current]):hover svg {
+    transform: translateX(2px);
+  }
+  :is(.ad-app, .ws-app):dir(rtl) :is(.cl-nav-group, .ws-portal-nav-group) a:not([aria-current]):hover svg {
+    transform: translateX(-2px);
+  }
+  :is(.ad-app, .ws-app):dir(rtl) .ad-report-fill {
+    transform-origin: right center;
+  }
+
+  /* Contained live pulse ring on notification bell dot (stays neatly inside the 38px button) */
+  :is(.ad-app, .ws-app) .ad-bell i {
+    overflow: visible;
+  }
+  :is(.ad-app, .ws-app) .ad-bell i::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    animation: ws-bell-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    pointer-events: none;
+  }
+
+  /* Pop-in for dropdowns, search results, and profile menu */
+  :is(.ad-app, .ws-app) :is(.ws-select-menu, .ad-search-results, .ad-profile[open] > div) {
+    animation: ws-popover-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: top right;
+  }
+  :is(.ad-app, .ws-app):dir(rtl) :is(.ws-select-menu, .ad-search-results, .ad-profile[open] > div) {
+    transform-origin: top left;
+  }
+
+  /* Properly centered Admin toast + portal status banners */
+  .ad-app .ad-toast {
+    animation: ws-centered-toast-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(.ad-app, .ws-app) :is(.ws-notice-banner, .cl-status > p, .ws-portal-status > p) {
+    animation: ws-toast-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Inset copper row hover indicator in data tables (mathematically bounded inside every cell!) */
+  @container (min-width: 741px) {
+    :is(.ad-app, .ws-app) .ad-table-wrap tbody tr td:first-child {
+      transition: background-color 140ms ease, box-shadow 160ms ease;
+    }
+    :is(.ad-app, .ws-app) .ad-table-wrap tbody tr:hover td:first-child {
+      box-shadow: inset 3px 0 0 var(--copper);
+    }
+    :is(.ad-app, .ws-app):dir(rtl) .ad-table-wrap tbody tr:hover td:first-child {
+      box-shadow: inset -3px 0 0 var(--copper);
+    }
+  }
+
+  @keyframes ws-revival-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes ws-progress-sheen {
+    0% { transform: translateX(-100%); }
+    55%, 100% { transform: translateX(180%); }
+  }
+
+  @keyframes ws-hero-drift {
+    from { transform: scale(1); }
+    to { transform: scale(1.045); }
+  }
+
+  @keyframes ws-bell-pulse {
+    0% { opacity: 0.85; transform: scale(0.95); }
+    75%, 100% { opacity: 0; transform: scale(1.65); }
+  }
+
+  @keyframes ws-popover-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.975);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes ws-toast-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes ws-centered-toast-enter {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(-50%);
+    }
+  }
+}

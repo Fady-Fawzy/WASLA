@@ -64,6 +64,7 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
 export default function WorkerDetails({ overlay, data, account, apply, open, close }) {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
+  const [starting, setStarting] = useState(false);
   const { kind, id } = overlay;
 
   if (kind === "newMessageForm") {
@@ -123,17 +124,22 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                     <button
                       type="button"
                       className="ad-primary"
+                      disabled={starting}
                       onClick={async () => {
+                        if (starting) return;
+                        setStarting(true);
                         try {
                           await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`);
                           setFeedback("Task started.");
                           setError("");
                         } catch (problem) {
                           setError(problem?.message || "Unable to start task.");
+                        } finally {
+                          setStarting(false);
                         }
                       }}
                     >
-                      Start task
+                      {starting ? "Starting…" : "Start task"}
                     </button>
                   )}
                   {data.recipients.length > 0 && (

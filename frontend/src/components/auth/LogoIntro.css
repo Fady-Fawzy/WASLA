@@ -120,8 +120,69 @@ html[data-theme="dark"] .logo-intro::after {
 
 html[data-theme="dark"] .intro-art {
   mix-blend-mode: normal;
-  background: #ffffff;
-  border: 1px solid rgb(255 255 255 / 14%);
+  background: #f5f2eb;
+  border: 1px solid rgb(206 137 104 / 35%);
   border-radius: 12px;
   padding: 4px 8px;
+}
+
+.intro-skip {
+  position: fixed;
+  inset-inline-end: clamp(16px, 3vw, 28px);
+  bottom: clamp(16px, 3vw, 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 15px;
+  border: 1px solid rgb(137 118 95 / 35%);
+  border-radius: 999px;
+  background: rgb(255 253 248 / 86%);
+  backdrop-filter: blur(8px);
+  color: #253137;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgb(37 45 48 / 10%);
+  opacity: 0;
+  animation: intro-skip-appear 280ms ease-out 450ms forwards;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.intro-skip:focus-visible {
+  outline: 3px solid #9a4128;
+  outline-offset: 2px;
+}
+.intro-skip:hover {
+  background: #fffdf8;
+  border-color: #9a4128;
+  color: #9a4128;
+  transform: translateY(-1px);
+}
+.intro-skip:active {
+  transform: scale(0.97);
+}
+.intro-skip kbd {
+  padding: 1px 6px;
+  border: 1px solid rgb(137 118 95 / 32%);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10px;
+  opacity: 0.8;
+}
+.logo-intro[data-docking="true"] .intro-skip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+html[data-theme="dark"] .intro-skip {
+  background: rgb(27 33 36 / 86%);
+  border-color: rgb(224 125 94 / 35%);
+  color: #f3eee5;
+}
+html[data-theme="dark"] .intro-skip:hover {
+  border-color: #e07d5e;
+  color: #e07d5e;
+}
+@keyframes intro-skip-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

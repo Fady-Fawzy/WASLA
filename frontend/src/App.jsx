@@ -24,9 +24,6 @@ function isIntroDue() {
     const lastShown = Number(localStorage.getItem(INTRO_LAST_SHOWN));
     const elapsed = now - lastShown;
     if (lastShown > 0 && elapsed >= 0 && elapsed < INTRO_INTERVAL) return false;
-
-    // Count the opening so skipping or refreshing mid-animation respects the interval.
-    localStorage.setItem(INTRO_LAST_SHOWN, String(now));
     return true;
   } catch {
     // Go directly to the form when the browser cannot remember the last visit.
@@ -34,13 +31,37 @@ function isIntroDue() {
   }
 }
 
+function markIntroShown() {
+  try {
+    localStorage.setItem(INTRO_LAST_SHOWN, String(Date.now()));
+  } catch {
+    // Ignore storage failures in restricted browsing contexts.
+  }
+}
+
 function AuthEntry() {
   const { pathname } = useLocation();
+  const checkedEntryRef = useRef(false);
   const [showIntro, setShowIntro] = useState(false);
-  const finishIntro = useCallback(() => setShowIntro(false), []);
+  const finishIntro = useCallback(() => {
+    markIntroShown();
+    setShowIntro(false);
+  }, []);
 
   useLayoutEffect(() => {
-    if (isIntroDue()) setShowIntro(true);
+    const normalized = pathname.replace(/\/$/, "") || "/";
+    const isSignInEntry = normalized === "/" || normalized === "/auth/sign-in";
+    if (!isSignInEntry) {
+      setShowIntro(false);
+      return;
+    }
+    if (!checkedEntryRef.current) {
+      checkedEntryRef.current = true;
+      if (isIntroDue()) {
+        markIntroShown();
+        setShowIntro(true);
+      }
+    }
   }, [pathname]);
 
   return (

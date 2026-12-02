@@ -44,13 +44,25 @@
 .wk-notifications { grid-area: notifications; }
 
 .wk-readonly-note {
-  padding: 10px 12px;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  padding-block: 10px;
+  padding-inline: 15px 12px;
   border-radius: var(--radius-sm);
   font-size: 12px;
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--control-border);
   background: var(--surface-subtle);
   color: var(--muted);
+}
+.wk-readonly-note::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--control-border);
+  pointer-events: none;
 }
 
 .wk-overdue-tag {
@@ -68,13 +80,25 @@
 }
 .wk-muted-note { color: var(--muted); font-size: 12px; }
 .wk-task-notes {
-  padding: 12px 14px;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  padding-block: 12px;
+  padding-inline: 17px 14px;
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--copper);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   font-size: 13px;
   line-height: 1.55;
+}
+.wk-task-notes::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--copper);
+  pointer-events: none;
 }
 
 .wk-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

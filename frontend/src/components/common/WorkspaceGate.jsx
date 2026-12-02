@@ -1,8 +1,10 @@
 // This boundary component renders consistent WASLA access, account-status, 403, 404 and service screens.
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { AlertCircle, Clock3, Compass, Info, Lock, ServerOff, ShieldAlert, TimerOff } from "lucide-react";
+import { getTheme, subscribeTheme } from "../../utils/theme";
 import logo from "../../assets/wasla-auth-logo.webp";
+import logoDark from "../../assets/wasla-auth-logo-dark.webp";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
 import "./WorkspaceGate.css";
@@ -106,6 +108,7 @@ export default function WorkspaceGate({
 }) {
   const config = GATE_COPY[kind] ?? GATE_COPY["sign-in-required"];
   const Icon = config.icon ?? AlertCircle;
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
 
   useEffect(() => {
     document.title = `${config.pageTitle} · WASLA`;
@@ -118,7 +121,7 @@ export default function WorkspaceGate({
     <main className="ws-app ws-gate">
       <section className="ad-panel ws-gate-card" aria-live="polite" aria-labelledby="ws-gate-heading">
         <div className="ws-gate-brand">
-          <img src={logo} alt="WASLA" width="54" height="44" />
+          <img src={theme === "dark" ? logoDark : logo} alt="WASLA" width="54" height="44" />
           <span>WASLA Platform</span>
         </div>
         <div className="ws-gate-meta">

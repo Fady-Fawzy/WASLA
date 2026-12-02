@@ -10,7 +10,7 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, OpenLink, Panel } from "../../components/DashboardUI";
+import { Dialog, OpenLink, Panel, PortalNotice } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
@@ -83,12 +83,12 @@ function Navigation({ close, collapsed, toggle }) {
 
 function searchRows(data) {
   return [
-    ...data.requests.map((record) => ["requests", record.id, `${record.title} · ${record.displayRef}`]),
-    ...data.inspections.map((record) => ["inspections", record.id, `${record.description} · ${record.displayRef}`]),
-    ...data.quotations.map((record) => ["quotes", record.id, `${record.displayRef} · ${record.summary ?? ""}`]),
-    ...data.projects.map((record) => ["projects", record.id, `${record.name} · ${record.displayRef}`]),
-    ...data.conversations.map((record) => ["conversations", record.id, `${record.title} · ${record.contact}`]),
-    ...data.complaints.map((record) => ["complaints", record.id, `${record.subject} · ${record.displayRef}`]),
+    ...data.requests.map((record) => ["requests", record.id, record.title, record.displayRef]),
+    ...data.inspections.map((record) => ["inspections", record.id, record.description, record.displayRef]),
+    ...data.quotations.map((record) => ["quotes", record.id, record.summary ?? "", record.displayRef]),
+    ...data.projects.map((record) => ["projects", record.id, record.name, record.displayRef]),
+    ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
+    ...data.complaints.map((record) => ["complaints", record.id, record.subject, record.displayRef]),
   ];
 }
 
@@ -136,7 +136,7 @@ function ClientApiShell({ auth }) {
     };
   }, [auth.user.userId]);
 
-  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
   if (resource.error) {
     return (
       <WorkspaceGate
@@ -264,9 +264,9 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
       <aside className="cl-sidebar"><Navigation collapsed={collapsed} toggle={() => setCollapsed(!collapsed)} /></aside>
       <div className="cl-workspace">
         <DashboardHeader
-          key={account.userId + pathname} workspace="Client Portal" home="/client" title={title}
+          key={account.userId} workspace="Client Portal" home="/client" title={title}
           getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
-          messagesTo={pathFor("messages")} activityLabel="Workspace activity" onActivity={() => open("activity")}
+          messagesTo={pathFor("messages")} activityLabel="Workspace activity" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef ?? "Client" }} profileLabel="Client profile menu"
         >
           <PortalAccountMenu pathFor={pathFor} accounts={clientAccounts} currentId={clientId}
@@ -279,7 +279,7 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
           />
         </DashboardHeader>
         <main className="cl-main" id="cl-main" tabIndex={-1}>
-          <div className="cl-status" role="status" aria-live="polite">{notice && <p>{notice}</p>}</div>
+          <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="cl-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "messages" ? <Messages {...props} /> :

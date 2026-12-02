@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageSearch, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
-import { Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 
@@ -71,7 +71,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
         {kpis.map(([label, value, Icon, target]) => (
           <Link key={label} to={pathFor(target)}>
             <span className="ws-portal-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
-            <strong>{value}</strong>
+            <strong><AnimatedNumber value={value} /></strong>
             <span>{label}</span>
           </Link>
         ))}
@@ -255,11 +255,17 @@ export function Messages({ data, apply, open }) {
           onSelect={setSelectedId}
           emptyText="No direct messages yet."
         />
-        {thread && (
-          <section className="ad-panel ws-chat-panel" aria-label={`${thread.contact} · ${thread.title}`}>
+        <section className="ad-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
+          {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
-          </section>
-        )}
+          ) : (
+            <div className="ws-chat-placeholder" role="status">
+              <Mail size={26} aria-hidden="true" />
+              <strong>No conversation selected</strong>
+              <p>Choose an administrator contact or start a new message thread.</p>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

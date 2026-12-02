@@ -274,11 +274,15 @@ html[data-theme="dark"] .ws-chat-stage {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 6px 8px 6px 14px;
+  padding-block: 6px;
+  padding-inline: 14px 8px;
   border: 1px solid var(--control-border);
   border-radius: 12px;
   background: var(--paper);
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.cl-conversation:dir(rtl) .ws-compose-send svg {
+  transform: scaleX(-1);
 }
 .ws-compose-bar:hover:not(:focus-within) {
   border-color: var(--ink);
