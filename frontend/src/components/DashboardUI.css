@@ -124,7 +124,7 @@
 }
 
 :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head {
-  background: linear-gradient(135deg, var(--charcoal) 0%, #2d383c 100%);
+  background: linear-gradient(135deg, var(--charcoal) 0%, color-mix(in srgb, var(--charcoal) 86%, var(--surface-subtle) 14%) 100%);
   color: var(--nav-text);
   border-bottom: 2px solid var(--copper);
   padding: 18px 20px;
@@ -153,20 +153,32 @@
   padding: 20px;
   gap: 14px;
   background: var(--paper);
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
 }
 
 :is(.ad-app, .ws-app) .ws-drawer-summary {
+  position: relative;
+  overflow: hidden;
   display: grid;
   gap: 8px;
   padding: 16px 18px 16px 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  box-shadow: inset 4px 0 0 var(--copper), var(--shadow-panel);
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) .ws-drawer-summary::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--copper);
+  pointer-events: none;
 }
 :is(.ad-app, .ws-app):dir(rtl) .ws-drawer-summary {
   padding: 16px 20px 16px 18px;
-  box-shadow: inset -4px 0 0 var(--copper), var(--shadow-panel);
 }
 :is(.ad-app, .ws-app) .ws-drawer-summary-tags {
   display: flex;
@@ -195,16 +207,25 @@
   border-bottom: 0;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-facts > .ad-fact-text {
+  position: relative;
+  overflow: hidden;
   margin: 6px 0 10px;
   padding: 12px 14px 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
-  box-shadow: inset 3px 0 0 var(--copper);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ad-facts > .ad-fact-text::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--copper);
+  pointer-events: none;
 }
 :is(.ad-app, .ws-app):dir(rtl) dialog.ad-drawer .ad-detail-body .ad-facts > .ad-fact-text {
   padding: 12px 16px 12px 14px;
-  box-shadow: inset -3px 0 0 var(--copper);
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-detail-section {
   background: var(--surface);
@@ -240,16 +261,25 @@
   font-weight: 600;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-inline-start: 0;
   border-radius: var(--radius-md);
   background: var(--surface);
   padding: 13px 16px 13px 18px;
-  box-shadow: inset 4px 0 0 var(--copper), var(--shadow-panel);
+  box-shadow: var(--shadow-panel);
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--copper);
+  pointer-events: none;
 }
 :is(.ad-app, .ws-app):dir(rtl) dialog.ad-drawer .ad-detail-body .ws-next-step {
   padding: 13px 18px 13px 16px;
-  box-shadow: inset -4px 0 0 var(--copper), var(--shadow-panel);
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body .ws-next-step strong {
   display: block;

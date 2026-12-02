@@ -166,10 +166,10 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   transform: none;
 }
 .ad-nav-section[data-current="true"] .ad-group > svg:first-child {
-  color: #f1bc9b;
+  color: var(--nav-focus);
 }
 .ad-nav-section[data-current="true"] .ad-group {
-  color: #f1bc9b;
+  color: var(--nav-focus);
 }
 .ad-children {
   padding-block: 0 7px;
@@ -223,7 +223,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 :is(.ad-sidebar, .ad-mobile-nav)
   :is(.ad-group, .ad-nav-main a:not([aria-current]), .ad-children a:not([aria-current])):hover {
   background: var(--nav-hover);
-  color: white;
+  color: var(--nav-text);
 }
 :is(.ad-sidebar, .ad-mobile-nav) nav :focus-visible {
   outline: 2px solid var(--nav-focus);
@@ -932,7 +932,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   font-size: 12px;
 }
 .ad-bar b {
-  text-align: right;
+  text-align: end;
 }
 .ad-bar meter {
   width: 100%;
@@ -981,7 +981,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 }
 .ad-facts dd {
   margin: 0;
-  text-align: right;
+  text-align: end;
   color: var(--ink);
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -1049,7 +1049,13 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 }
 .ad-modal {
   width: min(460px, calc(100vw - 24px));
+  border: 1px solid var(--line);
   border-radius: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+html[data-theme="dark"] .ad-app .ad-modal {
+  border-color: var(--control-border);
 }
 .ad-modal--compact {
   width: min(400px, calc(100vw - 24px));
@@ -1272,7 +1278,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   }
   .ad-review-row > span:nth-child(4) {
     grid-area: state;
-    text-align: right;
+    text-align: end;
     align-self: start;
   }
   .ad-review-btn {
@@ -1708,6 +1714,7 @@ body:has(.ad-app),
     width: 100%;
   }
   .ad-section-nav {
+    top: 58px;
     min-height: 52px;
   }
 }
@@ -1775,9 +1782,16 @@ body:has(.ad-app),
 .ad-periods span {
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-  padding: 0 5px;
-  background: var(--sand);
-  border-radius: 4px;
+  padding: 1px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 5px;
+}
+.ad-periods button[aria-pressed="true"] span {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
 }
 .ad-schedule ul {
   list-style: none;
@@ -2034,6 +2048,7 @@ body:has(.ad-app),
     max-width: 100%;
     max-height: calc(100dvh - 16px - env(safe-area-inset-top));
     margin: auto auto 0;
+    border-bottom: 0;
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }

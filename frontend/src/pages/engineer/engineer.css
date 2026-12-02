@@ -89,20 +89,33 @@
   padding: 0 16px 16px;
 }
 .en-project {
+  position: relative;
+  overflow: hidden;
   display: grid;
   gap: 8px;
   min-width: 0;
-  padding: 15px;
+  padding: 17px 15px 15px;
   border: 1px solid var(--line);
-  border-top: 3px solid var(--copper);
   border-radius: var(--radius-md);
   background: var(--surface);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
+.en-project::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--copper);
+  pointer-events: none;
+  transition: background-color 150ms ease;
+}
 .en-project:hover {
   border-color: var(--control-border);
-  border-top-color: var(--accent);
   box-shadow: var(--shadow-card-hover);
+}
+.en-project:hover::before {
+  background: var(--accent);
 }
 .en-project header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 .en-project h3 { font-size: 16px; }

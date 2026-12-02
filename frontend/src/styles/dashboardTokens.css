@@ -93,6 +93,23 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%23b5aea1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
+html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-menu {
+  background: var(--surface-subtle);
+  border-color: var(--control-border);
+}
+
+html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:hover,
+html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:focus-visible {
+  background: var(--sand);
+}
+
+@media (max-width: 1100px) {
+  .ad-app,
+  .ws-app {
+    --topbar-height: 62px;
+  }
+}
+
 .ws-app {
   font-variant-numeric: tabular-nums;
   min-height: 100vh;
@@ -193,7 +210,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) select {
 }
 :is(.ad-app, .ws-app) .ws-select[data-open="true"] .ws-select-trigger {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgb(154 65 40 / 16%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 :is(.ad-app, .ws-app) .ws-select-value {
   min-width: 0;

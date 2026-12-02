@@ -8,7 +8,7 @@
   gap: clamp(24px, 5vw, 82px);
   align-items: center;
   padding: clamp(22px, 2.8vw, 44px);
-  color: #faf5eb;
+  color: var(--nav-text);
   background: var(--charcoal);
   border-radius: 14px;
 }
@@ -46,21 +46,21 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #f2e9df;
+  color: var(--nav-text);
 }
 .ad-brief-dateline span {
   padding-inline-start: 9px;
-  border-inline-start: 1px solid #afbabd;
+  border-inline-start: 1px solid rgb(246 241 232 / 36%);
 }
 .ad-brief-intro h1 {
   margin: 15px 0 10px;
   font-size: clamp(34px, 3.65vw, 60px);
   line-height: 1.06;
   letter-spacing: -0.03em;
-  color: #faf5eb;
+  color: var(--nav-text);
 }
 .ad-brief-intro p {
-  color: #e3dbce;
+  color: var(--nav-dim);
   font-size: 14px;
   max-width: 44ch;
 }
@@ -69,17 +69,27 @@
   min-height: 44px;
 }
 .ad-site-brief {
+  position: relative;
+  overflow: hidden;
   min-width: 0;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 14px 18px 16px 20px;
-  box-shadow: inset 4px 0 0 var(--copper), 0 8px 28px #06132130;
+  box-shadow: 0 8px 28px #06132130;
+}
+.ad-site-brief::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--copper);
+  pointer-events: none;
 }
 .ad-app:dir(rtl) .ad-site-brief {
   padding: 14px 20px 16px 18px;
-  box-shadow: inset -4px 0 0 var(--copper), 0 8px 28px #06132130;
 }
 .ad-brief-controls,
 .ad-brief-controls > div,
@@ -251,7 +261,7 @@
   text-align: center;
 }
 .ad-handover > span {
-  color: #e5c3ad;
+  color: var(--nav-focus);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: .08em;
@@ -364,8 +374,8 @@
   border-color: var(--ink);
 }
 .ad-app .ad-compare input[type="checkbox"]:checked::before {
-  border-color: var(--accent);
-  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fffdf8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E") center / 13px 13px no-repeat;
+  border-color: var(--accent-fill, var(--accent));
+  background: var(--accent-fill, var(--accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fffdf8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E") center / 13px 13px no-repeat;
 }
 .ad-app .ad-compare input[type="radio"]:checked::before {
   border-color: var(--accent);
@@ -479,11 +489,10 @@
   }
   .ad-site-brief {
     padding: 5px 12px 8px 16px;
-    box-shadow: inset 4px 0 0 var(--copper);
+    box-shadow: none;
   }
   .ad-app:dir(rtl) .ad-site-brief {
     padding: 5px 16px 8px 12px;
-    box-shadow: inset -4px 0 0 var(--copper);
   }
   .ad-brief-controls {
     padding-bottom: 0;
@@ -683,6 +692,8 @@
     font-size: 14px;
   }
   .ad-mobile-visit-card {
+    position: relative;
+    overflow: hidden;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
@@ -693,11 +704,19 @@
     background: var(--surface);
     color: var(--ink);
     text-decoration: none;
-    box-shadow: inset 4px 0 0 var(--copper), 0 4px 14px rgb(6 19 33 / 18%);
+    box-shadow: 0 4px 14px rgb(6 19 33 / 18%);
+  }
+  .ad-mobile-visit-card::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 4px;
+    background: var(--copper);
+    pointer-events: none;
   }
   .ad-app:dir(rtl) .ad-mobile-visit-card {
     padding: 12px 16px 12px 14px;
-    box-shadow: inset -4px 0 0 var(--copper), 0 4px 14px rgb(6 19 33 / 18%);
   }
   .ad-mobile-visit-card:active { background: var(--paper); }
   .ad-mobile-visit-icon {

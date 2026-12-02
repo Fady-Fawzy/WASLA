@@ -1,7 +1,11 @@
 /* Styles the account choices and details within the shared authentication layout. */
 
 .signup-form .signin-header {
-  margin-block-end: 20px;
+  margin-block-end: 16px;
+}
+
+.signin-content:has(.signup-form) {
+  padding-block: clamp(14px, 2.2svh, 28px);
 }
 
 .signup-progress {
@@ -90,6 +94,8 @@
 }
 
 .signup-type {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -101,6 +107,17 @@
   background: var(--signin-field);
   cursor: pointer;
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.signup-type::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--signin-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
 }
 
 .signup-type input {
@@ -193,11 +210,10 @@
 .signup-type:has(:checked) {
   border-color: var(--signin-accent);
   background: #fbf1eb;
-  box-shadow: inset 4px 0 0 var(--signin-accent), 0 4px 14px rgb(154 65 40 / 12%);
+  box-shadow: 0 4px 14px rgb(154 65 40 / 12%);
 }
-
-.signin-page:dir(rtl) .signup-type:has(:checked) {
-  box-shadow: inset -4px 0 0 var(--signin-accent), 0 4px 14px rgb(154 65 40 / 12%);
+.signup-type:has(:checked)::before {
+  opacity: 1;
 }
 
 .signup-type:has(:checked) .signup-type-icon {
@@ -575,11 +591,7 @@ html[data-theme="dark"] .signup-type:is(:hover, :has(:checked)) {
 
 html[data-theme="dark"] .signup-type:has(:checked) {
   background: rgb(224 125 94 / 14%);
-  box-shadow: inset 4px 0 0 var(--signin-accent), 0 4px 14px rgb(0 0 0 / 35%);
-}
-
-html[data-theme="dark"] .signin-page:dir(rtl) .signup-type:has(:checked) {
-  box-shadow: inset -4px 0 0 var(--signin-accent), 0 4px 14px rgb(0 0 0 / 35%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
 }
 
 html[data-theme="dark"] .signup-type:has(:checked) .signup-type-icon {
@@ -591,8 +603,19 @@ html[data-theme="dark"] .signup-back:hover:not(:disabled) {
   background: #22292d;
 }
 
+html[data-theme="dark"] .signup-form select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b5aea1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
 html[data-theme="dark"] .signin-page .ws-select-menu {
+  background: #22292d;
+  border-color: var(--signin-control);
   box-shadow: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 28%);
+}
+
+html[data-theme="dark"] .signin-page .ws-select-option:hover,
+html[data-theme="dark"] .signin-page .ws-select-option:focus-visible {
+  background: #272f34;
 }
 
 html[data-theme="dark"] .signin-page .ws-select-option[aria-selected="true"] {

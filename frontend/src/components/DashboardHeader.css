@@ -96,6 +96,13 @@
   max-width: 90vw;
   box-shadow: var(--shadow-popover);
   padding: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+html[data-theme="dark"] .ad-search-results,
+html[data-theme="dark"] .ad-profile[open] > div {
+  background: var(--surface-subtle);
+  border-color: var(--control-border);
 }
 .ad-search-results {
   width: 300px;
@@ -381,12 +388,21 @@ header.ad-top .ad-icon.ws-phone-search, header.ad-top .ad-icon.ad-menu,
   display: block;
   mix-blend-mode: multiply;
 }
-html[data-theme="dark"] .ad-brand img,
-html[data-theme="dark"] .ad-top .ws-phone-logo {
+html[data-theme="dark"] .ad-brand img {
   mix-blend-mode: normal;
-  background: #f5f2eb;
+  background: #ffffff;
+  border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 8px;
   padding: 3px 6px;
+}
+html[data-theme="dark"] .ad-top .ws-phone-logo {
+  mix-blend-mode: normal;
+  width: 38px;
+  height: 34px;
+  background: #ffffff;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 7px;
+  padding: 2px 3px;
 }
 .ad-brand span {
   border-inline-start: 1px solid var(--line);

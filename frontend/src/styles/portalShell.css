@@ -199,7 +199,7 @@
   text-align: start;
 }
 .ws-portal-threads button:hover { border-color: var(--line); background: var(--surface-subtle); }
-.ws-portal-threads button[aria-pressed="true"] { border-color: rgb(154 65 40 / 35%); background: var(--accent-soft); }
+.ws-portal-threads button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 38%, transparent); background: var(--accent-soft); }
 
 .ws-portal-panel-body { display: grid; gap: 12px; padding: 16px; }
 .ws-portal-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -317,6 +317,8 @@
   z-index: 1;
 }
 .ws-portal .ws-brief-priority {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -327,20 +329,29 @@
   border-radius: var(--radius-md);
   color: var(--ink);
   background: var(--surface);
-  box-shadow: inset 4px 0 0 var(--copper), 0 8px 24px rgb(6 19 33 / 22%);
+  box-shadow: 0 8px 24px rgb(6 19 33 / 22%);
   text-align: start;
   transition: background-color 150ms ease, box-shadow 150ms ease;
 }
+.ws-portal .ws-brief-priority::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--copper);
+  pointer-events: none;
+  transition: background-color 150ms ease;
+}
 .ws-portal:dir(rtl) .ws-brief-priority {
   padding: 15px 20px 15px 18px;
-  box-shadow: inset -4px 0 0 var(--copper), 0 8px 24px rgb(6 19 33 / 22%);
 }
 .ws-portal button.ws-brief-priority:hover {
   background: var(--surface-subtle);
-  box-shadow: inset 4px 0 0 var(--accent), 0 10px 28px rgb(6 19 33 / 26%);
+  box-shadow: 0 10px 28px rgb(6 19 33 / 26%);
 }
-.ws-portal:dir(rtl) button.ws-brief-priority:hover {
-  box-shadow: inset -4px 0 0 var(--accent), 0 10px 28px rgb(6 19 33 / 26%);
+.ws-portal button.ws-brief-priority:hover::before {
+  background: var(--accent);
 }
 .ws-brief-priority small { color: var(--muted); }
 .ws-brief-priority strong { display: block; overflow-wrap: anywhere; }
@@ -378,6 +389,7 @@
     border-radius: 0;
     overflow: visible;
     background: transparent;
+    box-shadow: none;
   }
   .ws-portal-kpis > a {
     display: grid;

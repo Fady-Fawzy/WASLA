@@ -333,7 +333,16 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   max-height: 100dvh;
   border-inline-start: 1px solid var(--line);
 }
-.ws-app .ad-modal { width: min(552px, calc(100vw - 24px)); border-radius: 12px; }
+.ws-app .ad-modal {
+  width: min(552px, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+html[data-theme="dark"] .ws-app .ad-modal {
+  border-color: var(--control-border);
+}
 .ws-app .ad-modal.ad-modal--compact { width: min(400px, calc(100vw - 24px)); }
 .ws-nested-not-found { display: grid; gap: 16px; }
 .ws-progress-pair { display: grid; gap: 6px; }
@@ -424,6 +433,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
     max-width: 100%;
     max-height: calc(100dvh - 16px - env(safe-area-inset-top));
     margin: auto auto 0;
+    border-bottom: 0;
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
