@@ -123,3 +123,37 @@ html[data-theme="dark"] .ws-gate-brand img {
     forced-color-adjust: none;
   }
 }
+
+/* --- Motion: status cards rise in; the loading card waits a beat and shows a working bar --- */
+@media (prefers-reduced-motion: no-preference) {
+  .ws-gate-card {
+    animation: wasla-pop var(--dur-slow) var(--ease-out) backwards;
+  }
+
+  /* Fast checks finish before the card shows, so there is no flash of "Checking access". */
+  .ws-gate[data-kind="loading"] .ws-gate-card {
+    animation: wasla-pop var(--dur-slow) var(--ease-out) 220ms backwards;
+  }
+
+  .ws-gate[data-kind="loading"] .ws-gate-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 40%;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: wasla-indeterminate 1.3s var(--ease-in-out) infinite;
+    pointer-events: none;
+  }
+
+  .ws-gate:dir(rtl)[data-kind="loading"] .ws-gate-card::after {
+    animation-direction: reverse;
+  }
+}
+
+@media (forced-colors: active) {
+  .ws-gate[data-kind="loading"] .ws-gate-card::after {
+    content: none;
+  }
+}

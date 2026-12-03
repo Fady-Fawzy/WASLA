@@ -1,6 +1,7 @@
 // This panel renders schema-aligned operational charts without fabricated surplus or reservation metrics.
 import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE_OUT, staggerDelay } from "../../utils/motion";
 import { materials, tasks as defaultTasks, warehouse } from "./demoData";
 import { activeStaffList, available, overdue, siteName } from "./operations";
 import { Panel, TabButton } from "../../components/DashboardUI";
@@ -41,7 +42,7 @@ function ReportChart({ name, rows }) {
                   transition={
                     reduced
                       ? { duration: 0 }
-                      : { duration: 0.55, delay: Math.min(index * 0.045, 0.25), ease: [0.22, 1, 0.36, 1] }
+                      : { duration: 0.55, delay: staggerDelay(index), ease: EASE_OUT }
                   }
                 />
               </div>
@@ -123,7 +124,7 @@ export default function Reports({ db }) {
           initial={reduced ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduced ? undefined : { opacity: 0, y: -4 }}
-          transition={reduced ? { duration: 0 } : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={reduced ? { duration: 0 } : { duration: 0.18, ease: EASE_OUT }}
         >
           {series[topic].map(([name, rows]) => (
             <ReportChart key={name} name={name} rows={rows} />

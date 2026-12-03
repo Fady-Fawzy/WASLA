@@ -1,6 +1,7 @@
 // This panel shows the site tasks from ProjectTask that need attention this week.
 import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../../utils/motion";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { TabButton } from "../../components/DashboardUI";
 import { formatCalendarParts } from "../../utils/dateFormat";
@@ -49,7 +50,7 @@ export default function SiteSchedule({ db, open }) {
           initial={reduced ? false : { opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduced ? undefined : { opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.16, ease: EASE_OUT }}
         >
           {periods[period].length === 0 && <p className="ad-empty">No tasks due in this period.</p>}
           <ul>

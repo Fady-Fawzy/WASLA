@@ -47,6 +47,7 @@ import { Details } from "./Details";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
+import { DURATION, enter, leave } from "../../utils/motion";
 import "../../styles/dashboardTokens.css";
 import adminStyles from "./admin.css?inline";
 import overviewStyles from "./overview.css?inline";
@@ -104,7 +105,7 @@ function Sidebar({ profile, current, done }) {
                     initial={reduced ? false : { height: 0, opacity: 0 }}
                     animate={{ height: "auto", opacity: 1 }}
                     exit={reduced ? undefined : { height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    transition={enter(DURATION.base)}
                   >
                     {links.map((label) => (
                       <Link
@@ -537,9 +538,21 @@ function AdminPreviewShell({ auth }) {
         )
       )}
       {!selection && (
-        <div role="status" className={notice ? "ad-toast" : "ad-sr"}>
-          {notice && <CheckCheck size={16} aria-hidden="true" />}
-          {notice}
+        <div role="status" aria-live="polite" className="ad-toast-region">
+          <AnimatePresence>
+            {notice && (
+              <motion.div
+                key={notice}
+                className="ad-toast"
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1, transition: enter(DURATION.slow) }}
+                exit={reduced ? { opacity: 0, transition: leave() } : { opacity: 0, y: 8, scale: 0.98, transition: leave() }}
+              >
+                <CheckCheck size={16} aria-hidden="true" />
+                {notice}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { EASE_IN, EASE_OUT } from "../../utils/motion";
 import constructionSite from "../../assets/construction-sunset.webp";
 import planningDesk from "../../assets/construction-planning.webp";
 
@@ -27,7 +28,7 @@ const captionContainer = {
   exit: {
     opacity: 0,
     y: -8,
-    transition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
+    transition: { duration: 0.16, ease: EASE_IN },
   },
 };
 
@@ -36,7 +37,7 @@ const captionLine = {
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+    transition: { duration: 0.36, ease: EASE_OUT },
   },
 };
 

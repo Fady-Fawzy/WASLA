@@ -152,7 +152,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 13px;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .ws-app :is(input, select, textarea):hover:not(:disabled):not(:focus) {
   border-color: var(--ink);
@@ -204,7 +204,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:focus-visible {
   color: var(--ink);
   font: 500 13px/1.35 Poppins, "Segoe UI", sans-serif;
   text-align: start;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 :is(.ad-app, .ws-app) .ws-select-trigger:hover:not(:disabled) {
   border-color: var(--ink);
@@ -226,7 +226,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:focus-visible {
 :is(.ad-app, .ws-app) .ws-select-arrow {
   flex: none;
   color: var(--muted);
-  transition: transform 150ms ease;
+  transition: transform var(--dur-fast) ease;
 }
 :is(.ad-app, .ws-app) .ws-select[data-open="true"] .ws-select-arrow {
   transform: rotate(180deg);

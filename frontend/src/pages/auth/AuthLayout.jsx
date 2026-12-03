@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useMatch } from "react-router";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { EASE_IN, EASE_OUT } from "../../utils/motion";
 import { LogIn, Moon, Sun, UserPlus } from "lucide-react";
 import waslaLogo from "../../assets/wasla-auth-logo.webp";
 import waslaLogoDark from "../../assets/wasla-auth-logo-dark.webp";
@@ -24,12 +25,12 @@ const authViewVariants = {
     opacity: 1,
     x: 0,
     y: 0,
-    transition: { duration: 0.34, delay: 0.08, ease: [0.22, 1, 0.36, 1] },
+    transition: { duration: 0.34, delay: 0.08, ease: EASE_OUT },
   },
   exit: (direction) => ({
     opacity: 0,
     x: direction * -10,
-    transition: { duration: 0.14, ease: [0.4, 0, 1, 1] },
+    transition: { duration: 0.14, ease: EASE_IN },
   }),
 };
 
@@ -52,7 +53,7 @@ function AuthThemeToggle() {
           initial={{ opacity: 0, rotate: -70, scale: 0.65 }}
           animate={{ opacity: 1, rotate: 0, scale: 1 }}
           exit={{ opacity: 0, rotate: 70, scale: 0.65 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.2, ease: EASE_OUT }}
         >
           {isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </motion.span>

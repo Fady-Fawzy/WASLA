@@ -6,7 +6,7 @@
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 180ms;
+    animation-duration: var(--dur-base);
     animation-timing-function: ease-out;
   }
 }
@@ -313,7 +313,7 @@
   margin-inline: 0;
   border-radius: var(--radius-sm);
   font-size: 12.5px;
-  transition: background-color 160ms ease, box-shadow 160ms ease;
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 
 :is(.ad-app, .ws-app) .ad-report-row:hover {
@@ -365,7 +365,7 @@
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 :is(.ad-app, .ws-app) .ad-report-row:hover .ad-report-value {
@@ -399,7 +399,7 @@
   width: 4px;
   background: var(--copper);
   pointer-events: none;
-  transition: background-color 160ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 
 .cl-compare-card[data-best="true"]::before {
@@ -687,18 +687,37 @@ html[data-theme="dark"] .ad-brand img {
     animation: ws-progress-sheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
 
-  /* Single clean page & section entrance stagger across all 5 portals */
+  /* Single clean page & section entrance stagger across all 5 portals.
+   * Sections are keyed by route, so this also acts as the in-app page transition. */
   :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > * {
-    animation: ws-revival-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: wasla-rise var(--dur-page) var(--ease-out) backwards;
   }
   :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(2) {
-    animation-delay: 40ms;
+    animation-delay: var(--stagger);
   }
   :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(3) {
-    animation-delay: 80ms;
+    animation-delay: calc(var(--stagger) * 2);
   }
   :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(4) {
-    animation-delay: 115ms;
+    animation-delay: calc(var(--stagger) * 3);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(n + 5) {
+    animation-delay: calc(var(--stagger) * 4);
+  }
+
+  /* Card and KPI lists settle in one after another, after their section has started to rise. */
+  :is(.ad-app, .ws-app) :is(.ad-metrics > a, .cl-kpis > a, .ws-portal-kpis > a, .ad-site-board > li, .cl-project-grid > *, .en-project-grid > *) {
+    animation: wasla-pop var(--dur-slow) var(--ease-out) backwards;
+    animation-delay: calc(var(--stagger) * 2);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics > a, .cl-kpis > a, .ws-portal-kpis > a, .ad-site-board > li, .cl-project-grid > *, .en-project-grid > *):nth-child(2) {
+    animation-delay: calc(var(--stagger) * 3);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics > a, .cl-kpis > a, .ws-portal-kpis > a, .ad-site-board > li, .cl-project-grid > *, .en-project-grid > *):nth-child(3) {
+    animation-delay: calc(var(--stagger) * 4);
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics > a, .cl-kpis > a, .ws-portal-kpis > a, .ad-site-board > li, .cl-project-grid > *, .en-project-grid > *):nth-child(n + 4) {
+    animation-delay: calc(var(--stagger) * 5);
   }
 
   /* Subtle architectural Ken-Burns drift on hero construction photography (clipped by parent overflow: hidden) */
@@ -710,17 +729,18 @@ html[data-theme="dark"] .ad-brand img {
   /* Tactile button, chip, and compare card physics */
   :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn, .ws-quick-reply-chip, .cl-compare-card) {
     transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      box-shadow 180ms ease,
-      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      box-shadow var(--dur-base) ease,
+      transform var(--dur-fast) var(--ease-out);
   }
   :is(.ad-app, .ws-app) .ws-quick-reply-chip:hover:not(:disabled) {
     transform: translateY(-1px);
   }
   :is(.ad-app, .ws-app) .ws-quick-reply-chip:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: scale(var(--press-scale));
+    transition-duration: var(--dur-press);
   }
   :is(.ad-app, .ws-app) .cl-compare-card:hover {
     transform: translateY(-2px);
@@ -735,13 +755,14 @@ html[data-theme="dark"] .ad-brand img {
     box-shadow: 0 3px 10px rgb(37 45 48 / 8%);
   }
   :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn):active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
+    transition-duration: var(--dur-press);
   }
 
   /* OpenLink & Review button arrow micro-glide */
   :is(.ad-app, .ws-app) .ad-link svg,
   :is(.ad-app, .ws-app) .ad-review-btn svg {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) .ad-link:hover svg {
     transform: translate(2px, -2px);
@@ -760,10 +781,10 @@ html[data-theme="dark"] .ad-brand img {
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a {
     isolation: isolate;
     transition:
-      background-color 180ms ease,
-      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 200ms ease,
-      border-color 180ms ease;
+      background-color var(--dur-base) ease,
+      transform var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) ease,
+      border-color var(--dur-base) ease;
   }
   :is(.ad-app, .ws-app) .ad-metrics > a:hover {
     transform: translateY(-2px);
@@ -779,7 +800,7 @@ html[data-theme="dark"] .ad-brand img {
     background: var(--copper);
     transform: scaleX(0);
     transform-origin: center;
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-base) var(--ease-out);
     pointer-events: none;
   }
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover::after {
@@ -787,15 +808,15 @@ html[data-theme="dark"] .ad-brand img {
   }
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
     transition:
-      background-color 180ms ease,
-      color 180ms ease,
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--dur-base) ease,
+      color var(--dur-base) ease,
+      transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
     transform: scale(1.08) rotate(-3deg);
   }
   .ad-app .ad-metrics > a > svg:first-of-type {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+    transition: transform var(--dur-base) var(--ease-out), color var(--dur-base) ease;
   }
   .ad-app .ad-metrics > a:hover > svg:first-of-type {
     transform: translate(2px, -2px);
@@ -808,9 +829,9 @@ html[data-theme="dark"] .ad-brand img {
   /* Project cards, Action list rows, Review rows, Schedule rows, Priority card */
   :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) {
     transition:
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 180ms ease,
-      box-shadow 220ms ease;
+      transform var(--dur-base) var(--ease-out),
+      border-color var(--dur-base) ease,
+      box-shadow var(--dur-base) ease;
   }
   :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project):hover {
     transform: translateY(-2px);
@@ -820,7 +841,7 @@ html[data-theme="dark"] .ad-brand img {
 
   /* Review queue row inset copper hover highlight (never protrudes past card edges) */
   .ad-app .ad-review-row {
-    transition: background-color 160ms ease, box-shadow 180ms ease;
+    transition: background-color var(--dur-fast) ease, box-shadow var(--dur-base) ease;
   }
   .ad-app .ad-review-row:hover {
     box-shadow: inset 3px 0 0 var(--copper);
@@ -831,27 +852,27 @@ html[data-theme="dark"] .ad-brand img {
 
   :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button {
     transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button svg:last-child {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button:hover svg:last-child {
     transform: translateX(3px);
   }
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) {
     transition:
-      background-color 160ms ease,
-      box-shadow 200ms ease,
-      transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--dur-fast) ease,
+      box-shadow var(--dur-base) ease,
+      transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit):hover {
     transform: translateY(-2px);
   }
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) > svg:last-child {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit):hover > svg:last-child {
     transform: translateX(3px);
@@ -860,19 +881,19 @@ html[data-theme="dark"] .ad-brand img {
   /* Smooth sidebar navigation & accordion transitions */
   .cl-app,
   .ws-portal {
-    transition: grid-template-columns 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: grid-template-columns var(--dur-slow) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.ad-group > svg:last-child, .cl-collapse svg, .ws-portal-collapse svg) {
-    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group, .ad-nav-main, .ad-children) a {
     transition:
-      background-color 160ms ease,
-      color 160ms ease,
-      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      transform var(--dur-fast) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a svg {
-    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--dur-fast) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a:not([aria-current]):hover svg {
     transform: translateX(2px);
@@ -894,48 +915,34 @@ html[data-theme="dark"] .ad-brand img {
     inset: -2px;
     border-radius: 50%;
     border: 1.5px solid var(--accent);
-    animation: ws-bell-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: ws-bell-pulse 2.2s var(--ease-out) infinite;
     pointer-events: none;
   }
 
   /* Pop-in for dropdowns, search results, and profile menu */
   :is(.ad-app, .ws-app) :is(.ws-select-menu, .ad-search-results, .ad-profile[open] > div) {
-    animation: ws-popover-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: ws-popover-enter var(--dur-fast) var(--ease-out);
     transform-origin: top right;
   }
   :is(.ad-app, .ws-app):dir(rtl) :is(.ws-select-menu, .ad-search-results, .ad-profile[open] > div) {
     transform-origin: top left;
   }
 
-  /* Properly centered Admin toast + portal status banners */
-  .ad-app .ad-toast {
-    animation: ws-centered-toast-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  :is(.ad-app, .ws-app) :is(.ws-notice-banner, .cl-status > p, .ws-portal-status > p) {
-    animation: ws-toast-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* Inline status lines. The admin toast and portal notice banner animate in and out with motion/react. */
+  :is(.ad-app, .ws-app) :is(.cl-status > p, .ws-portal-status > p) {
+    animation: ws-toast-enter var(--dur-slow) var(--ease-out);
   }
 
   /* Inset copper row hover indicator in data tables (mathematically bounded inside every cell!) */
   @container (min-width: 741px) {
     :is(.ad-app, .ws-app) .ad-table-wrap tbody tr td:first-child {
-      transition: background-color 140ms ease, box-shadow 160ms ease;
+      transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
     }
     :is(.ad-app, .ws-app) .ad-table-wrap tbody tr:hover td:first-child {
       box-shadow: inset 3px 0 0 var(--copper);
     }
     :is(.ad-app, .ws-app):dir(rtl) .ad-table-wrap tbody tr:hover td:first-child {
       box-shadow: inset -3px 0 0 var(--copper);
-    }
-  }
-
-  @keyframes ws-revival-rise {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
     }
   }
 
@@ -975,15 +982,50 @@ html[data-theme="dark"] .ad-brand img {
       transform: none;
     }
   }
+}
 
-  @keyframes ws-centered-toast-enter {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 10px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateX(-50%);
-    }
+/* --- Touch screens: no sticky hover lifts; press feedback still applies --- */
+@media (hover: none) {
+  :is(.ad-app, .ws-app) :is(
+    .ws-quick-reply-chip,
+    .cl-compare-card,
+    .ad-primary,
+    .ad-secondary,
+    .ad-review-btn,
+    .ad-metrics > a,
+    .ad-site-board > li,
+    .cl-project,
+    .en-project,
+    button.ws-brief-priority,
+    .cl-next-visit
+  ):hover:not(:active) {
+    transform: none;
   }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon),
+  :is(.ad-app, .ws-app) :is(.ad-link, .ad-review-btn, .ad-metrics > a, button.ws-brief-priority, .cl-next-visit):hover svg,
+  :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button:hover svg:last-child,
+  :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a:hover svg {
+    transform: none;
+  }
+}
+
+/* --- Phones and touch: keep motion light. Endless decorative loops are desktop-only. --- */
+@media (max-width: 740px), (hover: none) {
+  :is(.ad-app, .ws-app) :is(.ad-briefing > img, .cl-site-photo > img, .ws-portal-briefing > img.ws-briefing-bg) {
+    animation: none;
+    will-change: auto;
+  }
+  :is(.ad-app, .ws-app) .ws-progress-fill[data-complete="false"]::after {
+    content: none;
+  }
+  :is(.ad-app, .ws-app) .ad-bell i::after {
+    animation-iteration-count: 2;
+  }
+}
+
+/* Wrapper that animates the notice banner's space open and closed. */
+:is(.ad-app, .ws-app) .ws-notice-slot {
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 8px;
 }

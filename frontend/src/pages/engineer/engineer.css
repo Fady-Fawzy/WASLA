@@ -55,7 +55,7 @@
   padding: 12px 8px;
   text-align: start;
   border-radius: var(--radius-sm);
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .en-action-list button:hover { background: var(--surface-subtle); }
 .en-action-list button:hover strong { text-decoration: underline; }
@@ -100,7 +100,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .en-project > .ad-link:last-child,
 .en-project > .ws-portal-actions-row:last-child {
@@ -115,7 +115,7 @@
   height: 3px;
   background: var(--copper);
   pointer-events: none;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .en-project:hover {
   border-color: var(--control-border);

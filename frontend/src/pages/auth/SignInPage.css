@@ -2181,3 +2181,24 @@ html[data-theme="dark"] .branding-photo::after {
     box-shadow: 0 -8px 24px rgb(0 0 0 / 48%);
   }
 }
+
+/* Touch screens: no sticky hover lifts or sheen on the form controls (the scene is untouched). */
+@media (hover: none) {
+  .auth-theme-toggle:hover,
+  .signin-button:hover:not(:disabled) {
+    transform: none;
+  }
+  .signin-button:hover:not(:disabled)::before {
+    transform: translateX(-110%);
+  }
+  .signin-button:hover:not(:disabled) > svg:not(.signin-spinner),
+  .password-toggle:hover:not(:disabled) .password-toggle-icon {
+    transform: none;
+  }
+  .signin-page:dir(rtl) .signin-button:hover:not(:disabled) > svg:not(.signin-spinner) {
+    transform: none;
+  }
+  .signin-button:active:not(:disabled) {
+    transform: scale(var(--press-scale, 0.98));
+  }
+}

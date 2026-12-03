@@ -118,8 +118,13 @@ export default function WorkspaceGate({
   }, [config.pageTitle]);
 
   return (
-    <main className="ws-app ws-gate">
-      <section className="ad-panel ws-gate-card" aria-live="polite" aria-labelledby="ws-gate-heading">
+    <main className="ws-app ws-gate" data-kind={kind}>
+      <section
+        className="ad-panel ws-gate-card"
+        aria-live="polite"
+        aria-busy={kind === "loading" || undefined}
+        aria-labelledby="ws-gate-heading"
+      >
         <div className="ws-gate-brand">
           <img src={theme === "dark" ? logoDark : logo} alt="WASLA" width="54" height="44" />
           <span>WASLA Platform</span>

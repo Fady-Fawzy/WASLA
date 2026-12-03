@@ -31,7 +31,7 @@
 .acct-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .acct-field { display: grid; align-content: start; gap: 6px; font-size: 13px; font-weight: 600; }
 .acct-field-address, .acct-field-skills { grid-column: 1 / -1; }
-.acct-page .acct-field :is(input,textarea) { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 10px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-sm); font: inherit; font-weight: 400; transition: border-color 150ms ease; }
+.acct-page .acct-field :is(input,textarea) { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 10px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-sm); font: inherit; font-weight: 400; transition: border-color var(--dur-fast) ease; }
 .acct-page .acct-field :is(input,textarea):hover:not(:disabled):not(:focus) { border-color: var(--ink); }
 .acct-field textarea { min-height: 80px; resize: vertical; }
 .acct-footer { justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding: 14px clamp(16px,3vw,32px); background: var(--surface-subtle); border-radius: 0 0 13px 13px; }
@@ -71,7 +71,7 @@
   border: 2px solid var(--control-border);
   border-radius: 5px;
   background: var(--surface);
-  transition: background-color 0.15s, border-color 0.15s;
+  transition: background-color var(--dur-fast), border-color var(--dur-fast);
 }
 .acct-page .acct-toggle input:hover:not(:disabled)::before {
   border-color: var(--ink);

@@ -1,6 +1,7 @@
 // This conversation view renders counterparty message threads with a Messenger-style layout and required SQL message subjects.
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { EASE_OUT, staggerDelay } from "../utils/motion";
 import { Mail, SendHorizontal, Sparkles } from "lucide-react";
 import { Panel, Select, TabButton } from "./DashboardUI";
 import { formatDateTime } from "../utils/dateFormat";
@@ -82,6 +83,11 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
   const [sent, setSent] = useState("");
   const stageRef = useRef(null);
   const textareaRef = useRef(null);
+  // Only the first paint of the thread is staggered; a message sent later appears at once.
+  const staggerRef = useRef(true);
+  useEffect(() => {
+    staggerRef.current = false;
+  }, []);
 
   useEffect(() => {
     setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
@@ -162,7 +168,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
               transition={
                 reduced
                   ? { duration: 0 }
-                  : { duration: 0.22, delay: Math.min(idx * 0.03, 0.18), ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.22, delay: staggerRef.current ? staggerDelay(idx, 0.03) : 0, ease: EASE_OUT }
               }
             >
               {item.receive && (

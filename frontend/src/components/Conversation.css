@@ -118,7 +118,7 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--muted);
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .cl-conversation .ws-chat-filter button:hover:not([aria-pressed="true"]) {
   color: var(--ink);
@@ -279,7 +279,7 @@ html[data-theme="dark"] .ws-chat-stage {
   border: 1px solid var(--control-border);
   border-radius: 12px;
   background: var(--paper);
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .cl-conversation:dir(rtl) .ws-compose-send svg {
   transform: scaleX(-1);
@@ -348,7 +348,7 @@ html[data-theme="dark"] .ws-chat-stage {
   border-radius: var(--radius-md) !important;
   background: transparent;
   text-align: start;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 .ws-thread-btn:hover {
   border-color: var(--line);

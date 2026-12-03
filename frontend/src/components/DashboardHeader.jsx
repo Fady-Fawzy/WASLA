@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "../utils/motion";
 import { Bell, ChevronDown, ChevronRight, Mail, Menu, Moon, Search, Sun, X } from "lucide-react";
 import { useAccountExit } from "../hooks/useAccountExit";
 import { getTheme, setTheme, subscribeTheme } from "../utils/theme";
@@ -28,7 +29,7 @@ function QuickThemeToggle() {
           initial={reduced ? false : { opacity: 0, rotate: isDark ? -40 : 40, scale: 0.7 }}
           animate={{ opacity: 1, rotate: 0, scale: 1 }}
           exit={reduced ? undefined : { opacity: 0, rotate: isDark ? 40 : -40, scale: 0.7 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.18, ease: EASE_OUT }}
         >
           {isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </motion.span>

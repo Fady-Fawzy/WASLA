@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useMatch } from "react-router";
+import { MotionConfig } from "motion/react";
 import { AccountExitContext } from "./hooks/useAccountExit";
 import { AuthProvider } from "./context/AuthContext";
 import { ENABLE_DEMO_SUPPLIER_SWITCHER, ENABLE_DEMO_WORKER_SWITCHER } from "./services/demoConfig";
@@ -76,10 +77,13 @@ function AuthEntry() {
 
 export default function App() {
   const accountExitGuard = useRef(null);
+  // reducedMotion="user" makes every motion/react animation honour the OS "reduce motion" setting.
   return (
-    <AuthProvider>
-      <AccountExitContext.Provider value={accountExitGuard}><AppRoutes /></AccountExitContext.Provider>
-    </AuthProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <AccountExitContext.Provider value={accountExitGuard}><AppRoutes /></AccountExitContext.Provider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }
 

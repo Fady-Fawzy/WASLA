@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import App from "./App.jsx";
 import { initTheme } from "./utils/theme.js";
+import "./styles/motion.css";
 import "./index.css";
 
 initTheme();

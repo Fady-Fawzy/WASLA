@@ -188,7 +188,7 @@
   color: var(--ink);
   box-shadow: 0 8px 28px rgb(6 19 33 / 24%);
   text-align: start;
-  transition: background-color 150ms ease, box-shadow 150ms ease;
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .cl-app .cl-next-visit::before {
   content: "";
@@ -198,7 +198,7 @@
   width: 4px;
   background: var(--copper);
   pointer-events: none;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .cl-app:dir(rtl) .cl-next-visit {
   padding: 11px 18px 11px 14px;
@@ -239,7 +239,7 @@
 }
 .cl-kpis > a + a { border-inline-start: 1px solid var(--line); }
 .cl-kpis > a:hover { background: var(--surface-subtle); }
-.cl-kpi-icon { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); color: var(--accent); background: var(--sand); transition: background-color 150ms ease; }
+.cl-kpi-icon { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); color: var(--accent); background: var(--sand); transition: background-color var(--dur-fast) ease; }
 .cl-kpis > a:hover .cl-kpi-icon { background: var(--accent-soft); }
 .cl-kpis strong { line-height: 1.1; font-size: clamp(22px, 2vw, 31px); }
 .cl-kpis a > span:last-child { margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -250,7 +250,7 @@
 .cl-app .cl-action-list button {
   width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center; gap: 10px; padding: 12px 8px; text-align: start; border-radius: var(--radius-sm);
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .cl-app .cl-action-list button:hover { background: var(--surface-subtle); }
 .cl-action-list button:hover strong { text-decoration: underline; }
@@ -288,7 +288,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .cl-project > .ad-link:last-child {
   margin-top: auto;
@@ -302,7 +302,7 @@
   height: 3px;
   background: var(--copper);
   pointer-events: none;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .cl-project:hover {
   border-color: var(--control-border);
@@ -579,7 +579,7 @@ margin-inline-end: auto; background: var(--charcoal); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cl-next-visit svg:last-child { transition: transform .16s ease; }
+  .cl-next-visit svg:last-child { transition: transform var(--dur-fast) ease; }
   .cl-next-visit:hover svg:last-child { transform: translateX(2px); }
   .cl-next-visit:dir(rtl):hover svg:last-child { transform: translateX(-2px) scaleX(-1); }
 }

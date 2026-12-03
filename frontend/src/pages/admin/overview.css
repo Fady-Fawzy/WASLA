@@ -244,7 +244,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .ad-site-board > li:hover {
   border-color: var(--control-border);
@@ -366,7 +366,7 @@
   border: 1.5px solid var(--control-border);
   border-radius: 4px;
   background: var(--surface);
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 .ad-app .ad-compare input[type="radio"]::before {
   border-radius: 50%;

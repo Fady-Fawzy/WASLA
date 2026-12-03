@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { EASE_OUT } from "../../utils/motion";
 import { Eye, EyeOff } from "lucide-react";
 
 export default function PasswordToggle({ visible, onToggle, disabled, label = "password" }) {
@@ -20,7 +21,7 @@ export default function PasswordToggle({ visible, onToggle, disabled, label = "p
           initial={{ opacity: 0, scale: 0.72, rotate: -18 }}
           animate={{ opacity: 1, scale: 1, rotate: 0 }}
           exit={{ opacity: 0, scale: 0.72, rotate: 18 }}
-          transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.14, ease: EASE_OUT }}
         >
           <Icon size={18} className="password-toggle-icon" aria-hidden="true" />
         </motion.span>

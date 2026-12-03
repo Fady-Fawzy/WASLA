@@ -1,0 +1,139 @@
+/* Shared motion tokens and primitives for every WASLA screen.
+ *
+ * Rules of thumb:
+ * - Things that move (transform, size) use --ease-out on the way in and --ease-in on the way out.
+ * - Colour, border and opacity-only changes keep the plain `ease` keyword at --dur-fast.
+ * - Movement is only added inside `prefers-reduced-motion: no-preference`; colour changes may stay.
+ * - Phones get shorter distances and durations, and no endless decorative loops.
+ * The JavaScript twin of these values lives in src/utils/motion.js. */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --dur-press: 90ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 260ms;
+  --dur-page: 300ms;
+  --dur-emphasis: 650ms;
+
+  --stagger: 40ms;
+  --rise: 10px;
+  --lift: -2px;
+  --press-scale: 0.97;
+}
+
+@media (max-width: 740px) {
+  :root {
+    --dur-slow: 220ms;
+    --dur-page: 240ms;
+    --stagger: 26ms;
+    --rise: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --stagger: 0ms;
+    --rise: 0px;
+    --lift: 0px;
+    --press-scale: 1;
+  }
+}
+
+/* --- Skeleton placeholders: same shape as the content that is on its way --- */
+.ws-skeleton-list {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.ws-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sand, #e9e4da) 88%, var(--ink, #253137) 6%);
+  overflow: hidden;
+  position: relative;
+}
+
+.ws-skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line, #d8d1c5);
+}
+
+.ws-skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.ws-skeleton-row > .ws-skeleton:nth-child(2) { width: 78%; }
+.ws-skeleton-row > .ws-skeleton:nth-child(3) { width: 56%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ws-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      color-mix(in srgb, var(--surface, #fffdf8) 55%, transparent) 50%,
+      transparent 80%
+    );
+    transform: translateX(-100%);
+    animation: wasla-shimmer 1.4s var(--ease-in-out) infinite;
+  }
+
+  .ws-skeleton-row:nth-child(2) .ws-skeleton::after { animation-delay: 90ms; }
+  .ws-skeleton-row:nth-child(3) .ws-skeleton::after { animation-delay: 180ms; }
+  .ws-skeleton-row:nth-child(4) .ws-skeleton::after { animation-delay: 270ms; }
+
+  /* Skeletons appear after a short beat so fast responses never flash a placeholder. */
+  .ws-skeleton-list {
+    animation: wasla-fade var(--dur-base) ease 160ms backwards;
+  }
+}
+
+/* --- Shared keyframes --- */
+@keyframes wasla-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wasla-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 10px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wasla-pop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--rise, 10px) * 0.6)) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wasla-shimmer {
+  to { transform: translateX(100%); }
+}
+
+@keyframes wasla-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}

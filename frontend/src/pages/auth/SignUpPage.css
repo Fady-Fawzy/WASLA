@@ -763,3 +763,10 @@ html[data-theme="dark"] .signin-page .ws-select-option[aria-selected="true"] {
   background: rgb(234 147 119 / 16%);
   color: #ea9377;
 }
+
+/* Touch screens: no sticky hover lift on the account-type cards. */
+@media (hover: none) {
+  .signup-type:hover {
+    transform: none;
+  }
+}

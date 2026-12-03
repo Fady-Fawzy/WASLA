@@ -72,7 +72,7 @@
   border-radius: var(--radius-sm);
   background-color: var(--surface);
   font-size: 13px;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .ad-app :is(input, select, textarea):hover:not(:disabled):not(:focus) {
   border-color: var(--ink);
@@ -257,10 +257,10 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ad-group > svg:last-child {
-    transition: transform 160ms ease;
+    transition: transform var(--dur-fast) ease;
   }
   .ad-app .ad-drawer[open]:has(> .ad-mobile-nav) {
-    animation: ad-open-nav 180ms ease-out;
+    animation: ad-open-nav var(--dur-slow) var(--ease-out);
   }
   .ad-app {
     --ad-nav-enter-x: -30px;
@@ -465,7 +465,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   border-top: 1px solid var(--line);
   font-size: 12px;
   min-height: 63px;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) ease;
 }
 .ad-review-row:hover {
   background: var(--surface-subtle);
@@ -602,7 +602,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   border: 1px solid var(--line);
   border-radius: 10px;
   box-shadow: var(--shadow-panel);
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 .ad-metrics a:hover {
   border-color: var(--accent);
@@ -660,7 +660,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 }
 @container (min-width: 741px) {
   .ad-table-wrap tbody tr {
-    transition: background-color 140ms ease;
+    transition: background-color var(--dur-fast) ease;
   }
   .ad-table-wrap tbody tr:hover td {
     background: var(--surface-subtle);
@@ -1156,8 +1156,10 @@ html[data-theme="dark"] .ad-app .ad-modal {
 .ad-toast {
   position: fixed;
   bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  width: max-content;
+  max-width: 90vw;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1429,8 +1431,8 @@ html[data-theme="dark"] .ad-app .ad-modal {
   .ad-app button,
   .ad-app a {
     transition:
-      background-color 0.15s,
-      border-color 0.15s;
+      background-color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease;
   }
   .ad-app {
     --ad-drawer-enter-x: 20px;
@@ -1439,10 +1441,10 @@ html[data-theme="dark"] .ad-app .ad-modal {
     --ad-drawer-enter-x: -20px;
   }
   .ad-drawer[open] {
-    animation: ad-enter 0.2s ease-out;
+    animation: ad-enter var(--dur-slow) var(--ease-out);
   }
   .ad-modal[open] {
-    animation: ad-modal-enter 0.16s ease-out;
+    animation: wasla-pop var(--dur-base) var(--ease-out);
   }
   @keyframes ad-enter {
     from {

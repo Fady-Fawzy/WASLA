@@ -1,11 +1,13 @@
 // These small controls keep the dashboard panels and lists consistent.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
+import { DURATION, INSTANT, enter, leave } from "../utils/motion";
 import "./DashboardUI.css";
 
 export function PortalNotice({ message, onDismiss }) {
+  const reduced = useReducedMotion();
   useEffect(() => {
     if (!message || !onDismiss) return undefined;
     const timer = window.setTimeout(onDismiss, 4500);
@@ -14,19 +16,50 @@ export function PortalNotice({ message, onDismiss }) {
 
   return (
     <div role="status" aria-live="polite">
-      {message && (
-        <div className="ws-notice-banner">
-          <span className="ws-notice-copy">
-            <CheckCircle2 size={16} aria-hidden="true" />
-            <span>{message}</span>
-          </span>
-          {onDismiss && (
-            <button type="button" className="ws-notice-close" aria-label="Dismiss notice" onClick={onDismiss}>
-              <X size={15} aria-hidden="true" />
-            </button>
-          )}
+      <AnimatePresence initial={false}>
+        {message && (
+          // The outer layer opens and closes the space, so the page below glides instead of jumping.
+          <motion.div
+            key={message}
+            className="ws-notice-slot"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto", transition: enter(DURATION.slow) }}
+            exit={reduced ? { opacity: 0, transition: leave() } : { opacity: 0, height: 0, transition: leave(DURATION.base) }}
+          >
+            <motion.div
+              className="ws-notice-banner"
+              initial={reduced ? false : { y: 8, scale: 0.985 }}
+              animate={{ y: 0, scale: 1, transition: enter(DURATION.slow) }}
+              exit={reduced ? undefined : { y: -6, transition: leave() }}
+            >
+              <span className="ws-notice-copy">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>{message}</span>
+              </span>
+              {onDismiss && (
+                <button type="button" className="ws-notice-close" aria-label="Dismiss notice" onClick={onDismiss}>
+                  <X size={15} aria-hidden="true" />
+                </button>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Placeholder rows shaped like a table while its data loads. */
+export function SkeletonRows({ rows = 4, label = "Loading" }) {
+  return (
+    <div className="ws-skeleton-list" role="status" aria-label={label}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="ws-skeleton-row" aria-hidden="true">
+          <span className="ws-skeleton" />
+          <span className="ws-skeleton" />
+          <span className="ws-skeleton" />
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -50,7 +83,7 @@ export function TabButton({ active, layoutId, variant = "underline", onClick, ch
           layoutId={layoutId}
           aria-hidden="true"
           className={variant === "pill" ? "ws-tab-pill" : "ws-tab-underline"}
-          transition={reduced ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          transition={reduced ? INSTANT : enter(DURATION.base)}
         />
       )}
       <span className="ws-tab-label">{children}</span>
@@ -586,10 +619,10 @@ export function Progress({ value, label = "Project completion", instant = false 
           animate={{ width: `${clamped}%` }}
           transition={
             reduced
-              ? { duration: 0 }
+              ? INSTANT
               : instant
                 ? { duration: 0.08, ease: "linear" }
-                : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
+                : enter(DURATION.emphasis)
           }
         />
       </div>

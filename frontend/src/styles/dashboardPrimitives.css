@@ -199,7 +199,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 .ws-app th:last-child { padding-inline-end: 18px; }
 .ws-app td small { font-size: 11px; }
 @container (min-width: 741px) {
-  .ws-app .ad-table-wrap tbody tr { transition: background-color 140ms ease; }
+  .ws-app .ad-table-wrap tbody tr { transition: background-color var(--dur-fast) ease; }
   .ws-app .ad-table-wrap tbody tr:hover td { background: var(--surface-subtle); }
 }
 
@@ -538,16 +538,16 @@ html[data-theme="dark"] .ws-app .ad-modal {
   }
   .ws-app button,
   .ws-app a {
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    transition: background-color var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
   }
   .ws-app .ad-drawer[open] {
-    animation: ws-drawer-enter 0.2s ease-out;
+    animation: ws-drawer-enter var(--dur-slow) var(--ease-out);
   }
   .ws-app .ad-modal[open] {
-    animation: ws-modal-enter 0.16s ease-out;
+    animation: wasla-pop var(--dur-base) var(--ease-out);
   }
   .ws-app .ad-drawer[open]:has(> .ws-portal-mobile-nav, > .cl-mobile-nav) {
-    animation: ws-nav-enter 180ms ease-out;
+    animation: ws-nav-enter var(--dur-slow) var(--ease-out);
   }
   @keyframes ws-drawer-enter {
     from { opacity: 1; transform: translateX(var(--ws-drawer-enter-x, 20px)); }

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { DURATION, enter, leave } from "../../utils/motion";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -17,10 +18,11 @@ import { day, tasks as defaultTasks } from "./demoData";
 import { can, dateText, money, pending } from "./operations";
 import { adminPath } from "./navigation";
 
+// The outgoing site leaves quickly so the next one is not kept waiting.
 const briefVariants = {
   enter: (dir) => ({ opacity: 0, x: dir * 16 }),
-  center: { opacity: 1, x: 0 },
-  exit: (dir) => ({ opacity: 0, x: dir * -16 }),
+  center: { opacity: 1, x: 0, transition: enter(DURATION.base) },
+  exit: (dir) => ({ opacity: 0, x: dir * -12, transition: leave(DURATION.fast) }),
 };
 
 function ProjectBrief({ projects, taskList, open }) {
@@ -89,7 +91,6 @@ function ProjectBrief({ projects, taskList, open }) {
               initial={reduced ? false : "enter"}
               animate="center"
               exit={reduced ? undefined : "exit"}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
               <h2>
                 <button type="button" onClick={() => open("project", project.id)}>
