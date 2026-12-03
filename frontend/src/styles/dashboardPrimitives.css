@@ -237,6 +237,8 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
     min-width: 0;
     padding: 2px 0;
     border: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
   }
   .ws-app .ad-table-wrap .ad-cell-value {
@@ -248,12 +250,13 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
     padding: 0 0 10px;
     border-bottom: 1px solid var(--line);
     font-weight: 600;
-    font-size: 14px;
+    font-size: 15px;
   }
+  .ws-app .ad-table-wrap tbody td small { font-size: 12px; }
   .ws-app .ad-table-wrap tbody td:first-child small { font-weight: 400; }
   .ws-app .ad-table-wrap tbody td:first-child .ad-cell-label { display: none; }
   .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value { display: grid; gap: 2px; }
-  .ws-app .ad-cell-label { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .ws-app .ad-cell-label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
   .ws-app .ad-table-wrap .ad-badge { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
   .ws-app .ad-table-wrap .ad-cell-value > .ad-link { min-height: 44px; font-size: inherit; padding: 0; line-height: 1.3; }
   .ws-app .ad-table-wrap tbody td:not(:first-child) .ad-cell-value > .ad-link { align-items: flex-start; padding-top: 19px; padding-bottom: 6px; margin-top: -19px; margin-bottom: -6px; }
@@ -455,8 +458,8 @@ html[data-theme="dark"] .ws-app .ad-modal {
 
 @media (max-width: 740px) {
   .ws-app h1 {
-    font-size: clamp(24px, 6.4vw, 30px);
-    line-height: 1.15;
+    font-size: clamp(22px, 5.8vw, 26px);
+    line-height: 1.16;
     letter-spacing: -0.025em;
   }
   .ws-app h2 {
@@ -473,6 +476,15 @@ html[data-theme="dark"] .ws-app .ad-modal {
   }
   .ws-app .ad-panel-head h2 {
     font-size: 16px;
+  }
+  .ws-app :is(.ad-note, .ad-empty) {
+    font-size: 13.5px;
+  }
+  .ws-app .ad-badge {
+    font-size: 11.5px;
+  }
+  .ws-app :is(.ad-primary, .ad-secondary) {
+    font-size: 14px;
   }
   .ws-app .ad-panel-head > .ws-select {
     width: 100%;
@@ -491,6 +503,7 @@ html[data-theme="dark"] .ws-app .ad-modal {
   .ws-app .ad-tabs button {
     min-height: 44px;
     min-width: 44px;
+    font-size: 13px;
   }
   .ws-app .ad-tabs button {
     flex: none;
@@ -501,13 +514,16 @@ html[data-theme="dark"] .ws-app .ad-modal {
     width: 44px;
     height: 44px;
   }
-  .ws-app :is(input:not([type="checkbox"]):not([type="radio"]), textarea) {
+  .ws-app :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .ws-app .ws-select-trigger {
     min-height: 44px;
     font-size: 14px;
   }
-  .ws-app select {
-    min-height: 44px;
-    font-size: 13px;
+  .ws-app .cl-mobile-nav .cl-nav-group a {
+    font-size: 14px;
   }
 }
 

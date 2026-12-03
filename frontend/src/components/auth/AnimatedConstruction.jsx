@@ -4,10 +4,10 @@
 //   external construction hoist lift, Supplier delivery truck with rolling wheels, ambient city van
 // - Day/Night sky toggle (Sun/Moon): drifting birds by day, stars + shooting star + moving crane
 //   night-shift floodlights in Dark mode
-// - Mathematically locked zero-layout-shift HUD + instant seamless manual takeover
+// - Pointer-led rig, quiet architectural detail and a persistent completed handover
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDownToLine, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Truck } from "lucide-react";
 import { getTheme, setTheme, subscribeTheme } from "../../utils/theme";
+import { advanceDampedMotion, cinematicEase, getAutoResumeState, getCycleOpacity, getPointerTarget, sampleUnloading } from "./constructionMotion";
 
 const TROLLEY_MIN = 486;
 const TROLLEY_MAX = 614;
@@ -16,15 +16,15 @@ const SITE_MAX = 582;
 const SITE_DROP_X = 528;
 const STAGING_X = 605;
 const TRUCK_HUB_X = 748;
-const TRUCK_PALLET_X = 612;
+const TRUCK_PALLET_X = 650;
 const MAX_FLOORS = 4;
 const MAX_STOCK = 3;
 const JIB_Y = 32;
 const TROLLEY_BOTTOM_Y = JIB_Y + 4; // 36
-const HOOK_OFFSET = 22;
+const HOOK_OFFSET = 16;
 const PODIUM_TOP_Y = 124;
 const FLOOR_HEIGHT = 15;
-const REST_CABLE = 24;
+const REST_CABLE = 7;
 const CAR_STOPS = [110, 274, 386, 210];
 
 const SITE_ROLES = [
@@ -78,6 +78,62 @@ const HANDOVER_SPARKLES = [
   { x: 527, y: -28, delay: "0.32s" },
 ];
 
+// Static architectural detail stays outside the simulation and shares its day/night palette.
+function SiteEnvironment() {
+  return (
+    <g className="sky-environment" aria-hidden="true">
+      <path className="sky-pavement" d="M20 159h860l14 11H8Z" />
+      <path className="sky-road-markings" d="M38 172h824" />
+      {[104, 274, 527, 773].map((x) => <ellipse key={x} className="sky-contact-shadow" cx={x} cy="158" rx="58" ry="3.5" />)}
+      <path className="sky-depth-face" d="M150 92l12 7v59h-12ZM322 54l12 8v96h-12ZM826 116l12 6v36h-12Z" />
+      <g className="sky-rooftop-detail">
+        <rect x="94" y="70" width="17" height="12" rx="2" />
+        <path d="M91 82h23M96 70v-4h13v4M100 82v9m7-9v9M254 42V28m-5 5h10m-8-4h6" />
+        <path className="sky-solar-panel" d="M119 85l4-8h17l-3 8Zm7-8-3 8m10-8-3 8m-9-4h17" />
+      </g>
+      <g className="sky-facade-lines">
+        <path d="M72 111h72m-72 18h72m-72 18h72M240 69h70m-70 20h70m-70 20h70m-70 20h70m-70 20h70M251 55v103m32-103v103M725 136h96" />
+      </g>
+      <g className="sky-site-fence">
+        <path d="M440 158v-16h26m122 0h36v16M440 148h26m122 0h36" />
+        {[442, 450, 458, 592, 600, 608, 616].map((x) => <path key={x} d={`M${x} 143l5 5`} />)}
+      </g>
+      {[22, 177, 348, 852, 875].map((x, i) => (
+        <g key={x} transform={`translate(${x} ${i % 2 ? 153 : 155})`}>
+          <ellipse className="sky-contact-shadow" cx="0" cy="3" rx="10" ry="2" />
+          <path className="sky-tree-trunk" d="M0 1v-18m0 8-4-4m4 7 4-5" />
+          <path className="sky-tree-crown" d="M-7-10q-5-5 0-9-1-8 6-9 6-1 8 6 7 3 3 10-1 7-9 5Z" />
+          <rect className="sky-planter" x="-6" y="-1" width="12" height="4" rx="1" />
+        </g>
+      ))}
+      <g className="sky-site-cones">
+        {[428, 633, 698].map((x) => <path key={x} d={`M${x} 157l3-8 3 8Zm-2 1h10m-7-4h4`} />)}
+      </g>
+      <g className="sky-material-rack">
+        <path d="M840 156v-17h24v17m-24-12h24m-24 6h24M843 140h18m-18 6h18m-18 6h18" />
+      </g>
+    </g>
+  );
+}
+
+function SiteWorker({ bodyRef, clipboard = false }) {
+  return (
+    <g transform="scale(1.18)">
+      <g ref={bodyRef} className="sky-worker-figure">
+        <line className="sky-worker-legs sky-worker-leg-front" x1="-1" y1="-4" x2="-1.8" y2="0" />
+        <line className="sky-worker-legs sky-worker-leg-back" x1="1" y1="-4" x2="1.8" y2="0" />
+        <line className="sky-worker-arms sky-worker-arm-back" x1="1.8" y1="-7" x2="3.2" y2="-3.4" />
+        <rect className="sky-worker-vest" x="-2.4" y="-8.5" width="4.8" height="5" rx="1.1" />
+        <path className="sky-worker-reflector" d="M-1.3-8v3.8m2.6-3.8v3.8M-2.2-5.2h4.4" />
+        <line className="sky-worker-arms sky-worker-arm-front" x1="-1.8" y1="-7" x2="-3.1" y2="-3.5" />
+        {clipboard && <path className="sky-worker-clipboard" d="M-4.2-5.4h2.5v3.6h-2.5Z" />}
+        <circle className="sky-worker-head" cx="0" cy="-10" r="1.6" />
+        <path className="sky-worker-helmet" d="M-2.2-10.3a2.2 2.2 0 0 1 4.4 0Zm-.6.5h5.6" />
+      </g>
+    </g>
+  );
+}
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -87,24 +143,22 @@ function lerp(a, b, t) {
 }
 
 function easeInOutSine(t) {
-  const c = clamp(t, 0, 1);
-  return -(Math.cos(Math.PI * c) - 1) / 2;
+  return cinematicEase(t);
 }
 
 function easeInOutCubic(t) {
-  const c = clamp(t, 0, 1);
-  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+  return cinematicEase(t);
 }
 
 function getPickupCable(stockCount) {
   const beamIdx = Math.max(0, stockCount - 1);
   const topBeamY = 152 - beamIdx * 4.4;
-  return Math.max(30, Math.round(topBeamY - TROLLEY_BOTTOM_Y - HOOK_OFFSET));
+  return topBeamY - TROLLEY_BOTTOM_Y - HOOK_OFFSET;
 }
 
 function getDropCable(floorCount) {
-  const roofY = PODIUM_TOP_Y - floorCount * FLOOR_HEIGHT;
-  return Math.max(16, roofY - TROLLEY_BOTTOM_Y - HOOK_OFFSET);
+  const nextDeckY = PODIUM_TOP_Y - (floorCount + 1) * FLOOR_HEIGHT;
+  return nextDeckY - TROLLEY_BOTTOM_Y - HOOK_OFFSET;
 }
 
 function AnimatedConstruction({
@@ -128,18 +182,31 @@ function AnimatedConstruction({
 
   // Direct SVG refs updated at 60fps inside requestAnimationFrame (zero React re-render overhead)
   const svgRef = useRef(null);
+  const sceneRef = useRef(null);
+  const siteRef = useRef(null);
+  const craneFrameRef = useRef(null);
+  const distantCameraRef = useRef(null);
+  const skyCameraRef = useRef(null);
   const trolleyRef = useRef(null);
   const pendulumRef = useRef(null);
   const cableRef = useRef(null);
   const hookRef = useRef(null);
   const truckTrackRef = useRef(null);
-  const truckDirRef = useRef(null);
+  const loaderArmRef = useRef(null);
+  const loaderJointRef = useRef(null);
+  const loaderHookRef = useRef(null);
+  const loaderLoadRef = useRef(null);
+  const bedBeamsRef = useRef([]);
   const truckWheelFrontRef = useRef(null);
   const truckWheelRearRef = useRef(null);
   const dropGuideRef = useRef(null);
   const hoistCageRef = useRef(null);
   const roofWorkerRef = useRef(null);
   const groundWorkerRef = useRef(null);
+  const roofWorkerBodyRef = useRef(null);
+  const groundWorkerBodyRef = useRef(null);
+  const hoistWheelRef = useRef(null);
+  const workLightRef = useRef(null);
   const cityCarRef = useRef(null);
   const cityCarDirRef = useRef(null);
   const birdFlockRef = useRef(null);
@@ -149,7 +216,7 @@ function AnimatedConstruction({
   const [manual, setManual] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [carryingBeam, setCarryingBeam] = useState(false);
-  const [dropping, setDropping] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [floors, setFloors] = useState(1);
   const [steelStock, setSteelStock] = useState(1);
   const [truckPhase, setTruckPhase] = useState("idle"); // "idle" | "arriving" | "unloading" | "returning"
@@ -158,13 +225,22 @@ function AnimatedConstruction({
   const [activeRoleId, setActiveRoleId] = useState(null);
   const [hint, setHint] = useState("");
   const [autoNote, setAutoNote] = useState("Loading steel…");
-  const [atMinX, setAtMinX] = useState(false);
-  const [atMaxX, setAtMaxX] = useState(false);
 
   // Continuous 60fps simulation engine state
   const simRef = useRef({
     manual: false,
     dragging: false,
+    gesture: null,
+    suppressClick: false,
+    pointerInside: false,
+    focusInside: false,
+    paused: false,
+    resumePending: false,
+    followVelocity: 0,
+    driftX: 0,
+    driftY: 0,
+    driftTargetX: 0,
+    driftTargetY: 0,
     floors: 1,
     steelStock: 1,
     carryingBeam: false,
@@ -198,7 +274,10 @@ function AnimatedConstruction({
     truckT: 0,
     truckX: TRUCK_HUB_X,
     truckOpacity: 0,
-    truckDir: 1,
+    deliveryCount: 0,
+    unloaded: 0,
+    dropLevel: 0,
+    deposited: false,
     truckInteractive: false,
 
     // Living diorama ambient actors
@@ -206,6 +285,12 @@ function AnimatedConstruction({
     roofWorkerX: 506,
     roofWorkerY: PODIUM_TOP_Y - FLOOR_HEIGHT,
     groundWorkerX: 584,
+    roofStride: 0,
+    groundStride: 0,
+    roofWalk: 0,
+    groundWalk: 0,
+    roofDirection: 1,
+    groundDirection: 1,
     carStopIdx: 0,
     carFromX: CAR_STOPS[0],
     carToX: CAR_STOPS[1],
@@ -224,6 +309,19 @@ function AnimatedConstruction({
   }, [mode, selectedAccountType]);
 
   function syncDomFromSim(sim) {
+    if (skyCameraRef.current) {
+      skyCameraRef.current.style.transform = `translate(${(sim.driftX * 0.7).toFixed(2)}px, ${(sim.driftY * 0.4).toFixed(2)}px)`;
+    }
+    if (distantCameraRef.current) {
+      distantCameraRef.current.style.transform = `translateX(${sim.driftX.toFixed(2)}px)`;
+    }
+    if (siteRef.current) {
+      siteRef.current.style.opacity = getCycleOpacity(sim.autoStage, sim.autoT).toFixed(3);
+    }
+    if (workLightRef.current) {
+      const welding = !sim.manual && sim.autoStage === "lowerPlace" && sim.autoT > 0.7;
+      workLightRef.current.style.opacity = welding ? (0.35 + Math.sin(sim.elapsed * 26) ** 2 * 0.45).toFixed(2) : "0";
+    }
     if (trolleyRef.current) {
       trolleyRef.current.style.transform = `translateX(${sim.trolleyX.toFixed(2)}px)`;
     }
@@ -240,8 +338,20 @@ function AnimatedConstruction({
       truckTrackRef.current.style.transform = `translateX(${sim.truckX.toFixed(2)}px)`;
       truckTrackRef.current.style.opacity = sim.truckOpacity.toFixed(3);
     }
-    if (truckDirRef.current) {
-      truckDirRef.current.style.transform = `scaleX(${sim.truckDir})`;
+    if (sim.truckOpacity > 0) {
+      const remaining = sim.deliveryCount - sim.unloaded;
+      const unloading = sim.truckStage === "unloading";
+      const load = sampleUnloading(unloading ? sim.truckT : 0, 9, 144 - (remaining - 1) * 4, STAGING_X - TRUCK_PALLET_X, 152 - sim.dropLevel * 4.4);
+      const jointX = -8 + load.x * 0.35;
+      const jointY = Math.min(117, load.y - 18);
+      loaderArmRef.current?.setAttribute("d", `M-3 145 L${jointX} ${jointY} L${load.x} ${load.y - 8}`);
+      loaderJointRef.current?.setAttribute("transform", `translate(${jointX} ${jointY})`);
+      loaderHookRef.current?.setAttribute("transform", `translate(${load.x} ${load.y})`);
+      if (loaderLoadRef.current) loaderLoadRef.current.style.opacity = load.carrying ? "1" : "0";
+      const onboard = remaining - Number(unloading && (load.carrying || sim.deposited));
+      bedBeamsRef.current.forEach((beam, level) => {
+        if (beam) beam.style.visibility = level < onboard ? "visible" : "hidden";
+      });
     }
     const wheelDeg = ((sim.truckX - TRUCK_PALLET_X) * 21).toFixed(1);
     if (truckWheelFrontRef.current) {
@@ -253,12 +363,21 @@ function AnimatedConstruction({
     if (hoistCageRef.current) {
       hoistCageRef.current.style.transform = `translateY(${sim.hoistY.toFixed(2)}px)`;
     }
+    if (hoistWheelRef.current) hoistWheelRef.current.style.transform = `rotate(${(sim.hoistY * 6).toFixed(1)}deg)`;
+    for (const [ref, stride, walk, direction] of [
+      [roofWorkerBodyRef, sim.roofStride, sim.roofWalk, sim.roofDirection],
+      [groundWorkerBodyRef, sim.groundStride, sim.groundWalk, sim.groundDirection],
+    ]) {
+      if (!ref.current) continue;
+      ref.current.style.setProperty("--worker-step", `${(Math.sin(stride) * walk * 26).toFixed(2)}deg`);
+      ref.current.style.transform = `scaleX(${direction})`;
+    }
     if (roofWorkerRef.current) {
-      const bob = Math.abs(Math.sin(sim.elapsed * 4.4)) * -0.55;
+      const bob = Math.abs(Math.sin(sim.roofStride)) * sim.roofWalk * -0.45;
       roofWorkerRef.current.style.transform = `translate(${sim.roofWorkerX.toFixed(2)}px, ${(sim.roofWorkerY + bob).toFixed(2)}px)`;
     }
     if (groundWorkerRef.current) {
-      const bob = sim.truckStage === "idle" ? Math.abs(Math.sin(sim.elapsed * 3.6 + 1)) * -0.45 : 0;
+      const bob = Math.abs(Math.sin(sim.groundStride)) * sim.groundWalk * -0.4;
       groundWorkerRef.current.style.transform = `translate(${sim.groundWorkerX.toFixed(2)}px, ${(158 + bob).toFixed(2)}px)`;
     }
     if (cityCarRef.current) {
@@ -297,7 +416,7 @@ function AnimatedConstruction({
         sim.steelStock > 0;
       dropGuideRef.current.style.opacity = showGuide ? "0.52" : "0";
       if (showGuide) {
-        const roofY = PODIUM_TOP_Y - sim.floors * FLOOR_HEIGHT;
+        const roofY = PODIUM_TOP_Y - (sim.floors + 1) * FLOOR_HEIGHT;
         const topY = TROLLEY_BOTTOM_Y + sim.cableLen + HOOK_OFFSET + 2;
         dropGuideRef.current.setAttribute("x1", sim.trolleyX.toFixed(1));
         dropGuideRef.current.setAttribute("x2", sim.trolleyX.toFixed(1));
@@ -309,10 +428,12 @@ function AnimatedConstruction({
 
   function startTruckDelivery(interactive) {
     const sim = simRef.current;
-    if (sim.truckStage !== "idle") return;
+    if (sim.truckStage !== "idle" || sim.steelStock >= MAX_STOCK) return;
     sim.truckStage = "arriving";
     sim.truckT = 0;
-    sim.truckDir = 1;
+    sim.deliveryCount = MAX_STOCK - sim.steelStock;
+    sim.unloaded = 0;
+    sim.deposited = false;
     sim.truckInteractive = interactive;
     setTruckPhase("arriving");
     if (interactive) {
@@ -328,77 +449,79 @@ function AnimatedConstruction({
     const sim = simRef.current;
     syncDomFromSim(sim);
 
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-    if (reducedMotion) {
-      setAutoNote("Static preview · use controls");
-    }
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reducedMotion = motionQuery.matches;
+    const onMotionChange = (event) => { reducedMotion = event.matches; };
+    motionQuery.addEventListener("change", onMotionChange);
 
     let rafId = 0;
     let lastTs = performance.now();
 
     const step = (now) => {
-      const dt = Math.min(0.2, Math.max(0.001, (now - lastTs) / 1000));
+      const dt = Math.min(0.04, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      if (!reducedMotion) {
+      if (document.hidden) {
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+      if (!reducedMotion && !sim.paused) {
         sim.elapsed += dt;
       }
+      if (sim.paused) {
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+      const cameraX = reducedMotion ? 0 : sim.driftTargetX + Math.sin(sim.elapsed * 0.12) * 1.8;
+      const cameraY = reducedMotion ? 0 : sim.driftTargetY + Math.sin(sim.elapsed * 0.16) * 0.7;
+      sim.driftX = lerp(sim.driftX, cameraX, 1 - Math.exp(-2.2 * dt));
+      sim.driftY = lerp(sim.driftY, cameraY, 1 - Math.exp(-2.2 * dt));
 
       // 1. Update Supplier delivery truck smoothly in BOTH Auto & Manual modes
       if (sim.truckStage === "arriving") {
-        const duration = reducedMotion ? 0.12 : 1.75;
+        const duration = reducedMotion ? 0.12 : 3.4;
         sim.truckT += dt / duration;
         const u = easeInOutCubic(sim.truckT);
         sim.truckX = lerp(TRUCK_HUB_X, TRUCK_PALLET_X, u);
         sim.truckOpacity = clamp((TRUCK_HUB_X - sim.truckX) / 22, 0, 1);
-        sim.truckDir = 1;
         if (sim.truckT >= 1) {
           sim.truckStage = "unloading";
+          sim.dropLevel = Math.max(0, sim.steelStock - Number(sim.carryingBeam));
           sim.truckT = 0;
           sim.truckX = TRUCK_PALLET_X;
           sim.truckOpacity = 1;
           setTruckPhase("unloading");
         }
       } else if (sim.truckStage === "unloading") {
-        const duration = reducedMotion ? 0.1 : 0.72;
+        const duration = reducedMotion ? 0.12 : 2.6;
         sim.truckT += dt / duration;
-        const targetBeams =
-          sim.truckT >= 0.62 ? 3 : sim.truckT >= 0.36 ? 2 : sim.truckT >= 0.14 ? 1 : sim.steelStock;
-        if (targetBeams > sim.steelStock) {
-          sim.steelStock = Math.min(MAX_STOCK, targetBeams);
+        if (!sim.deposited && sim.truckT >= 0.78) {
+          sim.deposited = true;
+          sim.steelStock = Math.min(MAX_STOCK, sim.steelStock + 1);
           setSteelStock(sim.steelStock);
         }
         if (sim.truckT >= 1) {
-          if (sim.steelStock < MAX_STOCK) {
-            sim.steelStock = MAX_STOCK;
-            setSteelStock(MAX_STOCK);
-          }
-          if (sim.manual && sim.floors < MAX_FLOORS && !sim.carryingBeam) {
-            sim.carryingBeam = true;
-            setCarryingBeam(true);
-          }
-          if (sim.truckInteractive) {
-            setHint("Restocked +3 beams · ready to hoist");
-          } else {
-            setAutoNote("Restocked +3 beams");
-          }
-          sim.truckStage = "returning";
+          sim.unloaded += 1;
           sim.truckT = 0;
-          sim.truckDir = -1;
-          setTruckPhase("returning");
+          sim.deposited = false;
+          sim.dropLevel = Math.max(0, sim.steelStock - Number(sim.carryingBeam));
+          if (sim.unloaded >= sim.deliveryCount) {
+            if (sim.truckInteractive) setHint("Steel delivery complete");
+            else setAutoNote("Steel delivery complete");
+            sim.truckStage = "returning";
+            setTruckPhase("returning");
+          }
         }
       } else if (sim.truckStage === "returning") {
-        const duration = reducedMotion ? 0.12 : 1.55;
+        const duration = reducedMotion ? 0.12 : 3.0;
         sim.truckT += dt / duration;
         const u = easeInOutCubic(sim.truckT);
         sim.truckX = lerp(TRUCK_PALLET_X, TRUCK_HUB_X, u);
         sim.truckOpacity = clamp((TRUCK_HUB_X - sim.truckX) / 22, 0, 1);
-        sim.truckDir = -1;
         if (sim.truckT >= 1) {
           sim.truckStage = "idle";
           sim.truckT = 0;
           sim.truckX = TRUCK_HUB_X;
           sim.truckOpacity = 0;
-          sim.truckDir = 1;
           setTruckPhase("idle");
         }
       }
@@ -406,11 +529,10 @@ function AnimatedConstruction({
       // 2. Update Crane rig (Autonomous fluid choreography OR Manual silky control)
       if (!sim.manual && !reducedMotion) {
         if (sim.autoStage === "introWait") {
-          sim.autoT += dt / 0.55;
+          sim.autoT += dt / 1.2;
           if (sim.autoT >= 1) {
             if (sim.floors >= MAX_FLOORS) {
-              sim.autoStage = "celebrate";
-              sim.autoT = 0;
+              Object.assign(sim, getAutoResumeState(sim));
               setAutoNote("4/4 floors · handover!");
             } else if (sim.steelStock <= 0) {
               sim.autoStage = "waitTruck";
@@ -431,7 +553,7 @@ function AnimatedConstruction({
             }
           }
         } else if (sim.autoStage === "moveToStaging") {
-          sim.autoT += dt / 1.45;
+          sim.autoT += dt / 2.4;
           const u = easeInOutSine(sim.autoT);
           sim.trolleyX = lerp(sim.stageStartX, STAGING_X, u);
           sim.cableLen = lerp(sim.stageStartCable, REST_CABLE, easeInOutSine(Math.min(1, sim.autoT * 1.4)));
@@ -440,7 +562,7 @@ function AnimatedConstruction({
             sim.cableLen = REST_CABLE;
             sim.autoT = 0;
             if (sim.floors >= MAX_FLOORS) {
-              sim.autoStage = "celebrate";
+              Object.assign(sim, getAutoResumeState(sim));
               setAutoNote("4/4 floors · handover!");
             } else if (sim.steelStock <= 0) {
               sim.autoStage = "waitTruck";
@@ -455,7 +577,7 @@ function AnimatedConstruction({
         } else if (sim.autoStage === "waitTruck") {
           sim.trolleyX = lerp(sim.trolleyX, STAGING_X, 1 - Math.exp(-6 * dt));
           sim.cableLen = lerp(sim.cableLen, REST_CABLE, 1 - Math.exp(-8 * dt));
-          if (sim.steelStock > 0) {
+          if (sim.steelStock > 0 && sim.truckStage !== "unloading") {
             sim.autoStage = "dipPickup";
             sim.autoT = 0;
             sim.stageStartCable = sim.cableLen;
@@ -465,7 +587,7 @@ function AnimatedConstruction({
             startTruckDelivery(false);
           }
         } else if (sim.autoStage === "dipPickup") {
-          sim.autoT += dt / 1.05;
+          sim.autoT += dt / 1.8;
           sim.cableLen = lerp(sim.stageStartCable, sim.stageTargetCable, easeInOutSine(sim.autoT));
           if (sim.autoT >= 1) {
             sim.cableLen = sim.stageTargetCable;
@@ -478,7 +600,7 @@ function AnimatedConstruction({
             setAutoNote(`Hoisting Floor ${sim.floors + 1}/${MAX_FLOORS}…`);
           }
         } else if (sim.autoStage === "hoistAndGlide") {
-          sim.autoT += dt / 2.1;
+          sim.autoT += dt / 3.6;
           const hoistU = easeInOutCubic(sim.autoT / 0.46);
           const glideU = easeInOutSine((sim.autoT - 0.26) / 0.74);
           sim.cableLen = lerp(sim.stageStartCable, REST_CABLE, hoistU);
@@ -493,7 +615,7 @@ function AnimatedConstruction({
             setAutoNote(`Placing Floor ${sim.floors + 1}/${MAX_FLOORS}…`);
           }
         } else if (sim.autoStage === "lowerPlace") {
-          sim.autoT += dt / 1.0;
+          sim.autoT += dt / 1.8;
           sim.cableLen = lerp(sim.stageStartCable, sim.stageTargetCable, easeInOutSine(sim.autoT));
           if (sim.autoT >= 1) {
             const nextFloors = Math.min(MAX_FLOORS, sim.floors + 1);
@@ -520,7 +642,7 @@ function AnimatedConstruction({
             sim.stageStartCable = sim.cableLen;
           }
         } else if (sim.autoStage === "retractAfterPlace") {
-          sim.autoT += dt / 0.9;
+          sim.autoT += dt / 1.5;
           sim.cableLen = lerp(sim.stageStartCable, REST_CABLE, easeInOutSine(sim.autoT));
           if (sim.autoT >= 1) {
             sim.cableLen = REST_CABLE;
@@ -532,8 +654,19 @@ function AnimatedConstruction({
               setAutoNote("Returning to pallet…");
             }
           }
+        } else if (sim.autoStage === "parkCrane") {
+          sim.autoT += dt / 3.4;
+          sim.cableLen = lerp(sim.stageStartCable, 15, cinematicEase(sim.autoT / 0.6));
+          sim.trolleyX = lerp(sim.stageStartX, STAGING_X, cinematicEase((sim.autoT - 0.18) / 0.82));
+          if (sim.autoT >= 1) {
+            sim.autoStage = "handover";
+            sim.autoT = 0;
+            sim.trolleyX = STAGING_X;
+            sim.cableLen = 15;
+            setAutoNote("Project complete · final inspection");
+          }
         } else if (sim.autoStage === "celebrate") {
-          sim.autoT += dt / 4.4;
+          sim.autoT += dt / 7;
           if (sim.autoT >= 1) {
             sim.floors = 0;
             sim.steelStock = 1;
@@ -541,23 +674,60 @@ function AnimatedConstruction({
             setFloors(0);
             setSteelStock(1);
             setCarryingBeam(false);
-            sim.autoStage = "dipPickup";
+            sim.autoStage = "revealSite";
             sim.autoT = 0;
             sim.stageStartCable = sim.cableLen;
             sim.stageTargetCable = getPickupCable(1);
             setAutoNote("New tower · loading steel…");
           }
+        } else if (sim.autoStage === "revealSite") {
+          sim.autoT += dt / 1.6;
+          if (sim.autoT >= 1) {
+            sim.autoStage = "dipPickup";
+            sim.autoT = 0;
+            sim.stageStartCable = sim.cableLen;
+            sim.stageTargetCable = getPickupCable(sim.steelStock);
+          }
         }
       } else if (sim.manual) {
-        const followRate = reducedMotion ? 60 : sim.dragging ? 26 : 10;
-        const alpha = 1 - Math.exp(-followRate * dt);
-        sim.trolleyX = lerp(sim.trolleyX, sim.manualTargetX, alpha);
+        const follow = advanceDampedMotion({ position: sim.trolleyX, velocity: sim.followVelocity }, sim.manualTargetX, dt);
+        sim.trolleyX = reducedMotion ? sim.manualTargetX : clamp(follow.position, TROLLEY_MIN, TROLLEY_MAX);
+        sim.followVelocity = reducedMotion ? 0 : follow.velocity;
         if (Math.abs(sim.trolleyX - sim.manualTargetX) < 0.05) {
           sim.trolleyX = sim.manualTargetX;
         }
 
-        if (sim.manualAction === "lowering") {
-          const duration = reducedMotion ? 0.08 : 0.55;
+        if (sim.manualAction === "steering") {
+          const overDeck = sim.trolleyX >= SITE_MIN && sim.trolleyX <= SITE_MAX;
+          const deckCable = getDropCable(sim.floors);
+          const cableTarget = overDeck ? Math.min(sim.manualTargetCable, deckCable) : sim.manualTargetCable;
+          sim.cableLen = reducedMotion ? cableTarget : lerp(sim.cableLen, cableTarget, 1 - Math.exp(-15 * dt));
+          if (sim.gesture?.canLand && overDeck && sim.carryingBeam && sim.cableLen >= deckCable - 0.7) {
+            sim.manualCanPlace = true;
+            sim.manualT = 1;
+            sim.manualStartCable = sim.cableLen;
+            sim.manualTargetCable = deckCable;
+            sim.manualAction = "lowering";
+          }
+        } else if (sim.manualAction === "settling") {
+          const deckCable = getDropCable(sim.floors);
+          sim.cableLen = reducedMotion ? deckCable : lerp(sim.cableLen, deckCable, 1 - Math.exp(-15 * dt));
+          if (Math.abs(sim.trolleyX - sim.manualTargetX) < 0.7 && Math.abs(sim.cableLen - deckCable) < 0.7) {
+            sim.manualCanPlace = true;
+            sim.manualT = 1;
+            sim.manualStartCable = sim.cableLen;
+            sim.manualTargetCable = deckCable;
+            sim.manualAction = "lowering";
+          }
+        } else if (sim.manualAction === "aligning") {
+          sim.cableLen = lerp(sim.cableLen, REST_CABLE, 1 - Math.exp(-5 * dt));
+          if (Math.abs(sim.trolleyX - sim.manualTargetX) < 0.6 && Math.abs(sim.followVelocity) < 2) {
+            sim.manualAction = "lowering";
+            sim.manualT = 0;
+            sim.manualStartCable = sim.cableLen;
+          }
+        } else if (sim.manualAction === "lowering") {
+          const duration = reducedMotion ? 0.08 : 1.2;
           sim.manualT += dt / duration;
           sim.cableLen = lerp(sim.manualStartCable, sim.manualTargetCable, easeInOutSine(sim.manualT));
           if (sim.manualT >= 1) {
@@ -576,7 +746,8 @@ function AnimatedConstruction({
               if (nextFloors >= MAX_FLOORS) {
                 setHint("4/4 floors · ready for handover!");
               } else if (nextStock === 0) {
-                setHint("Steel empty · click Restock");
+                startTruckDelivery(false);
+                setHint("More steel is on its way");
               }
             } else {
               setHint("Slide crane left over site frame");
@@ -586,13 +757,13 @@ function AnimatedConstruction({
             sim.manualStartCable = sim.cableLen;
           }
         } else if (sim.manualAction === "retracting") {
-          const duration = reducedMotion ? 0.08 : 0.45;
+          const duration = reducedMotion ? 0.08 : 1.0;
           sim.manualT += dt / duration;
           sim.cableLen = lerp(sim.manualStartCable, REST_CABLE, easeInOutSine(sim.manualT));
           if (sim.manualT >= 1) {
             sim.cableLen = REST_CABLE;
             sim.manualAction = "idle";
-            setDropping(false);
+
             if (sim.steelStock > 0 && sim.floors < MAX_FLOORS) {
               sim.carryingBeam = true;
               setCarryingBeam(true);
@@ -602,6 +773,8 @@ function AnimatedConstruction({
           sim.cableLen = lerp(sim.cableLen, REST_CABLE, 1 - Math.exp(-9 * dt));
         }
       }
+
+      if (sim.resumePending && sim.manualAction === "idle") resumeAutomatic();
 
       // 3. Organic damped-spring pendulum physics (sub-stepped for unconditional smoothness)
       const rawVelX = (sim.trolleyX - sim.prevTrolleyX) / dt;
@@ -614,9 +787,9 @@ function AnimatedConstruction({
         sim.swayVel = 0;
       } else {
         const clampedAccel = clamp(accelX, -900, 900);
-        const targetLag = clamp(-rawVelX * 0.065 + clampedAccel * 0.004, -10, 10);
+        const targetLag = clamp(-rawVelX * 0.038 + clampedAccel * 0.002, -6, 6);
         const springK = 28;
-        const damping = 5.8;
+        const damping = 8.5;
         const subSteps = Math.max(1, Math.ceil(dt / 0.02));
         const subDt = dt / subSteps;
         for (let s = 0; s < subSteps; s += 1) {
@@ -635,22 +808,32 @@ function AnimatedConstruction({
       const hoistTopY = Math.min(146, targetRoofY + 2);
       if (!reducedMotion) {
         // External material lift smoothly rides between ground (148) and current top floor
-        const hoistWave = (Math.sin(sim.elapsed * 0.62 - Math.PI / 2) + 1) / 2;
-        const targetHoistY = lerp(148, hoistTopY, easeInOutSine(hoistWave));
+        const hoistWave = (Math.sin(sim.elapsed * 0.32 - Math.PI / 2) + 1) / 2;
+        const targetHoistY = sim.autoStage === "handover" ? 148 : lerp(148, hoistTopY, easeInOutSine(hoistWave));
         sim.hoistY = lerp(sim.hoistY, targetHoistY, 1 - Math.exp(-5 * dt));
 
         // Roof worker walks calmly inspecting active deck (steps near center on handover)
-        const targetWorkerX =
-          sim.floors >= MAX_FLOORS
-            ? 508 + Math.sin(sim.elapsed * 0.5) * 10
-            : 526 + Math.sin(sim.elapsed * 0.78) * 34;
+        const previousRoofX = sim.roofWorkerX;
+        const previousGroundX = sim.groundWorkerX;
+        const inspectionPhase = sim.elapsed % 16;
+        const inspectionRoute = inspectionPhase < 6 ? cinematicEase(inspectionPhase / 6)
+          : inspectionPhase < 8 ? 1 : inspectionPhase < 14 ? 1 - cinematicEase((inspectionPhase - 8) / 6) : 0;
+        const targetWorkerX = sim.floors >= MAX_FLOORS ? 516 + inspectionRoute * 23 : 492 + inspectionRoute * 65;
         sim.roofWorkerX = lerp(sim.roofWorkerX, targetWorkerX, 1 - Math.exp(-4 * dt));
         sim.roofWorkerY = lerp(sim.roofWorkerY, targetRoofY, 1 - Math.exp(-7 * dt));
 
         // Ground logistics coordinator steps beside pallet to greet arriving truck
         const targetGroundX =
-          sim.truckStage !== "idle" ? 589 : 582 + Math.sin(sim.elapsed * 0.55) * 5;
+          sim.truckStage !== "idle" ? 599 : 574 + inspectionRoute * 10;
         sim.groundWorkerX = lerp(sim.groundWorkerX, targetGroundX, 1 - Math.exp(-4.5 * dt));
+        const roofDistance = sim.roofWorkerX - previousRoofX;
+        const groundDistance = sim.groundWorkerX - previousGroundX;
+        sim.roofStride += Math.abs(roofDistance) * 0.85;
+        sim.groundStride += Math.abs(groundDistance) * 0.85;
+        sim.roofWalk = lerp(sim.roofWalk, clamp(Math.abs(roofDistance) / dt / 7, 0, 1), 1 - Math.exp(-6 * dt));
+        sim.groundWalk = lerp(sim.groundWalk, clamp(Math.abs(groundDistance) / dt / 7, 0, 1), 1 - Math.exp(-6 * dt));
+        if (Math.abs(roofDistance) / dt > 0.6) sim.roofDirection = roofDistance >= 0 ? 1 : -1;
+        if (Math.abs(groundDistance) / dt > 0.6) sim.groundDirection = groundDistance >= 0 ? 1 : -1;
 
         // Ambient city engineer van glides calmly between Client, Admin & Courtyard stops
         if (sim.carPhase === "wait") {
@@ -677,6 +860,8 @@ function AnimatedConstruction({
       } else {
         sim.roofWorkerY = targetRoofY;
         sim.hoistY = hoistTopY;
+        sim.roofWalk = 0;
+        sim.groundWalk = 0;
       }
 
       syncDomFromSim(sim);
@@ -684,74 +869,132 @@ function AnimatedConstruction({
     };
 
     rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      motionQuery.removeEventListener("change", onMotionChange);
+    };
   }, []);
 
   const activeRole = SITE_ROLES.find((r) => r.id === activeRoleId) ?? null;
   const isComplete = floors >= MAX_FLOORS;
-  const needsRestock = steelStock <= 0 && !isComplete;
   const truckBusy = truckPhase !== "idle";
   const currentRoofY = PODIUM_TOP_Y - floors * FLOOR_HEIGHT;
-  const completionPct = Math.round((floors / MAX_FLOORS) * 100);
   const elevationMeters = 6 + floors * 6;
-
-  function updateEdgeLimits(targetX) {
-    setAtMinX(targetX <= TROLLEY_MIN);
-    setAtMaxX(targetX >= TROLLEY_MAX);
-  }
 
   function enterManualMode() {
     const sim = simRef.current;
     if (!sim.manual) {
       sim.manual = true;
       sim.manualTargetX = clamp(sim.trolleyX, TROLLEY_MIN, TROLLEY_MAX);
+      sim.followVelocity = sim.velX;
       sim.manualAction = "idle";
       setManual(true);
-      setDropping(false);
-      updateEdgeLimits(sim.manualTargetX);
-      if (sim.steelStock > 0 && sim.floors < MAX_FLOORS && !sim.carryingBeam) {
-        sim.carryingBeam = true;
-        setCarryingBeam(true);
-      }
+
+
     }
+    sim.resumePending = false;
   }
 
-  function clientToSvgX(clientX) {
-    const svg = svgRef.current;
-    if (!svg) return simRef.current.trolleyX;
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return simRef.current.trolleyX;
-    return ((clientX - rect.left) / rect.width) * 900;
-  }
-
-  function handlePointerDownJib(event) {
+  function resumeAutomatic() {
     const sim = simRef.current;
-    if (sim.manualAction !== "idle") return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    enterManualMode();
-    sim.dragging = true;
-    setDragging(true);
+    if (sim.pointerInside || sim.focusInside || sim.dragging || sim.paused) return;
+    if (sim.manualAction !== "idle") {
+      sim.resumePending = true;
+      return;
+    }
+    if (!sim.manual) return;
+    Object.assign(sim, getAutoResumeState(sim));
+    sim.resumePending = false;
+    setManual(false);
     setHint("");
-    const target = clamp(clientToSvgX(event.clientX), TROLLEY_MIN, TROLLEY_MAX);
-    sim.manualTargetX = target;
-    updateEdgeLimits(target);
+    setActiveRoleId(null);
   }
 
-  function handlePointerMoveJib(event) {
+  function handleScenePointerMove(event) {
     const sim = simRef.current;
-    if (!sim.dragging) return;
-    const target = clamp(clientToSvgX(event.clientX), TROLLEY_MIN, TROLLEY_MAX);
-    sim.manualTargetX = target;
-    updateEdgeLimits(target);
+    if (event.pointerType === "touch" || sim.gesture || sim.dragging || sim.manualAction !== "idle") return;
+    if (sim.autoStage === "revealSite" || (sim.autoStage === "celebrate" && sim.autoT > 0.72)) return;
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect?.width) return;
+    sim.pointerInside = true;
+    enterManualMode();
+    sim.manualTargetX = getPointerTarget(event.clientX, rect, TROLLEY_MIN, TROLLEY_MAX);
+    sim.driftTargetX = ((event.clientX - rect.left) / rect.width - 0.5) * 7;
+    sim.driftTargetY = clamp(((event.clientY - rect.top) / rect.height - 0.5) * 3, -1.5, 1.5);
   }
 
-  function handlePointerUpJib(event) {
+  function handleScenePointerLeave() {
     const sim = simRef.current;
+    if (!sim.dragging) sim.gesture = null;
+    sim.pointerInside = false;
+    sim.driftTargetX = 0;
+    sim.driftTargetY = 0;
+    resumeAutomatic();
+  }
+
+  function cranePoint(event) {
+    const matrix = craneFrameRef.current?.getScreenCTM();
+    return matrix && new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  }
+
+  function startGesture(event) {
+    const sim = simRef.current;
+    sim.suppressClick = false;
+    if (!event.isPrimary || event.button !== 0 || sim.manualAction !== "idle" || sim.paused || sim.floors >= MAX_FLOORS) return;
+    if (event.pointerType === "touch" && !event.target.closest(".crane-gesture-target")) return;
+    const point = cranePoint(event);
+    if (!point) return;
+    sim.gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, startY: point.y, cable: sim.cableLen, canLand: false };
+  }
+
+  function steerGesture(event) {
+    const sim = simRef.current;
+    const gesture = sim.gesture;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    if (!sim.dragging) {
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 3) return;
+      enterManualMode();
+      sim.dragging = true;
+      sim.suppressClick = true;
+      sim.manualAction = "steering";
+      sim.carryingBeam = sim.steelStock > 0;
+      setCarryingBeam(sim.carryingBeam);
+      if (!sim.carryingBeam) startTruckDelivery(false);
+      setDragging(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (sim.manualAction !== "steering") return;
+    const point = cranePoint(event);
+    if (!point) return;
+    sim.manualTargetX = clamp(point.x, TROLLEY_MIN, TROLLEY_MAX);
+    const dy = point.y - gesture.startY;
+    sim.manualTargetCable = clamp(gesture.cable + dy, REST_CABLE, getPickupCable(1));
+    gesture.canLand = dy >= 4 && point.x >= SITE_MIN && point.x <= SITE_MAX &&
+      sim.manualTargetCable >= getDropCable(sim.floors) - 0.5;
+  }
+
+  function finishGesture(event) {
+    const sim = simRef.current;
+    const gesture = sim.gesture;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    sim.gesture = null;
     if (!sim.dragging) return;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
     sim.dragging = false;
     setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (sim.manualAction === "steering") {
+      if (event.type === "pointerup" && gesture.canLand && sim.carryingBeam) {
+        // A quick drag can finish before the rendered trolley catches up.
+        sim.manualAction = "settling";
+        sim.manualTargetCable = getDropCable(sim.floors);
+      } else {
+        sim.manualAction = "idle";
+      }
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    sim.pointerInside = event.pointerType !== "touch" && event.clientX >= bounds.left && event.clientX <= bounds.right &&
+      event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+    resumeAutomatic();
   }
 
   function nudgeTrolley(delta) {
@@ -761,7 +1004,7 @@ function AnimatedConstruction({
     setHint("");
     const target = clamp(sim.manualTargetX + delta, TROLLEY_MIN, TROLLEY_MAX);
     sim.manualTargetX = target;
-    updateEdgeLimits(target);
+
   }
 
   function dispatchSupplyTruck() {
@@ -774,72 +1017,38 @@ function AnimatedConstruction({
     enterManualMode();
     const dropX = typeof overrideX === "number" ? clamp(overrideX, TROLLEY_MIN, TROLLEY_MAX) : sim.manualTargetX;
     sim.manualTargetX = dropX;
-    updateEdgeLimits(dropX);
+
 
     const canPlace = dropX >= SITE_MIN && dropX <= SITE_MAX;
     if (sim.floors >= MAX_FLOORS && canPlace) {
-      setHint("Building complete · click Rebuild");
+      setHint("Click the completed building to begin a new tower");
       return;
     }
     if (canPlace && sim.steelStock <= 0) {
-      setHint("Out of steel · click Restock");
+      setHint("Click the warehouse for steel");
       return;
     }
 
     sim.carryingBeam = sim.steelStock > 0 && sim.floors < MAX_FLOORS;
     setCarryingBeam(sim.carryingBeam);
-    sim.manualAction = "lowering";
+    sim.manualAction = "aligning";
     sim.manualT = 0;
     sim.manualStartCable = sim.cableLen;
     sim.manualTargetCable = canPlace ? getDropCable(sim.floors) : 90;
     sim.manualCanPlace = canPlace;
-    setDropping(true);
+
     setHint("");
   }
 
   function handleRebuild() {
     const sim = simRef.current;
-    sim.manual = true;
+    if (sim.autoStage === "celebrate" || sim.autoStage === "revealSite") return;
+    sim.manual = false;
     sim.manualAction = "idle";
-    sim.floors = 0;
-    sim.steelStock = 2;
-    sim.carryingBeam = true;
-    sim.manualTargetX = SITE_DROP_X;
-    setManual(true);
-    setDropping(false);
-    setFloors(0);
-    setSteelStock(2);
-    setCarryingBeam(true);
+    sim.autoStage = "celebrate";
+    sim.autoT = 0.72;
+    setManual(false);
     setActiveRoleId(null);
-    updateEdgeLimits(SITE_DROP_X);
-    setHint("Site cleared · drop beams to build");
-  }
-
-  function handleToggleAuto() {
-    const sim = simRef.current;
-    if (sim.manualAction !== "idle") return;
-    if (sim.manual) {
-      sim.manual = false;
-      sim.autoStage = "moveToStaging";
-      sim.autoT = 0;
-      sim.stageStartX = sim.trolleyX;
-      sim.stageStartCable = sim.cableLen;
-      if (sim.carryingBeam && sim.floors < MAX_FLOORS && sim.steelStock > 0) {
-        sim.autoStage = "hoistAndGlide";
-        sim.autoT = 0.35;
-        sim.stageStartX = sim.trolleyX;
-        sim.stageStartCable = sim.cableLen;
-        setAutoNote(`Hoisting Floor ${sim.floors + 1}/${MAX_FLOORS}…`);
-      } else {
-        setAutoNote("Resuming live crew…");
-      }
-      setManual(false);
-      setHint("");
-      setActiveRoleId(null);
-    } else {
-      enterManualMode();
-      setHint("Manual mode · drag crane or Drop");
-    }
   }
 
   function handleCraneCabClick() {
@@ -857,8 +1066,9 @@ function AnimatedConstruction({
       startTruckDelivery(simRef.current.manual);
       return;
     }
-    if (role.id === "Applicant" && !isComplete && simRef.current.manual && simRef.current.manualAction === "idle") {
-      triggerDrop(SITE_DROP_X);
+    if (role.id === "Applicant" && simRef.current.manualAction === "idle") {
+      if (isComplete) handleRebuild();
+      else triggerDrop(SITE_DROP_X);
     }
   }
 
@@ -870,7 +1080,22 @@ function AnimatedConstruction({
   }
 
   function handleSceneKeyDown(event) {
-    if (event.key === "ArrowLeft") {
+    if (event.key === " " && event.target === event.currentTarget) {
+      event.preventDefault();
+      simRef.current.paused = !simRef.current.paused;
+      setPaused(simRef.current.paused);
+    } else if (event.key === "Enter" && event.target === event.currentTarget) {
+      event.preventDefault();
+      if (isComplete) handleRebuild();
+      else triggerDrop(SITE_DROP_X);
+    } else if (event.key === "Escape") {
+      simRef.current.paused = false;
+      simRef.current.pointerInside = false;
+      simRef.current.focusInside = false;
+      setPaused(false);
+      event.currentTarget.blur();
+      resumeAutomatic();
+    } else if (event.key === "ArrowLeft") {
       event.preventDefault();
       nudgeTrolley(-22);
     } else if (event.key === "ArrowRight") {
@@ -888,21 +1113,48 @@ function AnimatedConstruction({
 
   return (
     <section
+      ref={sceneRef}
       className="construction-scene"
+      role="group"
+      tabIndex={0}
       data-mode={mode}
       data-manual={manual ? "true" : undefined}
       data-dragging={dragging ? "true" : undefined}
+      data-paused={paused ? "true" : undefined}
       data-energy={Math.min(4, Math.max(0, Number(formProgress) || 0))}
       aria-label="Interactive WASLA construction site"
+      aria-describedby={`${idPrefix}-instructions`}
       onKeyDown={handleSceneKeyDown}
+      onPointerMove={handleScenePointerMove}
+      onPointerLeave={handleScenePointerLeave}
+      onFocusCapture={(event) => {
+        if (!event.target.matches(":focus-visible")) return;
+        simRef.current.focusInside = true;
+        enterManualMode();
+      }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          simRef.current.focusInside = false;
+          resumeAutomatic();
+        }
+      }}
     >
       <svg
         ref={svgRef}
         className="construction-svg"
+        onPointerDown={startGesture}
+        onPointerMove={steerGesture}
+        onPointerUp={finishGesture}
+        onPointerCancel={finishGesture}
+        onLostPointerCapture={finishGesture}
+        onClickCapture={event => {
+          if (event.detail && simRef.current.suppressClick) event.stopPropagation();
+        }}
         viewBox="0 0 900 180"
         preserveAspectRatio="xMidYMax meet"
         focusable="false"
       >
+        <title>Drag sideways to aim. Pull down over the open floor to place steel.</title>
         <defs>
           <radialGradient id={sunGlowId} cx="68%" cy="76%" r="50%">
             <stop offset="0%" className="sky-glow-core" />
@@ -944,6 +1196,7 @@ function AnimatedConstruction({
         {/* Warm architectural horizon glow */}
         <ellipse className="sky-horizon-glow" cx="590" cy="148" rx="350" ry="86" fill={`url(#${sunGlowId})`} />
 
+        <g ref={skyCameraRef}>
         {/* Night stars + whisper-subtle shooting star (Dark mode) */}
         <g className="sky-stars" aria-hidden="true">
           {NIGHT_STARS.map(([cx, cy, r, delay], i) => (
@@ -1012,6 +1265,8 @@ function AnimatedConstruction({
         </g>
 
         {/* Layer 1: Distant architectural skyline */}
+        </g>
+        <g ref={distantCameraRef}>
         <g className="skyline-distant" aria-hidden="true">
           <path
             className="sky-far-fill"
@@ -1021,6 +1276,7 @@ function AnimatedConstruction({
             <path d="M188 158V52h9v106M162 56h72l-9-7h-56Z" />
             <line x1="218" y1="56" x2="218" y2="74" />
           </g>
+        </g>
         </g>
 
         {/* Layer 2: Clickable WASLA role buildings & interactive buildable site */}
@@ -1117,9 +1373,16 @@ function AnimatedConstruction({
           <g className="sky-hoist" aria-hidden="true">
             <line className="sky-hoist-mast" x1="464" y1="158" x2="464" y2={Math.min(118, currentRoofY - 2)} />
             <line className="sky-hoist-mast" x1="467" y1="158" x2="467" y2={Math.min(118, currentRoofY - 2)} />
+            <g transform={`translate(465.5 ${Math.min(115, currentRoofY - 5)})`}>
+              <g ref={hoistWheelRef} className="sky-hoist-wheel">
+                <circle r="3.1" />
+                <path d="M-2.4 0h4.8M0-2.4v4.8" />
+              </g>
+            </g>
             <g ref={hoistCageRef} className="sky-hoist-cage-rig">
               <rect className="sky-hoist-cage" x="461" y="-8" width="8.5" height="8" rx="1" />
               <line className="sky-hoist-bar" x1="462.5" y1="-4.5" x2="468" y2="-4.5" />
+              <path className="sky-hoist-bar" d="M462-7v5m2-5v5m2-5v5m2-5v5" />
             </g>
           </g>
 
@@ -1131,6 +1394,7 @@ function AnimatedConstruction({
 
           {/* 3. Field Crew (Engineer / Worker) — Interactive Buildable Construction Site */}
           <g
+            ref={siteRef}
             className="sky-under-construction sky-interactive"
             data-selected={activeRoleId === "Applicant" ? "true" : undefined}
             data-complete={isComplete ? "true" : undefined}
@@ -1224,11 +1488,11 @@ function AnimatedConstruction({
 
             {/* Animated Site Engineer / Worker walking along the active roof deck */}
             <g ref={roofWorkerRef} className="sky-worker-rig" aria-hidden="true">
-              <line className="sky-worker-legs" x1="-1.2" y1="-3.5" x2="-1.6" y2="0" />
-              <line className="sky-worker-legs" x1="1.2" y1="-3.5" x2="1.6" y2="0" />
-              <rect className="sky-worker-vest" x="-2.4" y="-8" width="4.8" height="4.8" rx="1.2" />
-              <circle className="sky-worker-head" cx="0" cy="-9.5" r="1.6" />
-              <path className="sky-worker-helmet" d="M-2.2-9.8a2.2 2.2 0 0 1 4.4 0Z" />
+              <SiteWorker bodyRef={roofWorkerBodyRef} clipboard />
+              <g ref={workLightRef} className="sky-work-light" style={{ opacity: 0 }}>
+                <circle cx="4" cy="-2" r="6" />
+                <path d="M0-2h8M4-6v8M1-5l6 6m0-6L1 1" />
+              </g>
             </g>
 
             {/* Placement weld spark pulse */}
@@ -1242,16 +1506,15 @@ function AnimatedConstruction({
             )}
 
             {/* Drop-target guide (updated smoothly via ref in manual mode) */}
+            {manual && !isComplete && (
+              <path className="sky-landing-mark" d={`M478 ${currentRoofY - FLOOR_HEIGHT - 5}v5h14m73 0h14v-5`} />
+            )}
             <line ref={dropGuideRef} className="sky-drop-guide" x1="528" y1="84" x2="528" y2="107" style={{ opacity: 0 }} />
           </g>
 
           {/* Animated Ground Logistics Coordinator near the steel staging pallet */}
           <g ref={groundWorkerRef} className="sky-worker-rig" aria-hidden="true">
-            <line className="sky-worker-legs" x1="-1.2" y1="-3.5" x2="-1.5" y2="0" />
-            <line className="sky-worker-legs" x1="1.2" y1="-3.5" x2="1.5" y2="0" />
-            <rect className="sky-worker-vest" x="-2.4" y="-8" width="4.8" height="4.8" rx="1.2" />
-            <circle className="sky-worker-head" cx="0" cy="-9.5" r="1.6" />
-            <path className="sky-worker-helmet" d="M-2.2-9.8a2.2 2.2 0 0 1 4.4 0Z" />
+            <SiteWorker bodyRef={groundWorkerBodyRef} />
           </g>
 
           {/* Live staging pallet showing real remaining steel beams (0..3) */}
@@ -1261,9 +1524,9 @@ function AnimatedConstruction({
               <rect
                 key={i}
                 className="sky-stock-beam"
-                x={593 + i * 1.2}
+                x="593"
                 y={152 - i * 4.4}
-                width={24 - i * 2.4}
+                width="24"
                 height="3.4"
                 rx="1"
               />
@@ -1301,7 +1564,8 @@ function AnimatedConstruction({
         </g>
 
         {/* Layer 3: Hero Interactive Tower Crane (silky 60fps direct-ref GPU motion + Night Spotlight) */}
-        <g className="crane-frame">
+        <SiteEnvironment />
+        <g ref={craneFrameRef} className="crane-frame">
           <rect className="crane-base" x="624" y="151" width="44" height="7" rx="1.5" />
           <path d="M636 151V26h20v125M636 42l20 18-20 18 20 18-20 18 20 18M636 60h20m-20 36h20m-20 36h20" />
           <path d="M636 26 646 10l10 16" />
@@ -1326,19 +1590,17 @@ function AnimatedConstruction({
             <g className="crane-cab-group" onClick={handleCraneCabClick}>
               <rect className="crane-cab" x="620" y="26" width="22" height="16" rx="2.5" />
               <rect className="crane-cab-glass" x="624" y="29" width="12" height="8" rx="1" />
+              <circle className="sky-worker-head" cx="630" cy="31" r="1.2" />
+              <path className="sky-operator" d="M628.5 33h3l1.5 3h-5Z" />
             </g>
 
             <rect
-              className="crane-drag-rail"
+              className="crane-drag-rail crane-gesture-target"
               x="472"
               y="14"
               width="156"
               height="36"
               rx="6"
-              onPointerDown={handlePointerDownJib}
-              onPointerMove={handlePointerMoveJib}
-              onPointerUp={handlePointerUpJib}
-              onPointerCancel={handlePointerUpJib}
             />
 
             <g transform={`translate(0 ${JIB_Y})`}>
@@ -1350,16 +1612,12 @@ function AnimatedConstruction({
                   d="M-5 4 L-44 126 L44 126 L5 4 Z"
                 />
                 <rect
-                  className="crane-trolley-body crane-trolley-handle"
+                  className="crane-trolley-body crane-trolley-handle crane-gesture-target"
                   x="-11"
                   y="-3"
                   width="22"
                   height="7"
                   rx="2"
-                  onPointerDown={handlePointerDownJib}
-                  onPointerMove={handlePointerMoveJib}
-                  onPointerUp={handlePointerUpJib}
-                  onPointerCancel={handlePointerUpJib}
                 />
                 {/* Damped-spring pendulum pivot right under trolley */}
                 <g transform="translate(0 4)">
@@ -1375,15 +1633,16 @@ function AnimatedConstruction({
                     />
                     <g
                       ref={hookRef}
-                      className="crane-hook-rig"
+                      className="crane-hook-rig crane-gesture-target"
                       onClick={() => triggerDrop(manual ? undefined : SITE_DROP_X)}
                     >
+                      <rect x="-17" y="-8" width="34" height="31" fill="transparent" stroke="none" />
                       <rect className="crane-pulley" x="-4.5" y="-3" width="9" height="6" rx="1.5" />
-                      <path className="crane-sling" d="M0 3v4m-16 9 16-9 16 9" />
+                      <path className="crane-sling" d="M0 3v4m-9 9 9-9 9 9" />
                       {carryingBeam && (
                         <>
-                          <rect className="crane-load" x="-22" y="16" width="44" height="6" rx="1.5" />
-                          <line className="crane-load-highlight" x1="-18" y1="18" x2="18" y2="18" />
+                          <rect className="crane-load" x="-12" y="16" width="24" height="3.4" rx="0.6" />
+                          <line className="crane-load-highlight" x1="-10" y1="17" x2="10" y2="17" />
                         </>
                       )}
                     </g>
@@ -1408,18 +1667,21 @@ function AnimatedConstruction({
 
         {/* Layer 4B: Smooth foreground Supplier Delivery Truck with true rolling wheels */}
         <g ref={truckTrackRef} className="sky-truck-rig" data-phase={truckPhase} aria-hidden="true">
-          <g ref={truckDirRef} className="sky-truck-dir">
+          <g>
             {(truckPhase === "arriving" || truckPhase === "returning") && (
               <path className="sky-truck-beam" d="M-17 148.5l-18-3.5v10l18-2.5Z" />
             )}
             <rect className="sky-truck-bed" x="-4" y="147" width="26" height="7" rx="1.2" />
-            {truckPhase === "arriving" && (
-              <g className="sky-truck-cargo">
-                <rect x="-1" y="143.5" width="20" height="3" rx="0.8" />
-                <rect x="1" y="140" width="16" height="3" rx="0.8" />
-                <rect x="3" y="136.5" width="12" height="3" rx="0.8" />
-              </g>
-            )}
+            <g className="sky-truck-cargo">
+              {[0, 1, 2].map(level => <rect key={level} ref={el => { bedBeamsRef.current[level] = el; }} x="-3" y={144 - level * 4} width="24" height="3" rx="0.6" />)}
+            </g>
+            <path ref={loaderArmRef} className="sky-loader-arm" />
+            <circle ref={loaderJointRef} className="sky-loader-joint" r="1.8" />
+            <g ref={loaderHookRef} className="sky-truck-cargo">
+              <path className="sky-loader-sling" d="M0 -8v3m-7 5 7-5 7 5" />
+              <rect ref={loaderLoadRef} x="-12" width="24" height="3" rx="0.6" />
+            </g>
+            {truckPhase === "returning" && <circle className="sky-reverse-light" cx="21" cy="150" r="1.5" />}
             <path className="sky-truck-cab" d="M-16 154v-9.5l4-3.5h8v13Z" />
             <rect className="sky-truck-windshield" x="-14" y="143" width="5.5" height="4" rx="0.8" />
             <circle className="sky-truck-lamp" cx="-16.5" cy="150.5" r="1.5" />
@@ -1452,121 +1714,15 @@ function AnimatedConstruction({
         </g>
       </svg>
 
-      {/* Zero-layout-shift fixed-height HUD bar */}
-      <div className="sky-hud">
-        <div className="sky-hud-status" role="status" aria-live="polite">
-          {hint ? (
-            <>
-              <span className="sky-hud-badge" data-complete={isComplete ? "true" : undefined}>
-                {isComplete ? "100%" : `Steel ${steelStock}/${MAX_STOCK}`}
-              </span>
-              <span className="sky-hud-copy" title={hint}>{hint}</span>
-            </>
-          ) : activeRole ? (
-            <>
-              <span className="sky-hud-badge">{activeRole.label}</span>
-              <span className="sky-hud-copy" title={activeRole.summary}>{activeRole.summary}</span>
-              {mode === "sign-in" && isDevPreview && activeRole.demoEmail && typeof onFillDemoEmail === "function" && (
-                <button
-                  type="button"
-                  className="sky-hud-link"
-                  onClick={() => onFillDemoEmail(activeRole.demoEmail)}
-                >
-                  Demo email
-                </button>
-              )}
-              {mode === "sign-up" && activeRole.signupType && (
-                <span className="sky-hud-selected">Selected</span>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="sky-hud-badge" data-complete={isComplete ? "true" : undefined}>
-                {!manual && <span className="sky-live-dot" aria-hidden="true" />}
-                {isComplete ? "100%" : `${completionPct}% · ${steelStock}/${MAX_STOCK}`}
-              </span>
-              <span className="sky-hud-copy" title={!manual ? autoNote : undefined}>
-                {!manual
-                  ? autoNote
-                  : isComplete
-                    ? "4/4 floors · handover ready"
-                    : "Drag crane · Click buildings"}
-              </span>
-            </>
-          )}
-        </div>
-
-        <div className="sky-hud-controls" role="group" aria-label="Tower crane and supply controls">
-          <button
-            type="button"
-            className="sky-ctrl-btn"
-            aria-label="Move crane trolley left"
-            disabled={dropping || (manual && atMinX)}
-            onClick={() => nudgeTrolley(-22)}
-          >
-            <ChevronLeft size={14} aria-hidden="true" />
-          </button>
-          {isComplete ? (
-            <button
-              type="button"
-              className="sky-ctrl-btn sky-ctrl-btn--primary"
-              onClick={handleRebuild}
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              <span>Rebuild</span>
-            </button>
-          ) : needsRestock ? (
-            <button
-              type="button"
-              className="sky-ctrl-btn sky-ctrl-btn--primary"
-              disabled={truckBusy}
-              onClick={dispatchSupplyTruck}
-            >
-              <Truck size={13} aria-hidden="true" />
-              <span>{truckBusy ? "En route" : "Restock"}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="sky-ctrl-btn sky-ctrl-btn--primary"
-              disabled={dropping}
-              onClick={() => triggerDrop(manual ? undefined : SITE_DROP_X)}
-            >
-              <ArrowDownToLine size={13} aria-hidden="true" />
-              <span>{dropping ? "Placing" : "Drop beam"}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="sky-ctrl-btn"
-            aria-label="Move crane trolley right"
-            disabled={dropping || (manual && atMaxX)}
-            onClick={() => nudgeTrolley(22)}
-          >
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="sky-ctrl-btn"
-            title="Dispatch supplier delivery truck"
-            aria-label="Dispatch supplier delivery truck"
-            disabled={truckBusy || isComplete || steelStock >= MAX_STOCK}
-            onClick={dispatchSupplyTruck}
-          >
-            <Truck size={13} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="sky-ctrl-btn"
-            title={manual ? "Resume automatic site cycle" : "Pause automatic site cycle"}
-            aria-label={manual ? "Resume automatic site cycle" : "Pause automatic site cycle"}
-            disabled={dropping}
-            onClick={handleToggleAuto}
-          >
-            {manual ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
+      <p id={`${idPrefix}-instructions`} className="construction-instructions">
+        Move your pointer to guide the crane; leave the scene to resume the crew.
+        Drag the crane or hook sideways over the building, then down to place steel. You can also click the building to place a beam.
+        Keyboard: arrows move the crane, Enter places a beam, R delivers steel, Space pauses motion, Escape resumes.
+      </p>
+      <span className="construction-instructions">{manual ? "Pointer control" : autoNote}</span>
+      <span className="construction-instructions" role="status" aria-live="polite">
+        {hint || activeRole?.summary || ""}
+      </span>
     </section>
   );
 }

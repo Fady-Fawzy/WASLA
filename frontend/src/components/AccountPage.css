@@ -106,6 +106,9 @@
   .acct-card dl div, .acct-card dl div + div { border: 0; padding: 0; }
 }
 @media (max-width: 650px) {
+  .acct-page .acct-field :is(input, textarea) {
+    font-size: 16px;
+  }
   .acct-footer[data-dirty="true"] {
     position: sticky;
     bottom: calc(63px + env(safe-area-inset-bottom));

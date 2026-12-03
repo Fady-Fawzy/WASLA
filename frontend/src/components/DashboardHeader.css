@@ -270,7 +270,7 @@ html[data-theme="dark"] .ad-profile[open] > div {
     flex: 1;
     min-width: 0;
     min-height: 44px;
-    font-size: 14px;
+    font-size: 16px;
   }
   .ad-search-results {
     inset-inline: 0;

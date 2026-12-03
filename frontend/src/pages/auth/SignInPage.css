@@ -474,6 +474,7 @@ html:has(.signin-page) {
   border-radius: 9px;
   background: var(--signin-accent);
   color: #fffdf8;
+  font-size: 15px;
   font-weight: 600;
   box-shadow: 0 2px 8px rgb(37 45 48 / 16%);
   transition: background-color 160ms ease, box-shadow 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -573,6 +574,7 @@ html:has(.signin-page) {
 }
 
 .construction-scene {
+  position: relative;
   display: grid;
   gap: 6px;
   color: #877c6d;
@@ -582,6 +584,59 @@ html:has(.signin-page) {
   user-select: none;
   -webkit-user-select: none;
 }
+
+.construction-scene:focus-visible {
+  outline: 2px solid var(--signin-accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.construction-scene[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+.construction-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sky-environment { pointer-events: none; }
+.crane-gesture-target { cursor: grab; touch-action: none; }
+.sky-landing-mark { stroke: var(--signin-accent); stroke-width: 2; pointer-events: none; }
+.construction-scene[data-dragging="true"] .construction-svg { cursor: grabbing; }
+.sky-pavement { fill: #e8e1d5; opacity: 0.5; }
+.sky-road-markings { stroke: #c8bdac; stroke-width: 0.8; stroke-dasharray: 12 18; opacity: 0.65; }
+.sky-contact-shadow { fill: #8b7962; opacity: 0.13; stroke: none; }
+.sky-depth-face { fill: #d8cfbf; stroke: #b5a996; stroke-width: 0.8; }
+.sky-rooftop-detail { fill: #e1d9cc; stroke: #9c9080; stroke-width: 1; }
+.sky-solar-panel { fill: #abb8ba; stroke: #7d8e92; stroke-width: 0.7; }
+.sky-facade-lines { stroke: #b5ab9c; stroke-width: 0.6; opacity: 0.55; }
+.sky-site-fence { fill: none; stroke: #be8869; stroke-width: 1.1; }
+.sky-tree-trunk { stroke: #99876c; stroke-width: 1.2; }
+.sky-tree-crown { fill: #b2b99d; stroke: #929c7c; stroke-width: 0.6; }
+.sky-planter { fill: #d5c5b0; stroke: #a99a85; stroke-width: 0.6; }
+.sky-site-cones { fill: #ce9573; stroke: #a86a49; stroke-width: 0.8; }
+.sky-material-rack { stroke: #a19380; stroke-width: 1; }
+
+html[data-theme="dark"] .sky-pavement { fill: #273138; }
+html[data-theme="dark"] .sky-road-markings { stroke: #56636b; }
+html[data-theme="dark"] .sky-contact-shadow { fill: #000; opacity: 0.3; }
+html[data-theme="dark"] .sky-depth-face { fill: #172025; stroke: #39464f; }
+html[data-theme="dark"] .sky-rooftop-detail { fill: #2b353a; stroke: #647077; }
+html[data-theme="dark"] .sky-solar-panel { fill: #34474e; stroke: #67818b; }
+html[data-theme="dark"] .sky-facade-lines { stroke: #536069; }
+html[data-theme="dark"] .sky-tree-trunk { stroke: #7c7766; }
+html[data-theme="dark"] .sky-tree-crown { fill: #35443d; stroke: #566750; }
+html[data-theme="dark"] .sky-planter { fill: #3b3c35; stroke: #6d6b58; }
+html[data-theme="dark"] .sky-site-cones { fill: #c98561; stroke: #e2aa85; }
+html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 
 .construction-scene[data-dragging="true"] {
   cursor: grabbing;
@@ -905,7 +960,7 @@ html:has(.signin-page) {
 }
 
 .sky-built-floor {
-  animation: sky-floor-settle 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sky-floor-settle 800ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes sky-floor-settle {
@@ -914,7 +969,7 @@ html:has(.signin-page) {
 }
 
 .sky-roof-complete {
-  animation: sky-floor-settle 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sky-floor-settle 800ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sky-weld-spark {
@@ -938,166 +993,6 @@ html:has(.signin-page) {
   100% { opacity: 0; transform: scale(1.45); }
 }
 
-.sky-hud {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 36px;
-  min-height: 36px;
-  max-height: 36px;
-  padding: 0;
-  overflow: hidden;
-  contain: layout style;
-  font-size: 11.5px;
-  line-height: 1.25;
-}
-
-.sky-hud-status {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.sky-hud-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: none;
-  min-width: 72px;
-  padding: 2px 8px;
-  border: 1px solid var(--signin-line);
-  border-radius: 999px;
-  background: var(--signin-field);
-  color: var(--signin-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.sky-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .sky-live-dot {
-    animation: sky-live-pulse 1.8s ease-in-out infinite;
-  }
-}
-
-@keyframes sky-live-pulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.1); }
-}
-
-.sky-hud-badge[data-complete="true"] {
-  border-color: #c8e0ce;
-  background: #e6f2e9;
-  color: #285d41;
-}
-
-.sky-hud-copy {
-  color: var(--signin-muted);
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sky-hud-selected {
-  color: #285d41;
-  font-weight: 600;
-  font-size: 11px;
-  flex: none;
-  white-space: nowrap;
-}
-
-.sky-hud-link {
-  flex: none;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--signin-accent) 40%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--signin-accent) 10%, transparent);
-  color: var(--signin-accent);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.sky-hud-link:hover {
-  background: color-mix(in srgb, var(--signin-accent) 18%, transparent);
-  border-color: var(--signin-accent);
-}
-
-.sky-hud-controls {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
-.sky-ctrl-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--signin-line);
-  border-radius: 7px;
-  background: var(--signin-field);
-  color: var(--signin-ink);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.sky-ctrl-btn:hover:not(:disabled) {
-  border-color: var(--signin-accent);
-  color: var(--signin-accent);
-}
-
-.sky-ctrl-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
-.sky-ctrl-btn:disabled {
-  opacity: 0.42;
-}
-
-.sky-ctrl-btn--primary {
-  width: 94px;
-  padding-inline: 8px;
-  border-color: color-mix(in srgb, var(--signin-accent) 45%, var(--signin-line));
-  background: color-mix(in srgb, var(--signin-accent) 10%, var(--signin-field));
-  color: var(--signin-accent);
-}
-
-.sky-ctrl-btn--primary:hover:not(:disabled) {
-  background: var(--signin-accent);
-  border-color: var(--signin-accent);
-  color: #fffdf8;
-}
-
-/* Interactive Celestial Sun / Moon + Night Stars */
 .sky-stars circle {
   fill: #f5e6cc;
   opacity: 0;
@@ -1228,6 +1123,11 @@ html:has(.signin-page) {
   stroke: #7f776b;
   stroke-width: 1.1;
 }
+
+.sky-loader-arm { fill: none; stroke: var(--signin-accent); stroke-width: 3.2; }
+.sky-loader-joint { fill: var(--signin-field); stroke: var(--signin-accent); stroke-width: 1; }
+.sky-loader-sling { fill: none; stroke: var(--signin-muted); stroke-width: 0.9; }
+.sky-reverse-light { fill: #fff4cf; stroke: #ad8455; stroke-width: 0.5; }
 
 .sky-truck-cab {
   fill: #9a4128;
@@ -1366,6 +1266,39 @@ html:has(.signin-page) {
   stroke-width: 1.15;
 }
 
+.sky-worker-figure { --worker-step: 0deg; }
+.sky-worker-leg-front,
+.sky-worker-leg-back { transform-origin: 0 -4px; }
+.sky-worker-arm-front,
+.sky-worker-arm-back { transform-origin: 0 -7px; }
+.sky-worker-leg-front,
+.sky-worker-arm-back { transform: rotate(var(--worker-step)); }
+.sky-worker-leg-back,
+.sky-worker-arm-front { transform: rotate(calc(-1 * var(--worker-step))); }
+.sky-worker-arms { stroke: #a68160; stroke-width: 1.3; }
+.sky-worker-reflector { stroke: #f3d58b; stroke-width: 0.65; }
+.sky-worker-clipboard { fill: #dfd5bd; stroke: #87745f; stroke-width: 0.45; }
+.sky-operator { fill: #604c3e; stroke: none; }
+.sky-hoist-wheel { fill: var(--signin-paper); stroke: #b88b72; stroke-width: 0.8; }
+.sky-work-light { pointer-events: none; }
+.sky-work-light circle { fill: #e9b578; opacity: 0.2; }
+.sky-work-light path { stroke: #e6a756; stroke-width: 0.7; }
+.window-glow rect { transition: fill 1.4s ease, opacity 1.4s ease; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky-tree-crown {
+    transform-box: fill-box;
+    transform-origin: bottom center;
+    animation: sky-tree-breeze 7s ease-in-out infinite alternate;
+  }
+  .sky-environment > g:nth-of-type(even) .sky-tree-crown { animation-delay: -3s; }
+}
+
+@keyframes sky-tree-breeze {
+  from { transform: rotate(-1deg); }
+  to { transform: rotate(1.5deg); }
+}
+
 .sky-worker-vest {
   fill: #cf6b42;
   stroke: #8c371f;
@@ -1446,7 +1379,7 @@ html:has(.signin-page) {
 
 @media (prefers-reduced-motion: no-preference) {
   .sky-sparkle {
-    animation: sky-sparkle-float 2.2s ease-in-out infinite;
+    animation: sky-sparkle-float 3s ease-in-out;
   }
 }
 
@@ -1454,31 +1387,6 @@ html:has(.signin-page) {
   0% { opacity: 0; transform: translateY(4px) scale(0.6); }
   35% { opacity: 0.95; transform: translateY(-2px) scale(1.1); }
   100% { opacity: 0; transform: translateY(-10px) scale(0.5); }
-}
-
-@media (max-width: 520px) {
-  .sky-hud {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: 6px;
-    height: 70px;
-    min-height: 70px;
-    max-height: 70px;
-  }
-
-  .sky-hud-controls {
-    justify-content: flex-end;
-  }
-
-  .sky-ctrl-btn {
-    width: 34px;
-    height: 34px;
-  }
-
-  .sky-ctrl-btn--primary {
-    width: 102px;
-  }
 }
 
 .signin-footer {
@@ -1735,20 +1643,26 @@ html:has(.signin-page) {
     background: linear-gradient(to top, rgb(17 24 27 / 94%) 10%, rgb(17 24 27 / 68%) 52%, transparent);
   }
 
+  .branding-eyebrow {
+    margin-block-end: 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+  }
+
   .branding-caption h2,
   .branding-caption p {
     margin: 0;
   }
 
   .branding-caption h2 {
-    font-size: 22px;
-    line-height: 1.15;
+    font-size: clamp(19px, 5vw, 22px);
+    line-height: 1.18;
   }
 
   .branding-caption p {
     max-width: 44ch;
     font-size: 13px;
-    line-height: 1.4;
+    line-height: 1.45;
   }
 
   .branding-meta-pill {
@@ -1764,33 +1678,83 @@ html:has(.signin-page) {
     z-index: 1;
     grid-row: 2;
     margin-block-start: -22px;
-    padding-block: 16px 28px;
+    padding-block: 16px 26px;
     border-radius: 22px 22px 0 0;
     background: var(--signin-paper);
     box-shadow: 0 -8px 24px rgb(17 24 27 / 18%);
   }
 
+  .auth-mode-nav a {
+    font-size: 13.5px;
+  }
+
   .signin-content {
-    padding-block: 16px 20px;
+    padding-block: 16px 18px;
   }
 
   .signin-header {
-    margin-block-end: 18px;
+    margin-block-end: 16px;
+  }
+
+  .auth-eyebrow {
+    margin-block-end: 6px;
+    font-size: 10.5px;
   }
 
   .signin-header h1 {
-    font-size: clamp(30px, 8vw, 42px);
-    line-height: 1.08;
-    letter-spacing: -0.03em;
+    margin-block-end: 8px;
+    font-size: clamp(24px, 6.2vw, 28px);
+    line-height: 1.12;
+    letter-spacing: -0.025em;
   }
 
   .signin-header p {
     font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .field-group label {
+    font-size: 13.5px;
+  }
+
+  .form-options {
+    font-size: 13.5px;
+  }
+
+  .signin-button {
+    font-size: 15px;
+  }
+
+  .signin-footer {
+    font-size: 12.5px;
   }
 
   .wasla-logo {
     width: 64px;
     height: 58px;
+  }
+}
+
+@media (max-width: 480px) {
+  .signin-panel {
+    padding-inline: clamp(18px, 5vw, 24px);
+  }
+
+  .signin-header h1 {
+    font-size: clamp(23px, 6vw, 26px);
+  }
+
+  .input-shell {
+    min-height: 50px;
+  }
+
+  .input-shell input {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .signin-button {
+    min-height: 50px;
   }
 }
 
@@ -2021,19 +1985,6 @@ html[data-theme="dark"] .sky-foundation-accent { stroke: #e07d5e; }
 html[data-theme="dark"] .sky-scale-ticks line { stroke: #3d4950; }
 html[data-theme="dark"] .crane-cable-rig { stroke: #8d979e; }
 html[data-theme="dark"] .sky-staging-beams rect { fill: #e07d5e; stroke: #f2b499; }
-html[data-theme="dark"] .sky-hud-badge[data-complete="true"] {
-  border-color: rgb(131 212 165 / 32%);
-  background: rgb(61 138 96 / 18%);
-  color: #83d4a5;
-}
-html[data-theme="dark"] .sky-hud-selected {
-  color: #83d4a5;
-}
-html[data-theme="dark"] .sky-ctrl-btn--primary:hover:not(:disabled) {
-  background: #b4492b;
-  border-color: #b4492b;
-  color: #fffdf8;
-}
 html[data-theme="dark"] .sky-stars circle {
   opacity: 0.72;
 }
