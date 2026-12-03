@@ -941,7 +941,8 @@ function AnimatedConstruction({
     const sim = simRef.current;
     sim.suppressClick = false;
     if (!event.isPrimary || event.button !== 0 || sim.manualAction !== "idle" || sim.paused || sim.floors >= MAX_FLOORS) return;
-    if (event.pointerType === "touch" && !event.target.closest(".crane-gesture-target")) return;
+    if (event.pointerType === "touch" && getComputedStyle(event.currentTarget).touchAction !== "none" &&
+        !event.target.closest(".crane-gesture-target")) return;
     const point = cranePoint(event);
     if (!point) return;
     sim.gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, startY: point.y, cable: sim.cableLen, canLand: false };
@@ -1146,7 +1147,11 @@ function AnimatedConstruction({
         onPointerMove={steerGesture}
         onPointerUp={finishGesture}
         onPointerCancel={finishGesture}
-        onLostPointerCapture={finishGesture}
+        onLostPointerCapture={event => {
+          // Touch initially captures the child that was pressed. Its loss bubbles
+          // here when the SVG takes ownership of the drag.
+          if (event.target === event.currentTarget) finishGesture(event);
+        }}
         onClickCapture={event => {
           if (event.detail && simRef.current.suppressClick) event.stopPropagation();
         }}
@@ -1713,6 +1718,10 @@ function AnimatedConstruction({
           <line x1="773" y1="158" x2="773" y2="164" />
         </g>
       </svg>
+
+      <p className="construction-touch-hint">
+        {isComplete ? "Tap the finished building to build again" : "Drag across to aim, then down to place steel"}
+      </p>
 
       <p id={`${idPrefix}-instructions`} className="construction-instructions">
         Move your pointer to guide the crane; leave the scene to resume the crew.
