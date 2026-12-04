@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { disconnectDatabase, getPrismaClient } from "../src/config/database.js";
+import { sql } from "drizzle-orm";
+import { disconnectDatabase, getDatabase } from "../src/config/database.js";
 import { parseEnv } from "../src/config/env.js";
 
 /**
@@ -12,8 +13,8 @@ async function main(): Promise<void> {
     throw new Error("Refusing to run development seed in NODE_ENV=production.");
   }
 
-  const prisma = getPrismaClient(env);
-  await prisma.$queryRaw`SELECT 1`;
+  const db = getDatabase(env);
+  await db.execute(sql`SELECT 1`);
   console.info(
     "PostgreSQL synthetic seed scaffold connected cleanly. Add domain test fixtures via Developer A/B/C builders.",
   );

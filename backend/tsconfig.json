@@ -20,8 +20,7 @@
   },
   "include": [
     "src/**/*.ts",
-    "prisma.config.ts",
-    "prisma/seed.ts",
+    "drizzle.config.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts"
   ],

@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { is } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import * as drizzleSchema from "../src/db/schema.js";
 
 interface ColumnSpec {
   name: string;
@@ -246,70 +249,64 @@ function parsePostgresMigration(source: string): ParsedSchema {
   return { tables, constraints };
 }
 
-function parsePrismaSchema(source: string): {
+interface DrizzleParsed {
   models: Map<string, Set<string>>;
   schemas: Set<string>;
   pkNames: Set<string>;
   uqNames: Set<string>;
   fkNames: Set<string>;
+  ckNames: Set<string>;
   identities: number;
   defaults: number;
-} {
+}
+
+function parseDrizzleSchema(): DrizzleParsed {
   const models = new Map<string, Set<string>>();
   const schemas = new Set<string>();
   const pkNames = new Set<string>();
   const uqNames = new Set<string>();
   const fkNames = new Set<string>();
+  const ckNames = new Set<string>();
   let identities = 0;
   let defaults = 0;
 
-  const modelRegex = /model\s+(\w+)\s*\{([\s\S]*?)\n\}/g;
-  for (const match of source.matchAll(modelRegex)) {
-    const modelName = match[1]!;
-    const body = match[2]!;
-    const mapMatch = body.match(/@@map\("(\w+)"\)/);
-    const schemaMatch = body.match(/@@schema\("(\w+)"\)/);
-    if (schemaMatch) schemas.add(schemaMatch[1]!);
+  for (const exported of Object.values(drizzleSchema)) {
+    if (!is(exported, PgTable)) continue;
+    const config = getTableConfig(exported);
+    if (config.schema) schemas.add(config.schema);
 
-    const tableName = mapMatch ? mapMatch[1]! : modelName;
     const scalarCols = new Set<string>();
-
-    for (const rawLine of body.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("//") || line.startsWith("@@")) continue;
-
-      const scalarMatch = line.match(/^(\w+)\s+(Int|String|Boolean|Decimal|DateTime)\b/);
-      if (scalarMatch) {
-        scalarCols.add(scalarMatch[1]!);
-        if (line.includes("@default(autoincrement())")) {
-          identities++;
-        } else if (line.includes("@default(")) {
-          defaults++;
-        }
+    for (const column of config.columns) {
+      scalarCols.add(column.name);
+      if (column.generatedIdentity) {
+        identities++;
+      } else if (column.hasDefault) {
+        defaults++;
       }
-
-      const idMap = line.match(/@id\([^)]*map:\s*"(\w+)"/);
-      if (idMap) pkNames.add(idMap[1]!);
-
-      const uqMap = line.match(/@unique\([^)]*map:\s*"(\w+)"/);
-      if (uqMap) uqNames.add(uqMap[1]!);
-
-      const relMap = line.match(/@relation\([^)]*map:\s*"(\w+)"/);
-      if (relMap) {
-        if (!line.includes("onDelete: NoAction") || !line.includes("onUpdate: NoAction")) {
-          throw new Error(`Prisma relation ${relMap[1]!} in ${tableName} must explicitly specify NoAction.`);
-        }
-        fkNames.add(relMap[1]!);
+      if (column.primary) {
+        throw new Error(`Drizzle column ${config.name}.${column.name} must declare its PK via a named primaryKey().`);
       }
     }
 
-    const compPk = body.match(/@@id\([^)]*map:\s*"(\w+)"/);
-    if (compPk) pkNames.add(compPk[1]!);
+    for (const pk of config.primaryKeys) pkNames.add(pk.getName());
+    for (const uq of config.uniqueConstraints) {
+      const name = uq.getName();
+      if (!name) throw new Error(`Drizzle unique constraint in ${config.name} must be explicitly named.`);
+      uqNames.add(name);
+    }
+    for (const ck of config.checks) ckNames.add(ck.name);
+    for (const fk of config.foreignKeys) {
+      const name = fk.getName();
+      if (fk.onDelete !== "no action" || fk.onUpdate !== "no action") {
+        throw new Error(`Drizzle foreign key ${name} in ${config.name} must explicitly specify "no action".`);
+      }
+      fkNames.add(name);
+    }
 
-    models.set(tableName, scalarCols);
+    models.set(config.name, scalarCols);
   }
 
-  return { models, schemas, pkNames, uqNames, fkNames, identities, defaults };
+  return { models, schemas, pkNames, uqNames, fkNames, ckNames, identities, defaults };
 }
 
 async function verifyLivePostgres(
@@ -373,23 +370,15 @@ async function main(): Promise<void> {
   const repoRoot = path.resolve(backendRoot, "..");
 
   const schemaTxtPath = path.join(repoRoot, "schema.txt");
-  const prismaPath = path.join(backendRoot, "prisma", "schema.prisma");
-  const migrationPath = path.join(
-    backendRoot,
-    "prisma",
-    "migrations",
-    "20261201000000_initial_wasla",
-    "migration.sql",
-  );
+  const migrationPath = path.join(backendRoot, "drizzle", "0000_initial_wasla.sql");
 
   const schemaTxtRaw = readFileSync(schemaTxtPath, "utf8");
-  const prismaRaw = readFileSync(prismaPath, "utf8");
   const migrationRaw = readFileSync(migrationPath, "utf8");
 
   const schemaHash = createHash("sha256").update(schemaTxtRaw, "utf8").digest("hex");
   const sqlServer = parseSqlServerSchema(schemaTxtRaw);
   const postgresSql = parsePostgresMigration(migrationRaw);
-  const prismaParsed = parsePrismaSchema(prismaRaw);
+  const drizzleParsed = parseDrizzleSchema();
 
   const errors: string[] = [];
 
@@ -427,38 +416,39 @@ async function main(): Promise<void> {
 
   checkCount("SQL Server tables", sqlServer.tables.size, EXPECTED_COUNTS.tables);
   checkCount("PostgreSQL migration tables", postgresSql.tables.size, EXPECTED_COUNTS.tables);
-  checkCount("Prisma models", prismaParsed.models.size, EXPECTED_COUNTS.tables);
+  checkCount("Drizzle tables", drizzleParsed.models.size, EXPECTED_COUNTS.tables);
   checkCount("SQL Server columns", sqlColCount, EXPECTED_COUNTS.columns);
   checkCount("PostgreSQL migration columns", pgColCount, EXPECTED_COUNTS.columns);
   checkCount("SQL Server PKs", countByKind(sqlServer, "PK"), EXPECTED_COUNTS.primaryKeys);
   checkCount("PostgreSQL migration PKs", countByKind(postgresSql, "PK"), EXPECTED_COUNTS.primaryKeys);
-  checkCount("Prisma PKs", prismaParsed.pkNames.size, EXPECTED_COUNTS.primaryKeys);
+  checkCount("Drizzle PKs", drizzleParsed.pkNames.size, EXPECTED_COUNTS.primaryKeys);
   checkCount("SQL Server composite PKs", sqlCompositePks, EXPECTED_COUNTS.compositePrimaryKeys);
   checkCount("PostgreSQL migration composite PKs", pgCompositePks, EXPECTED_COUNTS.compositePrimaryKeys);
   checkCount("SQL Server FKs", countByKind(sqlServer, "FK"), EXPECTED_COUNTS.foreignKeys);
   checkCount("PostgreSQL migration FKs", countByKind(postgresSql, "FK"), EXPECTED_COUNTS.foreignKeys);
-  checkCount("Prisma FKs", prismaParsed.fkNames.size, EXPECTED_COUNTS.foreignKeys);
+  checkCount("Drizzle FKs", drizzleParsed.fkNames.size, EXPECTED_COUNTS.foreignKeys);
   checkCount("SQL Server CHECKs", countByKind(sqlServer, "CK"), EXPECTED_COUNTS.checkConstraints);
   checkCount("PostgreSQL migration CHECKs", countByKind(postgresSql, "CK"), EXPECTED_COUNTS.checkConstraints);
+  checkCount("Drizzle CHECKs", drizzleParsed.ckNames.size, EXPECTED_COUNTS.checkConstraints);
   checkCount("SQL Server UNIQUEs", countByKind(sqlServer, "UQ"), EXPECTED_COUNTS.uniqueConstraints);
   checkCount("PostgreSQL migration UNIQUEs", countByKind(postgresSql, "UQ"), EXPECTED_COUNTS.uniqueConstraints);
-  checkCount("Prisma UNIQUEs", prismaParsed.uqNames.size, EXPECTED_COUNTS.uniqueConstraints);
+  checkCount("Drizzle UNIQUEs", drizzleParsed.uqNames.size, EXPECTED_COUNTS.uniqueConstraints);
   checkCount("SQL Server identities", sqlIdentities, EXPECTED_COUNTS.identities);
   checkCount("PostgreSQL migration identities", pgIdentities, EXPECTED_COUNTS.identities);
-  checkCount("Prisma identities", prismaParsed.identities, EXPECTED_COUNTS.identities);
+  checkCount("Drizzle identities", drizzleParsed.identities, EXPECTED_COUNTS.identities);
   checkCount("SQL Server defaults", sqlDefaults, EXPECTED_COUNTS.defaults);
   checkCount("PostgreSQL migration defaults", pgDefaults, EXPECTED_COUNTS.defaults);
-  checkCount("Prisma defaults", prismaParsed.defaults, EXPECTED_COUNTS.defaults);
+  checkCount("Drizzle defaults", drizzleParsed.defaults, EXPECTED_COUNTS.defaults);
 
   for (const [tableName, srcTable] of sqlServer.tables) {
     const pgTable = postgresSql.tables.get(tableName);
-    const prismaCols = prismaParsed.models.get(tableName);
+    const drizzleCols = drizzleParsed.models.get(tableName);
     if (!pgTable) {
       errors.push(`Missing PostgreSQL migration table: ${tableName}`);
       continue;
     }
-    if (!prismaCols) {
-      errors.push(`Missing Prisma model for table: ${tableName}`);
+    if (!drizzleCols) {
+      errors.push(`Missing Drizzle table for table: ${tableName}`);
       continue;
     }
 
@@ -492,8 +482,8 @@ async function main(): Promise<void> {
           `Default mismatch on ${tableName}.${srcCol.name}: ${srcCol.hasDefault} vs ${pgCol.hasDefault}`,
         );
       }
-      if (!prismaCols.has(srcCol.name)) {
-        errors.push(`Missing scalar field in Prisma model ${tableName}: ${srcCol.name}`);
+      if (!drizzleCols.has(srcCol.name)) {
+        errors.push(`Missing scalar field in Drizzle table ${tableName}: ${srcCol.name}`);
       }
     });
   }
@@ -519,14 +509,17 @@ async function main(): Promise<void> {
     ) {
       errors.push(`FK target mismatch on ${name}`);
     }
-    if (srcCon.kind === "PK" && !prismaParsed.pkNames.has(name)) {
-      errors.push(`Missing PK map in Prisma schema: ${name}`);
+    if (srcCon.kind === "PK" && !drizzleParsed.pkNames.has(name)) {
+      errors.push(`Missing PK map in Drizzle schema: ${name}`);
     }
-    if (srcCon.kind === "UQ" && !prismaParsed.uqNames.has(name)) {
-      errors.push(`Missing UNIQUE map in Prisma schema: ${name}`);
+    if (srcCon.kind === "UQ" && !drizzleParsed.uqNames.has(name)) {
+      errors.push(`Missing UNIQUE map in Drizzle schema: ${name}`);
     }
-    if (srcCon.kind === "FK" && !prismaParsed.fkNames.has(name)) {
-      errors.push(`Missing FK map in Prisma schema: ${name}`);
+    if (srcCon.kind === "FK" && !drizzleParsed.fkNames.has(name)) {
+      errors.push(`Missing FK map in Drizzle schema: ${name}`);
+    }
+    if (srcCon.kind === "CK" && !drizzleParsed.ckNames.has(name)) {
+      errors.push(`Missing CHECK in Drizzle schema: ${name}`);
     }
   }
 
@@ -549,14 +542,14 @@ async function main(): Promise<void> {
 
   console.log("=== WASLA PostgreSQL Schema Conversion Parity Report ===");
   console.log(`schema.txt SHA-256 : ${schemaHash}`);
-  console.log(`Tables             : ${sqlServer.tables.size} (SQL) / ${prismaParsed.models.size} (Prisma) / ${postgresSql.tables.size} (Migration SQL)`);
+  console.log(`Tables             : ${sqlServer.tables.size} (SQL) / ${drizzleParsed.models.size} (Drizzle) / ${postgresSql.tables.size} (Migration SQL)`);
   console.log(`Columns            : ${sqlColCount} (SQL) / ${pgColCount} (Migration SQL)`);
   console.log(`Primary Keys       : ${countByKind(sqlServer, "PK")} (${sqlCompositePks} composite)`);
-  console.log(`Foreign Keys       : ${countByKind(sqlServer, "FK")} (Prisma: ${prismaParsed.fkNames.size}, SQL: ${countByKind(postgresSql, "FK")})`);
+  console.log(`Foreign Keys       : ${countByKind(sqlServer, "FK")} (Drizzle: ${drizzleParsed.fkNames.size}, SQL: ${countByKind(postgresSql, "FK")})`);
   console.log(`CHECK Constraints  : ${countByKind(sqlServer, "CK")} (Migration SQL: ${countByKind(postgresSql, "CK")})`);
   console.log(`UNIQUE Constraints : ${countByKind(sqlServer, "UQ")} (UQ_UserAccount_Email)`);
-  console.log(`Identity Columns   : ${sqlIdentities} (Prisma: ${prismaParsed.identities}, Migration SQL: ${pgIdentities})`);
-  console.log(`Column Defaults    : ${sqlDefaults} (Prisma: ${prismaParsed.defaults}, Migration SQL: ${pgDefaults})`);
+  console.log(`Identity Columns   : ${sqlIdentities} (Drizzle: ${drizzleParsed.identities}, Migration SQL: ${pgIdentities})`);
+  console.log(`Column Defaults    : ${sqlDefaults} (Drizzle: ${drizzleParsed.defaults}, Migration SQL: ${pgDefaults})`);
   console.log(`Static Parity      : ${errors.length === 0 ? "PASS (0 discrepancies)" : `FAIL (${errors.length} discrepancies)`}`);
   console.log(`Live Runtime Check : ${liveSummary}`);
   console.log("\nUnresolved BD-11 Timestamp/Timezone Affected Columns:");

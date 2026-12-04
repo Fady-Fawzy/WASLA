@@ -1,38 +1,44 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import { schema } from "../db/index.js";
 import { parseEnv, requireDatabaseUrl, type AppEnv } from "./env.js";
 
-export type DbTx = Prisma.TransactionClient;
+export type Database = NodePgDatabase<typeof schema> & { $client: pg.Pool };
 
-let cachedClient: PrismaClient | null = null;
+/** Transaction handle passed to `db.transaction(async (tx) => ...)` callbacks. */
+export type DbTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+let cachedDb: Database | null = null;
 
 /**
- * Creates a Prisma 7 client wired to PostgreSQL via @prisma/adapter-pg.
+ * Creates a Drizzle database wired to PostgreSQL through its own node-postgres pool.
+ * Close it with `db.$client.end()` when you own the instance (tests, scripts).
  */
-export function createPrismaClient(connectionString: string): PrismaClient {
-  const adapter = new PrismaPg({ connectionString });
-  return new PrismaClient({ adapter });
+export function createDatabase(connectionString: string): Database {
+  const pool = new pg.Pool({ connectionString });
+  return drizzle({ client: pool, schema });
 }
 
 /**
- * Lazily returns the shared PrismaClient instance, validating DATABASE_URL only when database access is invoked.
+ * Lazily returns the shared Drizzle database, validating DATABASE_URL only when database access is invoked.
  */
-export function getPrismaClient(env?: AppEnv): PrismaClient {
-  if (cachedClient) {
-    return cachedClient;
+export function getDatabase(env?: AppEnv): Database {
+  if (cachedDb) {
+    return cachedDb;
   }
   const resolvedEnv = env ?? parseEnv();
   const connectionString = requireDatabaseUrl(resolvedEnv);
-  cachedClient = createPrismaClient(connectionString);
-  return cachedClient;
+  cachedDb = createDatabase(connectionString);
+  return cachedDb;
 }
 
 /**
- * Gracefully disconnects the cached PrismaClient instance during server shutdown or test teardown.
+ * Gracefully closes the shared connection pool during server shutdown or test teardown.
  */
 export async function disconnectDatabase(): Promise<void> {
-  if (cachedClient) {
-    await cachedClient.$disconnect();
-    cachedClient = null;
+  if (cachedDb) {
+    const db = cachedDb;
+    cachedDb = null;
+    await db.$client.end();
   }
 }
