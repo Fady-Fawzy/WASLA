@@ -19,11 +19,12 @@ export class SignInLimiter {
 
   /** Throws 429 if this ip+email has used up its failed attempts. */
   assertAllowed(ip: string, email: string): void {
-    const entry = this.failures.get(this.key(ip, email));
+    const key = this.key(ip, email);
+    const entry = this.failures.get(key);
     if (!entry) return;
     const now = Date.now();
     if (entry.resetAt <= now) {
-      this.failures.delete(this.key(ip, email));
+      this.failures.delete(key);
       return;
     }
     if (entry.count >= this.maxFailures) {

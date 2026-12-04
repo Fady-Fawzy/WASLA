@@ -33,7 +33,7 @@ function SignInPage({ onSignIn, onForgotPassword, demoEmailRequest, onFormProgre
     const user = result?.user;
     const target = resolvePostSignInTarget(user, rawReturnTo);
     if (!target) {
-      throw Error("Your account does not have an assigned WASLA workspace role.");
+      throw new Error("Your account does not have an assigned WASLA workspace role.");
     }
     navigate(target, { replace: Boolean(rawReturnTo) });
     return result;

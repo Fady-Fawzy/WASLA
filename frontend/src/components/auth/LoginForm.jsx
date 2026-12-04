@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Mail, LockKeyhole, ArrowRight, Loader2 } from "lucide-react";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
+import { useShake } from "../../hooks/useShake";
 import PasswordToggle from "./PasswordToggle";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -14,12 +15,11 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "", demoEmailReq
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
-  const [shaking, setShaking] = useState(false);
+  const [shaking, triggerShake] = useShake();
   const [notice, setNotice] = useState(null);
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
-  const shakeTimerRef = useRef(null);
 
   useEffect(() => {
     const score =
@@ -35,21 +35,6 @@ function LoginForm({ onSubmit, onForgotPassword, sessionError = "", demoEmailReq
     setNotice(null);
     passwordRef.current?.focus();
   }, [demoEmailRequest]);
-
-  useEffect(() => () => {
-    setPassword("");
-    setShowPassword(false);
-    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
-  }, []);
-
-  function triggerShake() {
-    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
-    setShaking(false);
-    requestAnimationFrame(() => {
-      setShaking(true);
-      shakeTimerRef.current = window.setTimeout(() => setShaking(false), 360);
-    });
-  }
 
   function validate() {
     const nextErrors = {};

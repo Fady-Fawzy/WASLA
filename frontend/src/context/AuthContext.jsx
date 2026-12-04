@@ -1,5 +1,5 @@
 // This React context manages authenticated WASLA sessions and development-only preview switching.
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { isDevPreviewEnabled, resolveRuntimeDataMode } from "../services/demoConfig.js";
 import { onSessionExpired } from "../services/api/apiClient.js";
@@ -84,16 +84,17 @@ export function AuthProvider({ children }) {
     setSessionExpired(false);
     const result = await authService.signIn({ ...credentials, mode });
     if (!canAccountAuthenticate(result?.user)) {
+      const accountStatus = result?.user?.accStatus ?? "Pending";
       setUser(result?.user ?? null);
       setStatus("unauthenticated");
-      const err = Error(`Your account is currently ${result?.user?.accStatus ?? "Pending"}. Only active accounts can sign in.`);
-      err.accountStatus = result?.user?.accStatus ?? "Pending";
+      const err = new Error(`Your account is currently ${accountStatus}. Only active accounts can sign in.`);
+      err.accountStatus = accountStatus;
       throw err;
     }
     if (!isValidRole(result.user.role)) {
       setUser(null);
       setStatus("unauthenticated");
-      throw Error("Your account does not have an assigned WASLA workspace role.");
+      throw new Error("Your account does not have an assigned WASLA workspace role.");
     }
     setUser(result.user);
     setStatus("authenticated");
@@ -115,11 +116,11 @@ export function AuthProvider({ children }) {
 
   const switchPreviewUser = useCallback(async (userId) => {
     if (!isDevPreview) {
-      throw Error("Preview identity switching is only available in local development.");
+      throw new Error("Preview identity switching is only available in local development.");
     }
     const list = await accountService.listAccounts({ mode: "dev-preview" });
     const target = list.items.find((acc) => acc.userId === Number(userId));
-    if (!target) throw Error("Preview account not found.");
+    if (!target) throw new Error("Preview account not found.");
     setUser(target);
     setStatus("authenticated");
     setSessionExpired(false);
@@ -132,39 +133,39 @@ export function AuthProvider({ children }) {
     [user],
   );
 
-  return (
-    <AuthContext.Provider
-      value={{
-        status,
-        user,
-        mode,
-        error,
-        sessionExpired,
-        isDevPreview,
-        previewAccounts,
-        signIn,
-        signOut,
-        saveMyProfile: async (changes) => {
-          const updated = await updateMyProfile(user, changes);
-          setUser((current) => current?.userId === updated.userId ? updated : current);
-          return updated;
-        },
-        registerClient: (input) => authService.registerClient(input, { mode }),
-        registerSupplier: (input) => authService.registerSupplier(input, { mode }),
-        requestPasswordRecovery: (email) => authService.requestPasswordRecovery(email, { mode }),
-        resetPassword: (input) => authService.resetPassword(input, { mode }),
-        refreshSession,
-        switchPreviewUser,
-        canAccessRole,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  // Memoized so consumers re-render only when auth state actually changes, not on every provider render.
+  const value = useMemo(() => ({
+    status,
+    user,
+    mode,
+    error,
+    sessionExpired,
+    isDevPreview,
+    previewAccounts,
+    signIn,
+    signOut,
+    saveMyProfile: async (changes) => {
+      const updated = await updateMyProfile(user, changes);
+      setUser((current) => current?.userId === updated.userId ? updated : current);
+      return updated;
+    },
+    registerClient: (input) => authService.registerClient(input, { mode }),
+    registerSupplier: (input) => authService.registerSupplier(input, { mode }),
+    requestPasswordRecovery: (email) => authService.requestPasswordRecovery(email, { mode }),
+    resetPassword: (input) => authService.resetPassword(input, { mode }),
+    refreshSession,
+    switchPreviewUser,
+    canAccessRole,
+  }), [
+    status, user, mode, error, sessionExpired, isDevPreview, previewAccounts,
+    signIn, signOut, refreshSession, switchPreviewUser, canAccessRole,
+  ]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw Error("useAuth must be used inside an AuthProvider.");
+  if (!ctx) throw new Error("useAuth must be used inside an AuthProvider.");
   return ctx;
 }

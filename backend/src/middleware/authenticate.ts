@@ -2,7 +2,13 @@ import type { Request, RequestHandler } from "express";
 import type { Database } from "../config/database.js";
 import { credentialFingerprint } from "../modules/auth/password.js";
 import { deleteSession, findSession, isWellFormedToken, SESSION_COOKIE } from "../modules/auth/session-store.js";
-import { findAccountById, resolveRole, toAccountDto, type AccountDto } from "../modules/users/account-repository.js";
+import {
+  findAccountById,
+  resolveRole,
+  toAccountDto,
+  type AccountDto,
+  type AccountRow,
+} from "../modules/users/account-repository.js";
 import type { UserRole } from "../shared/constants/domain.js";
 import { ForbiddenError, UnauthorizedError } from "../shared/errors/app-error.js";
 
@@ -51,6 +57,14 @@ export function assertActive(status: string): void {
   throw new ForbiddenError("This account is not permitted to sign in.", "ACCOUNT_STATUS_INVALID");
 }
 
+/** Shared by sign-in and every authenticated request: the account must be Active and resolve to exactly one role. */
+export function assertCanUseWorkspace(row: AccountRow): UserRole {
+  assertActive(row.Uacc_status);
+  const role = resolveRole(row);
+  if (!role) throw new ForbiddenError("Your account has no single WASLA role assigned.", "ROLE_UNRESOLVED");
+  return role;
+}
+
 /**
  * Authentication: requires a valid, unexpired session for an Active account with exactly one role.
  * The account is re-read on every request, so deactivation, role changes and password changes
@@ -75,11 +89,7 @@ export function requireAuth(getDb: () => Database): RequestHandler {
         await deleteSession(db, stored.sessionId);
         throw new UnauthorizedError("Your session has ended. Sign in again.", "SESSION_EXPIRED");
       }
-      assertActive(row.Uacc_status);
-
-      const role = resolveRole(row);
-      if (!role) throw new ForbiddenError("Your account has no single WASLA role assigned.", "ROLE_UNRESOLVED");
-
+      const role = assertCanUseWorkspace(row);
       res.locals.auth = { userId: row.User_ID, role, sessionId: stored.sessionId, account: toAccountDto(row) };
       next();
     } catch (error) {

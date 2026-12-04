@@ -6,7 +6,7 @@ import { userAccount, worker } from "../../db/index.js";
 import { requireAuth, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
-import { accountListQuery, createStaffBody, updateStatusBody, userIdParams } from "../auth/auth.schemas.js";
+import { accountListQuery, createStaffBody, updateStatusBody, userIdParams } from "./accounts.schemas.js";
 import { hashPassword } from "../auth/password.js";
 import { deleteUserSessions } from "../auth/session-store.js";
 import { createAccount, findAccountById, listAccounts, toAccountDto, type NewSubtype } from "./account-repository.js";

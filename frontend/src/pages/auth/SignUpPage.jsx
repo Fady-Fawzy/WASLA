@@ -29,7 +29,7 @@ export default function SignUpPage({ onSignUp, selectedAccountType, onSelectAcco
         message: "Supplier registration submitted. Your account is pending administrator activation.",
       };
     }
-    throw Error("Staff accounts are created directly by WASLA Administration.");
+    throw new Error("Staff accounts are created directly by WASLA Administration.");
   }
 
   return (
