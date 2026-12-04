@@ -6,7 +6,7 @@
 //   night-shift floodlights in Dark mode
 // - Pointer-led rig, quiet architectural detail and a persistent completed handover
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { getTheme, setTheme, subscribeTheme } from "../../utils/theme";
+import { getTheme, setTheme, subscribeTheme, themeOrigin } from "../../utils/theme";
 import { advanceDampedMotion, cinematicEase, getAutoResumeState, getCycleOpacity, getPointerTarget, sampleUnloading } from "./constructionMotion";
 
 const TROLLEY_MIN = 486;
@@ -179,6 +179,8 @@ function AnimatedConstruction({
 
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   const isDark = theme === "dark";
+  // The new theme comes out of (or goes back into) the sun / moon that was pressed.
+  const switchThemeFrom = (el) => setTheme(isDark ? "light" : "dark", themeOrigin(el));
 
   // Direct SVG refs updated at 60fps inside requestAnimationFrame (zero React re-render overhead)
   const svgRef = useRef(null);
@@ -456,10 +458,27 @@ function AnimatedConstruction({
 
     let rafId = 0;
     let lastTs = performance.now();
+    let onScreen = true;
+
+    // Stop the frame loop entirely while the scene is scrolled out of view
+    // (common on phones once the keyboard opens) and restart it on return.
+    const observer = typeof IntersectionObserver === "function" && sceneRef.current
+      ? new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting === onScreen) return;
+        onScreen = entry.isIntersecting;
+        if (onScreen) {
+          lastTs = performance.now();
+          rafId = window.requestAnimationFrame(step);
+        } else {
+          window.cancelAnimationFrame(rafId);
+        }
+      })
+      : null;
 
     const step = (now) => {
       const dt = Math.min(0.04, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
+      if (!onScreen) return;
       if (document.hidden) {
         rafId = window.requestAnimationFrame(step);
         return;
@@ -869,7 +888,9 @@ function AnimatedConstruction({
     };
 
     rafId = window.requestAnimationFrame(step);
+    observer?.observe(sceneRef.current);
     return () => {
+      observer?.disconnect();
       window.cancelAnimationFrame(rafId);
       motionQuery.removeEventListener("change", onMotionChange);
     };
@@ -1227,11 +1248,11 @@ function AnimatedConstruction({
           role="button"
           tabIndex={0}
           aria-label={isDark ? "Switch site to daytime (Light mode)" : "Switch site to night shift (Dark mode)"}
-          onClick={() => setTheme(isDark ? "light" : "dark")}
+          onClick={(e) => switchThemeFrom(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              setTheme(isDark ? "light" : "dark");
+              switchThemeFrom(e.currentTarget);
             }
           }}
         >

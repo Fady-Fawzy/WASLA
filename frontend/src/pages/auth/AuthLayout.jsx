@@ -1,5 +1,5 @@
 // Shares the WASLA logo, jobsite photograph, and page styling across auth screens.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useMatch } from "react-router";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { EASE_IN, EASE_OUT } from "../../utils/motion";
@@ -7,13 +7,16 @@ import { LogIn, Moon, Sun, UserPlus } from "lucide-react";
 import waslaLogo from "../../assets/wasla-auth-logo.webp";
 import waslaLogoDark from "../../assets/wasla-auth-logo-dark.webp";
 import BrandingPanel from "../../components/auth/BrandingPanel";
-import AnimatedConstruction from "../../components/auth/AnimatedConstruction";
-import { getTheme, setTheme, subscribeTheme } from "../../utils/theme";
+import ConstructionPlaceholder from "../../components/auth/ConstructionPlaceholder";
+import { getTheme, setTheme, subscribeTheme, themeOrigin } from "../../utils/theme";
 import { useAuth } from "../../context/AuthContext";
 import SignInPage from "./SignInPage";
 import SignUpPage from "./SignUpPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./PasswordRecoveryPages";
 import "./SignInPage.css";
+
+// The interactive scene is decorative, so it loads in its own chunk after the form paints.
+const AnimatedConstruction = lazy(() => import("../../components/auth/AnimatedConstruction"));
 
 const authViewVariants = {
   enter: (direction) => ({
@@ -44,7 +47,7 @@ function AuthThemeToggle() {
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       aria-pressed={isDark}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(e) => setTheme(isDark ? "light" : "dark", themeOrigin(e.currentTarget))}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -191,14 +194,16 @@ export default function AuthLayout() {
             </AnimatePresence>
           </div>
 
-          <AnimatedConstruction
-            mode={mode}
-            isDevPreview={auth.isDevPreview}
-            selectedAccountType={selectedSignUpType}
-            formProgress={formProgress}
-            onSelectAccountType={setSelectedSignUpType}
-            onFillDemoEmail={(email) => setDemoEmailRequest((prev) => ({ email, seq: prev.seq + 1 }))}
-          />
+          <Suspense fallback={<ConstructionPlaceholder />}>
+            <AnimatedConstruction
+              mode={mode}
+              isDevPreview={auth.isDevPreview}
+              selectedAccountType={selectedSignUpType}
+              formProgress={formProgress}
+              onSelectAccountType={setSelectedSignUpType}
+              onFillDemoEmail={(email) => setDemoEmailRequest((prev) => ({ email, seq: prev.seq + 1 }))}
+            />
+          </Suspense>
           <footer className="signin-footer">
             © {new Date().getFullYear()} WASLA
           </footer>

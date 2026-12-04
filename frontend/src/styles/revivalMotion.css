@@ -11,11 +11,16 @@
   }
 }
 
-/* Pressing the header toggle spreads the new theme out from the toggle itself (circle set in utils/theme.js). */
+/* Pressing the header toggle: dark spreads out from the toggle, and light is the dark closing back into it
+   (circles set in utils/theme.js). */
 html.ws-theme-reveal::view-transition-old(root),
 html.ws-theme-reveal::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+/* When closing in, the old (dark) page stays on top and shrinks to reveal the light page beneath it. */
+html.ws-theme-collapse::view-transition-old(root) {
+  z-index: 1;
 }
 
 /* --- Strict Boundary Containment for ALL Cards & Hover Containers --- */

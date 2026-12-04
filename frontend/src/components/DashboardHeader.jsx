@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "../utils/motion";
 import { Bell, ChevronDown, ChevronRight, Mail, Menu, Moon, Search, Sun, X } from "lucide-react";
 import { useAccountExit } from "../hooks/useAccountExit";
-import { getTheme, setTheme, subscribeTheme } from "../utils/theme";
+import { getTheme, setTheme, subscribeTheme, themeOrigin } from "../utils/theme";
 import logo from "../assets/wasla-auth-logo.webp";
 import logoDark from "../assets/wasla-auth-logo-dark.webp";
 import "./DashboardHeader.css";
@@ -20,10 +20,7 @@ function QuickThemeToggle() {
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
       aria-pressed={isDark}
-      onClick={(event) => {
-        const box = event.currentTarget.getBoundingClientRect();
-        setTheme(isDark ? "light" : "dark", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
-      }}
+      onClick={(event) => setTheme(isDark ? "light" : "dark", themeOrigin(event.currentTarget))}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span

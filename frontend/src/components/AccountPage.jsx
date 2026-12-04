@@ -4,7 +4,7 @@ import { ArrowRight, BadgeCheck, Camera, Check, KeyRound, Moon, RotateCcw, Setti
 import { FIELD_LIMITS as limits } from "../services/schema/waslaSchema";
 import { dateText, money } from "../pages/admin/operations";
 import { AccountExitContext } from "../hooks/useAccountExit";
-import { getTheme, setTheme, subscribeTheme } from "../utils/theme";
+import { getTheme, setTheme, subscribeTheme, themeOrigin } from "../utils/theme";
 import { Dialog } from "./DashboardUI";
 import "./AccountPage.css";
 
@@ -169,8 +169,8 @@ function AccountSettings({ model, search }) {
     try { model.setHomeActivity(home); setFeedback(message); }
     catch { setFeedback("Your browser could not save this preference."); }
   }
-  function changeTheme(dark) {
-    const next = setTheme(dark ? "dark" : "light");
+  function changeTheme(dark, control) {
+    const next = setTheme(dark ? "dark" : "light", themeOrigin(control));
     setFeedback(next === "dark" ? "Dark mode enabled across WASLA." : "Light mode enabled across WASLA.");
   }
   function restoreDefaults() {
@@ -184,7 +184,7 @@ function AccountSettings({ model, search }) {
           <strong className="acct-toggle-title"><Moon size={15} aria-hidden="true" /> Dark mode</strong>
           <small>Switch every WASLA page and portal to a dark charcoal palette.</small>
         </span>
-        <input type="checkbox" checked={theme === "dark"} onChange={e => changeTheme(e.target.checked)} />
+        <input type="checkbox" checked={theme === "dark"} onChange={e => changeTheme(e.target.checked, e.currentTarget)} />
       </label>
       <label className="acct-toggle"><span><strong>{model.role === "Administrator" ? "Overview briefing" : "Overview activity"}</strong><small>Show this section on your overview in this tab.</small></span>
         <input type="checkbox" checked={model.showHomeActivity} onChange={e => change(e.target.checked, "Preference saved.")} />
