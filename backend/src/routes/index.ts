@@ -4,7 +4,15 @@ import type { AppEnv } from "../config/env.js";
 import { requireTrustedOrigin } from "../middleware/origin-check.js";
 import { createAuthRouter } from "../modules/auth/auth.routes.js";
 import { SignInLimiter } from "../modules/auth/rate-limit.js";
+import { createComplaintsRouter } from "../modules/complaints/complaints.routes.js";
+import { createInspectionsRouter } from "../modules/inspections/inspections.routes.js";
+import { createMaterialsRouter, createWarehousesRouter } from "../modules/inventory/inventory.routes.js";
+import { createMessagesRouter } from "../modules/messages/messages.routes.js";
+import { createPaymentsRouter } from "../modules/payments/payments.routes.js";
+import { createProjectsRouter } from "../modules/projects/projects.routes.js";
+import { createCompanyMaterialRequestsRouter } from "../modules/supplier-offers/company-material-requests.routes.js";
 import { createAccountsRouter } from "../modules/users/accounts.routes.js";
+import { createWorkRequestsRouter } from "../modules/work-requests/work-requests.routes.js";
 import { NotImplementedError } from "../shared/errors/app-error.js";
 
 export interface RootRouterDeps {
@@ -28,8 +36,18 @@ export function createRootRouter({ env, getDb, signInLimiter }: RootRouterDeps):
   api.use(requireTrustedOrigin(env.ALLOWED_ORIGINS));
   api.use("/auth", createAuthRouter({ env, getDb, limiter: signInLimiter }));
   api.use("/accounts", createAccountsRouter({ getDb }));
+  api.use("/work-requests", createWorkRequestsRouter({ getDb }));
+  api.use("/projects", createProjectsRouter({ getDb }));
+  api.use("/inspections", createInspectionsRouter({ getDb }));
+  api.use("/materials", createMaterialsRouter({ getDb }));
+  api.use("/warehouses", createWarehousesRouter({ getDb }));
+  api.use("/company-material-requests", createCompanyMaterialRequestsRouter({ getDb }));
+  api.use("/payments", createPaymentsRouter({ getDb }));
+  api.use("/complaints", createComplaintsRouter({ getDb }));
+  api.use("/messages", createMessagesRouter({ getDb }));
   // Domain endpoints that aren't built yet answer 501, which the frontend renders as an honest
   // "not available yet" notice instead of a hard connection error (API-DATA-CONTRACTS §0.3).
+  // Writes the routers above do not define also fall through to here.
   api.use((req, _res, next) => {
     next(new NotImplementedError(`${req.method} ${req.baseUrl}${req.path} is not available on the server yet.`));
   });

@@ -6,6 +6,7 @@ import {
   activeStaffList,
   applyAction,
   available,
+  requestMaterialLines,
   buildAdminSearchRows,
   profiles,
   resolveDetailTarget,
@@ -130,4 +131,14 @@ test("ISS-01: worker deactivation and reactivation sync staff directory, active 
   assert.ok(searchRows.some(([type, id]) => type === "staff" && id === "Hany Samir"));
   const tarekRow = searchRows.find(([type, id]) => type === "staff" && id === "Tarek Zaki");
   assert.match(tarekRow[2], /Inactive/);
+});
+
+test("lists every material of a server request and the single material of a demo request", () => {
+  const db = { materials: [{ code: "ST-016", name: "Steel", unit: "t" }, { code: "CM-042", name: "Cement", unit: "bags" }] };
+  const server = { items: [{ code: "CM-042", target: 95 }, { code: "ST-016", target: 39500 }] };
+  assert.deepEqual(requestMaterialLines(db, server), [
+    ["Cement", "CM-042 · Target EGP 95 / bags"],
+    ["Steel", "ST-016 · Target EGP 39,500 / t"],
+  ]);
+  assert.equal(requestMaterialLines({}, { code: "XX-1", target: 5 })[0][1], "XX-1 · Target EGP 5 / unit");
 });

@@ -18,6 +18,19 @@ export const available = (s) => {
 };
 
 export const material = (code) => materials.find((m) => m.code === code);
+
+/**
+ * A company request's materials as table lines: [name, "code · target / unit"]. Requests from the
+ * server list every material in `items` and use the catalog the page loaded; demo requests carry a
+ * single `code` and `target` and use the demo catalog.
+ */
+export function requestMaterialLines(db, request) {
+  const lines = request.items ?? [{ code: request.code, target: request.target }];
+  return lines.map(({ code, target }) => {
+    const known = db.materials?.find((m) => m.code === code) ?? material(code);
+    return [known?.name ?? code, `${code} · Target ${money(target)} / ${known?.unit ?? "unit"}`];
+  });
+}
 export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
 export const dateText = (d, fallback = "—") => formatDate(d, fallback);
 export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
@@ -39,9 +52,9 @@ export function buildAdminSearchRows(db, records, profile) {
   const clientRows = userList.filter((u) => u.role === "Client");
   const staffRows = userList.filter((u) => ["Engineer", "Worker"].includes(u.role));
   const supplierRows = userList.filter((u) => u.role === "Supplier");
-  const activeClients = clientRows.length ? clientRows : clients;
-  const activeStaff = staffRows.length ? staffRows : staff;
-  const activeSuppliers = supplierRows.length ? supplierRows : suppliers;
+  const activeClients = db?.users ? clientRows : clients;
+  const activeStaff = db?.users ? staffRows : staff;
+  const activeSuppliers = db?.users ? supplierRows : suppliers;
 
   // [open type, id, detail, title (optional), what kind of thing it is — shown on the result and searchable]
   return [
@@ -54,7 +67,7 @@ export function buildAdminSearchRows(db, records, profile) {
           ...activeSuppliers.map((s) => ["supplier", s.name, `${s.taxRegNo ?? ""} · ${s.address ?? ""}`, undefined, "Supplier"]),
         ]
       : []),
-    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name, undefined, "Material"]) : []),
+    ...(can(profile, "Inventory") ? (db?.materials ?? materials).map((m) => ["material", m.code, m.name, undefined, "Material"]) : []),
   ];
 }
 

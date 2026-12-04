@@ -13,6 +13,7 @@ import Reports from "./Reports";
 import JobApplications from "./JobApplications";
 import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
+import { ScheduleInspectionDialog } from "./AdminForms";
 
 function UserAccountsDirectory({ users, profile, command }) {
   const [query, setQuery] = useState("");
@@ -31,11 +32,11 @@ function UserAccountsDirectory({ users, profile, command }) {
   );
   const hasFilters = Boolean(term) || roleFilter !== "All roles" || statusFilter !== "All statuses";
 
-  function confirmStatusChange() {
+  async function confirmStatusChange() {
     if (!pendingChange) return;
     setError("");
     try {
-      command({ action: "setAccountStatus", id: pendingChange.user.userId, status: pendingChange.nextStatus });
+      await command({ action: "setAccountStatus", id: pendingChange.user.userId, status: pendingChange.nextStatus });
       setPendingChange(null);
     } catch (problem) {
       setError(problem?.message || "Unable to update account status.");
@@ -144,7 +145,39 @@ function UserAccountsDirectory({ users, profile, command }) {
   );
 }
 
-export function Module({ name, db, open, profile, command }) {
+/** Site inspections, with a scheduling form when the page is connected to the server. */
+function SiteInspections({ db, live, command }) {
+  const [scheduling, setScheduling] = useState(false);
+  const inspList = db.inspections ?? defaultInspections;
+  return (
+    <>
+      <Panel
+        title="Site Inspections"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setScheduling(true)}>
+            Schedule inspection
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Inspection", "Project", "Description", "Conductor", "Scheduled", "Estimated cost", "Status"]}
+          rows={inspList.map((si) => [
+            si.id,
+            siteName(db, si.project),
+            si.description,
+            si.engineer,
+            dateText(si.date),
+            `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
+            <Badge>{si.status}</Badge>,
+          ])}
+        />
+      </Panel>
+      {scheduling && <ScheduleInspectionDialog db={db} command={command} close={() => setScheduling(false)} />}
+    </>
+  );
+}
+
+export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Job Applications") return <JobApplications />;
   const kind = {
     "Work Requests": "work",
@@ -156,7 +189,7 @@ export function Module({ name, db, open, profile, command }) {
   if (name === "Projects") return <Projects db={db} open={open} />;
   if (name === "Staff") return <StaffDirectory db={db} open={open} />;
   if (name === "Payments") return <Finance db={db} open={open} />;
-  if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} />;
+  if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} live={live} command={command} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
@@ -168,7 +201,7 @@ export function Module({ name, db, open, profile, command }) {
   switch (name) {
     case "Clients": {
       const clientUsers = (db.users ?? []).filter((u) => u.role === "Client");
-      const clientList = clientUsers.length ? clientUsers : clients;
+      const clientList = db.users ? clientUsers : clients;
       headers = ["Client", "Address", "Email", "Phone", "Status"];
       rows = clientList.map((c) => [
         <OpenLink onClick={() => open("client", c.name)}>{c.name}</OpenLink>,
@@ -181,7 +214,7 @@ export function Module({ name, db, open, profile, command }) {
     }
     case "Suppliers": {
       const supplierList = (db.users ?? []).filter((u) => u.role === "Supplier");
-      const list = supplierList.length ? supplierList : defaultSuppliers;
+      const list = db.users ? supplierList : defaultSuppliers;
       return (
         <>
           <Panel title="Supplier directory">
@@ -244,20 +277,8 @@ export function Module({ name, db, open, profile, command }) {
           available(s),
         ]);
       break;
-    case "Site Inspections": {
-      const inspList = db.inspections ?? defaultInspections;
-      headers = ["Inspection", "Project", "Description", "Conductor", "Scheduled", "Estimated cost", "Status"];
-      rows = inspList.map((si) => [
-        si.id,
-        siteName(db, si.project),
-        si.description,
-        si.engineer,
-        dateText(si.date),
-        `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
-        <Badge>{si.status}</Badge>,
-      ]);
-      break;
-    }
+    case "Site Inspections":
+      return <SiteInspections db={db} live={live} command={command} />;
     case "Tasks & Assignments": {
       const taskList = db.tasks ?? defaultTasks;
       headers = ["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"];

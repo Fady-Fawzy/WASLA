@@ -12,7 +12,7 @@ const withSubtypes = {
   worker: true,
 } as const;
 
-type AccountRow = NonNullable<Awaited<ReturnType<typeof findAccountById>>>;
+export type AccountRow = NonNullable<Awaited<ReturnType<typeof findAccountById>>>;
 
 /** Loads one account with all five subtype rows (each null unless the user has that subtype). */
 export async function findAccountById(db: Database | DbTx, userId: number) {
@@ -106,10 +106,11 @@ function isUniqueEmailViolation(error: unknown): boolean {
 }
 
 /**
- * Creates UserAccount + exactly one subtype row in one transaction. Returns the new User_ID.
+ * Creates UserAccount + exactly one subtype row in one transaction (a savepoint when `db` is already
+ * a transaction). Returns the new User_ID.
  * Throws 409 EMAIL_TAKEN when the email is already registered.
  */
-export async function createAccount(db: Database, base: NewAccountBase, subtype: NewSubtype): Promise<number> {
+export async function createAccount(db: Database | DbTx, base: NewAccountBase, subtype: NewSubtype): Promise<number> {
   const email = base.email.trim().toLowerCase();
   try {
     return await db.transaction(async (tx) => {

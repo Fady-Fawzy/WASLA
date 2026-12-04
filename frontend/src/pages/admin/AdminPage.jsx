@@ -1,5 +1,5 @@
 // This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -28,6 +28,7 @@ import { useAccountProfile } from "../../hooks/useAccountProfile";
 import DashboardHeader, { WorkspaceBrand } from "../../components/DashboardHeader";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
+import { adminProfileFor, buildAdminWorkspace, dispatchAdminCommand } from "./apiWorkspace";
 import { day, kinds } from "./demoData";
 import { buildAdminSearchRows, can, dateText, pending, profiles } from "./operations";
 import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
@@ -146,7 +147,7 @@ export default function AdminPage() {
   const applications = pathname.replace(/\/$/, "") === adminPath("Job Applications");
   return (
     <ProtectedRoute expectedRole="Administrator" allowDevUnauthenticated>
-      {auth.mode !== "api" ? <AdminPreviewShell auth={auth} />
+      {auth.mode !== "api" ? <AdminWorkspace auth={auth} />
         : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
         : !applications ? <AdminApiShell auth={auth} />
         : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
@@ -157,7 +158,7 @@ export default function AdminPage() {
 
 function AdminApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [accounts, projPage, inspPage, matPage, warPage, cmrPage, payPage, cmpPage, threads] = await Promise.all([
+    const [accounts, projPage, inspPage, matPage, warPage, cmrPage, payPage, cmpPage, threads, wrPage] = await Promise.all([
       accountService.listAccounts({ mode: "api", signal }),
       projectService.listProjects({ mode: "api", signal }),
       inspectionService.listInspections({ mode: "api", signal }),
@@ -167,6 +168,8 @@ function AdminApiShell({ auth }) {
       paymentService.listPayments({ mode: "api", signal }),
       complaintService.listComplaints({ mode: "api", signal }),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
+      // The 100 most recent, for linking to a new inspection.
+      projectService.listWorkRequests({ mode: "api", pageSize: 100, signal }),
     ]);
     return {
       users: accounts.items,
@@ -178,10 +181,17 @@ function AdminApiShell({ auth }) {
       payments: payPage.items,
       complaints: cmpPage.items,
       conversations: threads,
+      workRequests: wrPage.items,
     };
   }, [auth.user.userId]);
 
-  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  const profile = useMemo(() => adminProfileFor(auth.user), [auth.user]);
+  const db = useMemo(() => (resource.data ? buildAdminWorkspace(resource.data, profile) : null), [resource.data, profile]);
+  const account = useMemo(() => ({ ...auth.user, ...auth.user?.administrator }), [auth.user]);
+  const api = useMemo(() => liveAdminApi(auth.user.userId), [auth.user.userId]);
+
+  // Keep the loaded workspace on screen while a reload after an action is in flight.
+  if (!db && resource.loading) return <WorkspaceGate kind="loading" />;
   if (resource.error) {
     return (
       <WorkspaceGate
@@ -191,7 +201,34 @@ function AdminApiShell({ auth }) {
       />
     );
   }
-  return <WorkspaceGate kind="pending-backend" detail="This administration workspace is awaiting full service integration. No changes can be saved yet." />;
+  return (
+    <AdminWorkspace
+      auth={auth}
+      live={{
+        db,
+        profile,
+        account,
+        dispatch: (command, state) => dispatchAdminCommand(command, state, api),
+        reload: resource.reload,
+      }}
+    />
+  );
+}
+
+/**
+ * The admin actions the server supports. The frontend validators still ask for the acting admin's
+ * ID, so it is filled in here; the server checks it against the session.
+ */
+function liveAdminApi(userId) {
+  const options = { mode: "api" };
+  return {
+    updateAccountStatus: (id, status) => accountService.updateAccountStatus(id, status, options),
+    updateComplaintStatus: (comId, status) => complaintService.updateComplaintStatus(comId, status, options),
+    verifyPayment: (payRef) => paymentService.verifyPayment(payRef, userId, "Verified", options),
+    sendMessage: (input) => messageService.sendMessage({ ...input, senderId: userId }, options),
+    createInspection: (input) => inspectionService.createInspection(input, options),
+    createCompanyMaterialRequest: (input) => procurementService.createCompanyMaterialRequest({ ...input, adminId: userId }, options),
+  };
 }
 
 function adminSearchRows(db, records, profile) {
@@ -270,22 +307,30 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
   );
 }
 
-function AdminPreviewShell({ auth }) {
+/**
+ * The admin dashboard. Without `live` it runs on local demo data (dev preview). With `live` it renders
+ * the API-backed workspace from AdminApiShell and sends actions to the server through `live.dispatch`.
+ */
+function AdminWorkspace({ auth, live }) {
   const { pathname } = useLocation();
   const navigate = useNavigate(),
     reduced = useReducedMotion();
   const requestExit = useAccountExit();
   const compact = useSyncExternalStore(subscribeScreen, () => compactScreen.matches);
   const initialProfileKey = auth.user?.role === "Administrator" && auth.user?.administrator?.department === "Finance" ? "finance" : "ceo";
-  const [db, setDb] = useState(() => createDemoWorkspace("admin")),
+  // Live mode renders the server's workspace as-is; only preview mode keeps (and edits) its own copy.
+  const [demoDb, setDemoDb] = useState(() => (live ? null : createDemoWorkspace("admin"))),
     [profileKey, setProfileKey] = useState(initialProfileKey),
     [selection, setSelection] = useState(null),
     [mobile, setMobile] = useState(false),
     [notice, setNotice] = useState("");
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
-  const profile = profiles[profileKey];
-  const source = db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
+  const db = live ? live.db : demoDb;
+  const profile = live ? live.profile : profiles[profileKey];
+  const source = live
+    ? live.account
+    : db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
   const model = useAccountProfile("Administrator", source);
   const normalizedPath = pathname.replace(/\/$/, "");
   const accountSection = normalizedPath.match(/^\/admin\/(profile|settings)$/)?.[1];
@@ -334,9 +379,22 @@ function AdminPreviewShell({ auth }) {
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
     });
   }
+  // Runs an admin action. Preview mode applies it to local demo state. Live mode sends it to the
+  // server and reloads; an action the server can't do yet throws here, so the caller shows why.
+  /** Applies a command. Resolves once it is saved; rejects with the reason it wasn't, for the caller to show. */
+  async function runCommand(command, previewNotice) {
+    if (!live) {
+      setDemoDb(executeDemoCommand("admin", db, profile, command));
+      if (previewNotice) setNotice(previewNotice);
+      return;
+    }
+    const message = await live.dispatch(command, db);
+    if (!message) return; // Nothing was saved, so there is nothing to reload.
+    setNotice(message);
+    live.reload();
+  }
   function commit(id, action, offer) {
-    setDb(executeDemoCommand("admin", db, profile, { id, action, offer }));
-    setNotice(id + " updated.");
+    return runCommand({ id, action, offer }, id + " updated.");
   }
   function jump(id) {
     if (!overview) navigate("/admin");
@@ -487,13 +545,13 @@ function AdminPreviewShell({ auth }) {
                     db={db}
                     open={open}
                     profile={profile}
-                    command={(command) => {
-                      const next = executeDemoCommand("admin", db, profile, command);
-                      setDb(next);
-                      if (command.action === "setAccountStatus") {
-                        setNotice(`Account #${command.id} set to ${command.status}.`);
-                      }
-                    }}
+                    live={Boolean(live)}
+                    command={(command) =>
+                      runCommand(
+                        command,
+                        command.action === "setAccountStatus" ? `Account #${command.id} set to ${command.status}.` : "",
+                      )
+                    }
                   />
                 ) : (
                   <Panel title="403 · Section restricted">

@@ -2153,3 +2153,36 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
     border: 2px solid Highlight;
   }
 }
+
+/* Create forms (schedule inspection, issue material request), matching the portal forms. */
+.ad-form { display: grid; gap: 13px; }
+.ad-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ad-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
+.ad-form fieldset { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.ad-form legend { padding-inline: 4px; font-size: 12px; font-weight: 600; }
+.ad-form :is(input, textarea) {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font: 400 14px/1.5 Poppins, "Segoe UI", sans-serif;
+}
+.ad-form textarea { resize: vertical; }
+.ad-form .ws-select { width: 100%; }
+.ad-form .ws-select-trigger { min-height: 44px; padding: 8px 10px; border-radius: 7px; font: 400 14px/1.5 Poppins, "Segoe UI", sans-serif; }
+.ad-form-line { display: flex; align-items: center; gap: 6px; }
+.ad-form-line input { flex: 1; }
+.ad-form .ad-link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 560px) {
+  .ad-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* A scrolling list of checkboxes, e.g. work requests to link to an inspection. */
+.ad-form-checks { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; }
+.ad-form label.ad-form-check { display: flex; align-items: flex-start; gap: 9px; padding: 6px 4px; font-weight: 500; font-size: 13px; cursor: pointer; }
+.ad-form .ad-form-check input { width: auto; min-height: 0; margin-top: 3px; accent-color: var(--accent); }
+.ad-form-check span { display: grid; gap: 1px; }
+.ad-form-check small { color: var(--muted, inherit); font-weight: 400; font-size: 12px; }

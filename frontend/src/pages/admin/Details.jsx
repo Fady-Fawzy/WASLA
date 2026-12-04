@@ -10,12 +10,13 @@ import {
   dateText,
   material,
   money,
+  requestMaterialLines,
   resolveDetailTarget,
   siteName,
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -315,7 +316,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     const unit = mat?.unit ?? "";
     const offerStatus = offerRow
       ? procurementView(db).offers.find((o) => o.id === offerRow.id)?.status ?? "Submitted"
-      : review?.status ?? "Open";
+      : review?.status ?? request.status ?? "Open";
     title = (offerRow ? "Supplier offer · " : "Company request · ") + id;
     body = (
       <>
@@ -324,9 +325,14 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           values={{
             Request: request.id,
             Warehouse: request.warehouse ?? "Central warehouse",
-            Material: mat?.name ?? request.code,
-            Code: request.code,
-            "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+            // An offer is for one material; a request can list several.
+            ...(offerRow
+              ? {
+                  Material: mat?.name ?? request.code,
+                  Code: request.code,
+                  "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+                }
+              : { Materials: <CellLines lines={requestMaterialLines(db, request)} /> }),
             "Requested by": request.requestedBy,
             Issued: dateText(request.date),
             Closing: request.closingDate ? dateText(request.closingDate) : "Open",
@@ -475,9 +481,9 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     }
   }
 
-  function execute() {
+  async function execute() {
     try {
-      commit(id, confirm, offer);
+      await commit(id, confirm, offer);
       setConfirm(null);
       setError("");
     } catch (e) {

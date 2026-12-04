@@ -401,7 +401,14 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
 
 export function Procurement({ db, open }) {
   const r = db.records.find((r) => r.kind === "offer");
-  const req = db.companyRequests[0] ?? procurement;
+  const req = db.companyRequests[0];
+  if (!req) {
+    return (
+      <Panel title="Procurement overview" icon={PackageSearch} id="procurement">
+        <p className="ad-empty">No company material requests yet.</p>
+      </Panel>
+    );
+  }
   return (
     <Panel
       title="Procurement overview"
