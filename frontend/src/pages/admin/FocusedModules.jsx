@@ -6,7 +6,7 @@ import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
 import { dateText, material, money } from "./operations";
 import { OfferComparison } from "./OverviewPanels";
-import { Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
 
 function useFilters(rows, fields) {
   const [{ query, status, sort }, setFilters] = useState({ query: "", status: "All statuses", sort: "Newest first" });
@@ -59,7 +59,7 @@ export function CompanyRequests({ db, open }) {
           r.code,
           money(r.target) + " / " + (material(r.code)?.unit ?? "unit"),
           dateText(r.date),
-          r.closingDate ? dateText(r.closingDate) : "—",
+          !r.closingDate ? "—" : r.status === "Open" ? <DueDate value={r.closingDate} /> : dateText(r.closingDate),
           <Badge>{r.status}</Badge>,
         ])}
       />

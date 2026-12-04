@@ -179,7 +179,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
           const liveTotal = quotedLines.reduce((sum, l) => sum + Number((Number(l.qty) * Number(l.unitPrice)).toFixed(2)), 0);
           return (
             <div className="sp-offer-live-summary" aria-live="polite">
-              <span>{quotedLines.length} of {lines.length} material line(s) quoted</span>
+              <span>{quotedLines.length} of {lines.length} {lines.length === 1 ? "material" : "materials"} priced</span>
               <strong>{money(liveTotal)}</strong>
             </div>
           );

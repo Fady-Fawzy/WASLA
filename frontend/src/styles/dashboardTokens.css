@@ -1,5 +1,6 @@
 /* This stylesheet defines shared design tokens and base typography for role workspaces. */
 @import "./revivalMotion.css";
+@import "./uxPolish.css";
 
 .ad-app,
 .ws-app {

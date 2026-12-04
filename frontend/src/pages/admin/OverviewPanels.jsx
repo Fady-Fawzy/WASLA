@@ -29,7 +29,7 @@ import {
   siteName,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -265,8 +265,8 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
             r.id,
             siteName(db, r.project),
             <Badge>{r.priority ?? "Normal"}</Badge>,
-            (r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => `${i.code}: ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()).join(" · "),
-            r.neededBy ? dateText(r.neededBy) : "—",
+            <CellLines lines={(r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => [material(i.code)?.name ?? i.code, `${i.code} · ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()])} />,
+            r.neededBy ? <DueDate value={r.neededBy} /> : "—",
             <Badge>{r.status ?? "Pending"}</Badge>,
           ])}
         />

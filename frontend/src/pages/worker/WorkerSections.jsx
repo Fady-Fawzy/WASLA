@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { ArrowRight, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
-import { Badge, DataTable, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
-import { formatDate } from "../../utils/dateFormat";
+import { AnimatedNumber, Badge, DataTable, DueDate, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { formatDate, formatDueDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
 
 const dateOf = (value) => formatDate(value);
@@ -83,7 +83,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               <ListChecks size={20} aria-hidden="true" />
               <span>
                 <small>
-                  {task.displayRef} · {task.isOverdue ? "Overdue" : `Deadline ${dateOf(task.deadlineDate)}`}
+                  {task.displayRef} · {task.isOverdue ? "Overdue" : `Deadline ${operational ? formatDueDate(task.deadlineDate) : dateOf(task.deadlineDate)}`}
                 </small>
                 <strong>{task.name}</strong>
                 <small>{task.projectName} · Supervisor: {task.supervisorName}</small>
@@ -103,7 +103,7 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
         {kpis.map(([label, value, Icon, target]) => (
           <Link key={label} to={pathFor(target)}>
             <span className="ws-portal-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
-            <strong>{value}</strong>
+            <strong>{typeof value === "number" ? <AnimatedNumber value={value} /> : value}</strong>
             <span>{label}</span>
           </Link>
         ))}
@@ -235,14 +235,14 @@ export function Tasks({ account, data, open, apply }) {
               task.supervisorName,
               dateOf(task.assignmentDate),
               <>
-                {dateOf(task.deadlineDate)}
+                {operational ? <DueDate value={task.deadlineDate} /> : dateOf(task.deadlineDate)}
                 {operational && task.isOverdue && <span className="wk-overdue-tag">Overdue</span>}
               </>,
               <Badge>{task.taskStatus}</Badge>,
               canStart ? (
                 <OpenLink onClick={handleStartTask}>{starting ? "Starting…" : "Start task"}</OpenLink>
               ) : (
-                <OpenLink onClick={() => open("tasks", task.id)}>Inspect</OpenLink>
+                <OpenLink onClick={() => open("tasks", task.id)}>View task details</OpenLink>
               ),
             ]]}
           />

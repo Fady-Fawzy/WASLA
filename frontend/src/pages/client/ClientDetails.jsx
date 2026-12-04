@@ -1,8 +1,8 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useId, useState } from "react";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select, TabButton } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
+import { formatDate, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { Conversation } from "./ClientSections";
 import QuotationNextStep from "../../components/QuotationNextStep";
@@ -35,6 +35,7 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [summary, setSummary] = useState([]);
   const config = forms[kind];
   const editing = kind === "requestForm" && Boolean(record);
   const title = editing ? "Edit work request" : config.title;
@@ -63,6 +64,7 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
       return;
     }
     const command = { action: config.action, id: record?.id, values };
+    setSummary(readFormSummary(event.currentTarget));
     if (config.confirm && !editing) setPending(command);
     else submit(command);
   }
@@ -115,7 +117,8 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
       </form>
       {pending && (
         <div className="ad-detail-body">
-          <p>Please confirm that the details above are accurate before submitting.</p>
+          <p>Check these details before submitting. Choose Go back to change anything.</p>
+          <ReviewSummary items={summary} />
           <div className="cl-actions">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
             <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
@@ -388,7 +391,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
                       </div>
                       <p className="cl-compare-summary">{quote.summary ?? "No scope summary provided."}</p>
                       <div className="cl-compare-foot">
-                        <span>Valid until {dateOf(quote.validUntilDate)}</span>
+                        <span>Valid until {quote.decisionStatus === "Pending" ? formatDueDate(quote.validUntilDate) : dateOf(quote.validUntilDate)}</span>
                         <div className="cl-compare-actions">
                           <button type="button" className="ad-secondary" onClick={() => open("quotes", quote.id)}>
                             Details

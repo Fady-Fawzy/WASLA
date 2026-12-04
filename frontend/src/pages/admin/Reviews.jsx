@@ -223,11 +223,11 @@ export function ReviewQueue({ records, open, compact = false }) {
       )}
       <footer className="ad-queue-foot">
         <span>
-          {rows.length
-            ? start + 1 + "–" + Math.min(start + limit, rows.length) + " of " + rows.length + " requests"
-            : "0 requests"}
+          {last === 0
+            ? rows.length + (rows.length === 1 ? " request" : " requests")
+            : start + 1 + "–" + Math.min(start + limit, rows.length) + " of " + rows.length + " requests"}
         </span>
-        <div>
+        {last > 0 && <div>
           <button
             type="button"
             className="ad-pager"
@@ -246,7 +246,7 @@ export function ReviewQueue({ records, open, compact = false }) {
           >
             <ChevronRight size={16} aria-hidden="true" />
           </button>
-        </div>
+        </div>}
       </footer>
     </section>
   );

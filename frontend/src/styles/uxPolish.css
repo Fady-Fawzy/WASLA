@@ -1,0 +1,266 @@
+/* Experience polish shared by every workspace: same colours, type and character; less hunting, clearer next steps. */
+
+/* ---------- Tables ---------- */
+
+/* Several short lines in one cell (materials, quantities) read as a list, not a run-on sentence. */
+:is(.ad-app, .ws-app) .ws-cell-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.ad-app, .ws-app) .ws-cell-lines li {
+  display: grid;
+  gap: 1px;
+}
+:is(.ad-app, .ws-app) .ws-cell-lines small {
+  color: var(--muted);
+}
+
+/* Dates stay on one line so a column of them can be scanned. */
+:is(.ad-app, .ws-app) .ad-table-wrap td[data-role="date"] .ad-cell-value {
+  white-space: nowrap;
+}
+
+/* Phones and narrow panels: each row is a card. Status sits in the card's corner, the row action is
+   the card's button, and tapping anywhere on the card opens the record. */
+@container (max-width: 740px) {
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody tr {
+    position: relative;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody tr:has(> td[data-role="status"]) > td:first-child {
+    padding-inline-end: 112px;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="status"] {
+    position: absolute;
+    top: 14px;
+    inset-inline-end: 14px;
+    max-width: 104px;
+    padding: 0;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="status"] .ad-cell-label {
+    display: none;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="date"] .ad-cell-value {
+    white-space: normal;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"] {
+    grid-column: 1 / -1;
+    padding-top: 4px;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"] .ad-cell-label {
+    display: none;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"]:not(:first-child) .ad-cell-value > .ad-link {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    font-weight: 600;
+    align-items: center;
+  }
+  /* The record link in the card's title covers the whole card; other controls stay on top of it. */
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td:first-child .ad-cell-value > .ad-link:first-child::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+  }
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td:not(:first-child) :is(a, button, input, select, textarea, summary) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* ---------- Workspace search ---------- */
+
+/* Each result says what it is, and the matched text is marked. */
+:is(.ad-app, .ws-app) .ws-search-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+:is(.ad-app, .ws-app) .ws-search-result-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.ad-app, .ws-app) .ws-search-kind {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--sand);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:is(.ad-app, .ws-app) .ad-search-results mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--copper) 24%, transparent);
+  color: inherit;
+}
+
+/* ---------- Overview summary cards ---------- */
+
+/* A total that is a word ("In progress") or a reference ("PT-101") is set smaller than a count,
+   so it fits on one line and doesn't shout louder than the numbers beside it. */
+:is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a > strong:not(:has(.ws-number)) {
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* On phones the four totals sit in two compact rows (icon beside number) so the list of things
+   to do starts above the fold. */
+@media (max-width: 650px) {
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    align-content: center;
+    gap: 1px 10px;
+    min-height: 0;
+    padding: 12px;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a > :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    margin: 0;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a > strong {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    font-size: 22px;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a > span:last-child {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  :is(.ad-app, .ws-app) .ad-metrics > a > svg {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* ---------- Forms in sheets and drawers ---------- */
+
+/* A short line under a field saying what it accepts ("Up to 12 t remaining on site."). */
+:is(.ad-app, .ws-app) .ws-field-hint {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* The confirm step lists exactly what will be saved. */
+:is(.ad-app, .ws-app) .ws-review-summary {
+  margin: 4px 0 12px;
+}
+:is(.ad-app, .ws-app) .ws-review-summary dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Asked before a half-filled form is thrown away by a stray tap outside, Escape or a swipe. */
+:is(.ad-app, .ws-app) .ws-discard-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0;
+  padding: 12px clamp(16px, 3vw, 24px);
+  border-bottom: 1px solid color-mix(in srgb, var(--copper) 45%, var(--line));
+  background: color-mix(in srgb, var(--copper) 12%, var(--surface));
+}
+:is(.ad-app, .ws-app) .ws-discard-bar p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+:is(.ad-app, .ws-app) .ws-discard-bar button {
+  flex: 1 1 0;
+  justify-content: center;
+  min-height: 42px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-app, .ws-app) .ws-discard-bar {
+    animation: ws-discard-in var(--dur-base) var(--ease-out);
+  }
+  @keyframes ws-discard-in {
+    from { opacity: 0; transform: translateY(-6px); }
+  }
+}
+
+/* On phones the form's buttons stay docked at the bottom of the sheet, full width, so the next step is
+   always in reach however long the form is. */
+@media (max-width: 650px) {
+  :is(.ad-app, .ws-app) dialog form > :is(.cl-actions, .ws-portal-actions-row):last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: 4px;
+    padding-block: 12px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, var(--surface) 14px);
+  }
+  :is(.ad-app, .ws-app) dialog form > :is(.cl-actions, .ws-portal-actions-row):last-child > :is(button, a),
+  :is(.ad-app, .ws-app) dialog .ad-detail-body > :is(.cl-actions, .ws-portal-actions-row):last-child > :is(button, a) {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 46px;
+  }
+  :is(.ad-app, .ws-app) dialog form > button[type="submit"]:last-child {
+    position: sticky;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 2;
+    width: 100%;
+    justify-content: center;
+    min-height: 46px;
+    box-shadow: 0 12px 0 12px var(--surface), 0 -10px 16px 2px var(--surface);
+  }
+}
+
+/* ---------- Deadlines ---------- */
+
+/* "in 3 days" under a near closing date or deadline; the last two days take the warning tone. */
+:is(.ad-app, .ws-app) .ws-due {
+  display: block;
+  color: var(--muted);
+  white-space: nowrap;
+}
+:is(.ad-app, .ws-app) .ws-due[data-near] {
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+/* ---------- Field errors ---------- */
+
+/* A field filled in wrongly is marked once the person has touched it or tried to submit,
+   in the same danger tone the status badges use. */
+:is(.ad-app, .ws-app) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):user-invalid {
+  border-color: var(--danger-text);
+  box-shadow: 0 0 0 3px var(--danger-bg);
+}
+/* When the browser jumps to the field that needs fixing, it lands clear of the sticky sheet
+   header and the docked buttons instead of underneath them. */
+:is(.ad-app, .ws-app) dialog :is(input, select, textarea) {
+  scroll-margin-block: 72px 112px;
+}

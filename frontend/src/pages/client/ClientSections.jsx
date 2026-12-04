@@ -9,8 +9,8 @@ import Conversation, { ContactThreads } from "../../components/Conversation";
 import ActionList from "../../components/ActionList";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
-import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
-import { formatDate } from "../../utils/dateFormat";
+import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
+import { formatDate, formatDueDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
@@ -64,8 +64,15 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
     ["Open complaints", openComplaints.length, MessageSquareWarning, "complaints"],
   ];
 
+  // Each action leads with what it is about (the request by name), then the reference and the deciding detail.
+  const requestTitle = (id) => data.requests.find((request) => request.id === id)?.title;
   const actionOf = {
-    quotes: (item) => ({ label: `${item.displayRef} · Quotation ready to decide`, subtitle: money(item.proposedTotalAmount), Icon: FileCheck2 }),
+    quotes: (item) => ({
+      label: `${item.displayRef} · Quotation ready to decide`,
+      title: requestTitle(item.workRequestId) ?? item.summary ?? item.displayRef,
+      subtitle: money(item.proposedTotalAmount) + (item.validUntilDate ? ` · Valid until ${formatDueDate(item.validUntilDate)}` : ""),
+      Icon: FileCheck2,
+    }),
     requests: (item) => ({ label: `${item.displayRef} · Pending work request`, subtitle: item.siteAddress, Icon: ClipboardList }),
     complaints: (item) => ({ label: `${item.displayRef} · Open complaint`, subtitle: dateOf(item.sentDate), Icon: MessageSquareWarning }),
   };
@@ -178,7 +185,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
   );
 }
 
-function RecordRows({ section, open, rows, data }) {
+function RecordRows({ section, open, rows, data, empty }) {
   const badge = (row) => <Badge>{row.status ?? row.decisionStatus}</Badge>;
   const projectLabel = (id) => data.projects.find((item) => item.id === id)?.name ?? `Project #${id}`;
   const requestLabel = (id) => data.requests.find((item) => item.id === id)?.displayRef ?? `WR-${id}`;
@@ -202,7 +209,7 @@ function RecordRows({ section, open, rows, data }) {
       ["Quotation", (r) => <><OpenLink onClick={() => open("quotes", r.id)}>{r.displayRef}</OpenLink><small>{requestLabel(r.workRequestId)}</small></>],
       ["Summary", (r) => r.summary ?? "—"],
       ["Proposed total", (r) => money(r.proposedTotalAmount)],
-      ["Valid until", (r) => dateOf(r.validUntilDate)],
+      ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} /> : dateOf(r.validUntilDate)],
       ["Decision", badge],
       ["Compare", (r) => data.quotations.filter((item) => item.workRequestId === r.workRequestId).length > 1
         ? <OpenLink onClick={() => open("compare", r.workRequestId)}>Compare options</OpenLink>
@@ -220,7 +227,7 @@ function RecordRows({ section, open, rows, data }) {
       headers={columns.map(([label]) => label)}
       rowKeys={rows.map((row) => row.id)}
       rows={rows.map((row) => columns.map(([, render]) => render(row)))}
-      empty="No records match your search or filters."
+      empty={empty}
     />
   );
 }
@@ -233,6 +240,10 @@ export function Records({ section, title, data, open }) {
   const [sort, setSort] = useState("Newest first");
   const [projectTab, setProjectTab] = useState("Active");
   const appliedFilterCount = Number(status !== "All statuses") + Number(sort !== "Newest first");
+  function clearFilters() {
+    setQuery("");
+    setStatus("All statuses");
+  }
   const { intro, action, form, key } = recordSections[section];
   const records = data[key] ?? [];
   const rowStatus = (row) => row.status ?? row.decisionStatus ?? "";
@@ -318,9 +329,23 @@ export function Records({ section, title, data, open }) {
         </div>
         {section === "projects" ? (
           rows.length ? <div className="cl-project-grid">{rows.map((project) => <ProjectCard key={project.id} project={project} open={open} />)}</div> :
-            <p className="ad-empty">No projects match this view.</p>
+            <p className="ad-empty">
+              <EmptyRecords filtered={Boolean(query.trim())} onClear={clearFilters}>
+                {projectTab === "Completed" ? "No completed projects yet." : "No active projects right now."}
+              </EmptyRecords>
+            </p>
         ) : (
-          <RecordRows section={section} open={open} rows={rows} data={data} />
+          <RecordRows
+            section={section}
+            open={open}
+            rows={rows}
+            data={data}
+            empty={
+              <EmptyRecords filtered={Boolean(query.trim()) || status !== "All statuses"} onClear={clearFilters}>
+                {records.length ? "No records match your search or filters." : `Nothing here yet.${action ? ` Use ${action} to add one.` : ""}`}
+              </EmptyRecords>
+            }
+          />
         )}
       </Panel>
     </>

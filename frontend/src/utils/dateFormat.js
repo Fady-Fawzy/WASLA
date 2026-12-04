@@ -115,3 +115,24 @@ export function addIsoDays(isoDate, days) {
     ? next.toISOString().slice(0, 10)
     : null;
 }
+
+/**
+ * How far an upcoming date is from today, in words ("today", "tomorrow", "in 5 days").
+ * Only dates from today up to `within` days ahead are described; past dates, far-off dates and
+ * invalid values return "" so callers show the plain date alone.
+ */
+export function upcomingDayText(value, today = localIsoDate(), within = 30) {
+  if (!toIsoDatePart(value) || !toIsoDatePart(today)) return "";
+  const days = daysBetweenIsoDates(today, value);
+  if (days < 0 || days > within) return "";
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
+}
+
+/** A date for running text, with how soon it is when that is near: "7 Dec 2026 (in 3 days)". */
+export function formatDueDate(value, today = localIsoDate(), fallback = "—") {
+  const date = formatDate(value, fallback);
+  const soon = upcomingDayText(value, today);
+  return soon ? `${date} (${soon})` : date;
+}

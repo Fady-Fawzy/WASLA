@@ -8,7 +8,7 @@ import {
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import ActionList from "../../components/ActionList";
 import siteImage from "../../assets/construction-planning.webp";
-import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { engineerPolicy } from "./engineerState";
@@ -66,10 +66,12 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
     ["Pending material requests", pendingRequests.length, Boxes, "materials"],
   ];
 
+  // Project names instead of bare PR numbers, so each action says where it is.
+  const projectOf = (id) => projectLabel(data.assignedProjects ?? [], data.taskContextProjects, id);
   const actionOf = {
-    tasks: (item) => ({ label: "Overdue supervised task", subtitle: `PR-${item.projectId} · Due ${dateOf(item.deadlineDate)}`, Icon: ListChecks, title: item.title ?? item.name ?? item.description }),
+    tasks: (item) => ({ label: "Overdue supervised task", subtitle: `${projectOf(item.projectId)} · Due ${dateOf(item.deadlineDate)}`, Icon: ListChecks, title: item.title ?? item.name ?? item.description }),
     inspections: (item) => ({ label: "Scheduled site inspection", subtitle: `${item.location} · ${dateOf(item.date)}`, Icon: CalendarDays, title: item.title ?? item.name ?? item.description }),
-    materialRequests: (item) => ({ label: "Material request pending review", subtitle: `PR-${item.projectId} · Needed ${dateOf(item.neededByDate)}`, Icon: Boxes, title: item.displayRef }),
+    materialRequests: (item) => ({ label: `${item.displayRef} · Material request pending review`, subtitle: `Needed ${dateOf(item.neededByDate)}`, Icon: Boxes, title: projectOf(item.projectId) }),
   };
   const toAction = (kind, item) => ({ key: kind + "-" + item.id, kind, item, ...actionOf[kind](item) });
   const actions = [
@@ -312,7 +314,14 @@ export function Inspections({ data, open }) {
             money(item.estimatedCost),
             <Badge>{item.status}</Badge>,
           ])}
-          empty="No assigned inspections match your filter."
+          empty={
+            <EmptyRecords
+              filtered={Boolean(term) || status !== "All statuses"}
+              onClear={() => { setQuery(""); setStatus("All statuses"); }}
+            >
+              No inspections are assigned to you yet.
+            </EmptyRecords>
+          }
         />
       </Panel>
     </>
@@ -398,7 +407,19 @@ export function TasksAndCrew({ data, open }) {
                 <SlidersHorizontal size={16} aria-hidden="true" /> Filters{appliedFilterCount > 0 && <span>({appliedFilterCount})</span>}
               </button>
               <div className="ws-portal-filter-options" id={filterId} data-open={filtersOpen}>
-                <Select label="Filter by project" value={projectFilter} onChange={setProjectFilter} options={["All projects", ...projectRefs]} />
+                <Select
+                  label="Filter by project"
+                  value={projectFilter}
+                  onChange={setProjectFilter}
+                  options={[
+                    { value: "All projects", label: "All projects" },
+                    // Projects by name; the reference stays alongside for people who know it.
+                    ...projectRefs.map((ref) => ({
+                      value: ref,
+                      label: `${projectLabel(data.assignedProjects, data.taskContextProjects, Number(ref.slice(3)))} (${ref})`,
+                    })),
+                  ]}
+                />
                 <Select label="Filter by status" value={statusFilter} onChange={setStatusFilter} options={["All statuses", "Pending", "In progress", "Completed", "Overdue"]} />
               </div>
             </div>
@@ -410,10 +431,17 @@ export function TasksAndCrew({ data, open }) {
                 <>{projectLabel(data.assignedProjects, data.taskContextProjects, task.projectId)}<small>PR-{task.projectId}</small></>,
                 <Badge>{task.scopeRole}</Badge>,
                 task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
-                <>{dateOf(task.deadlineDate)}{task.isOverdue && <span className="en-overdue-tag">Overdue</span>}</>,
+                <>{task.status === "Completed" ? dateOf(task.deadlineDate) : <DueDate value={task.deadlineDate} />}{task.isOverdue && <span className="en-overdue-tag">Overdue</span>}</>,
                 <Badge>{task.status}</Badge>,
               ])}
-              empty="No tasks match your filters."
+              empty={
+                <EmptyRecords
+                  filtered={Boolean(term) || appliedFilterCount > 0}
+                  onClear={() => { setQuery(""); setProjectFilter("All projects"); setStatusFilter("All statuses"); }}
+                >
+                  No tasks yet.{hasActiveMainProject ? " Use Create task to add the first one." : ""}
+                </EmptyRecords>
+              }
             />
           </>
         ) : (
@@ -521,7 +549,7 @@ export function Materials({ data, open }) {
               <Badge>{req.priority}</Badge>,
               req.items.map((line) => `${line.materialCode} (${line.quantity} ${materialMeta(data.materials, line.materialCode)?.unitOfMeasure ?? ""})`).join(", "),
               dateOf(req.date),
-              dateOf(req.neededByDate),
+              <DueDate value={req.neededByDate} />,
               <Badge>{req.status}</Badge>,
             ])}
             empty="No material requests found for your assigned projects."

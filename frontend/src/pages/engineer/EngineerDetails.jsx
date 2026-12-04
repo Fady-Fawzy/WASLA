@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useId, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, Select, TabButton } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -39,6 +39,12 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const [selectedProject, setSelectedProject] = useState(Number(prefill?.projectId ?? activeProjects[0]?.id ?? 0));
   const [pmrLines, setPmrLines] = useState([{ materialCode: materials[0]?.code ?? "", quantity: "1" }]);
   const [completionInput, setCompletionInput] = useState(() => String(record?.completionPercent ?? 0));
+  const [summary, setSummary] = useState([]);
+  // The deadline can't come before the start, and consumption can't exceed what is left on site.
+  const [startDate, setStartDate] = useState(day());
+  const [stockKey, setStockKey] = useState(defaultStockKey);
+  const chosenStock = activeStocks.find((s) => `${s.projectId}:${s.materialCode}` === stockKey);
+  const projectName = (id) => data.assignedProjects.find((p) => p.id === id)?.name ?? `PR-${id}`;
   const parsedCompletion = Number(completionInput);
   const completionPct = completionInput.trim() !== "" && Number.isFinite(parsedCompletion)
     ? Math.max(0, Math.min(100, parsedCompletion))
@@ -83,6 +89,19 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
     }
 
     const command = { action: config.action, id: record?.id, values, ...extra };
+    const details = readFormSummary(event.currentTarget);
+    if (kind === "materialRequestForm") {
+      details.push([
+        "Materials",
+        pmrLines
+          .map((line) => {
+            const mat = materialMeta(materials, line.materialCode);
+            return `${mat?.name ?? line.materialCode}: ${line.quantity} ${mat?.unitOfMeasure ?? ""}`.trim();
+          })
+          .join("\n"),
+      ]);
+    }
+    setSummary(details);
     if (config.confirm) setPending(command);
     else submit(command);
   }
@@ -136,8 +155,8 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
               </label>
             </div>
             <div className="ws-portal-form-grid">
-              <label>Start date<input name="startDate" type="date" required defaultValue={day()} /></label>
-              <label>Deadline date<input name="deadlineDate" type="date" required defaultValue={day(4)} /></label>
+              <label>Start date<input name="startDate" type="date" required defaultValue={day()} onChange={(e) => setStartDate(e.target.value)} /></label>
+              <label>Deadline date<input name="deadlineDate" type="date" required defaultValue={day(4)} min={startDate || undefined} /></label>
             </div>
             <label>Task description (optional)<textarea name="description" rows={2} maxLength={600} /></label>
           </>
@@ -152,15 +171,20 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                 name="stockKey"
                 label="Project & material"
                 required
-                defaultValue={defaultStockKey}
+                value={stockKey}
+                onChange={setStockKey}
                 placeholder="No active project stock"
                 options={activeStocks.map((s) => ({
                   value: `${s.projectId}:${s.materialCode}`,
-                  label: `PR-${s.projectId} · ${s.materialName} (Remaining: ${s.remainingQuantity} ${s.unit})`,
+                  label: `${projectName(s.projectId)} · ${s.materialName} (Remaining: ${s.remainingQuantity} ${s.unit})`,
                 }))}
               />
             </label>
-            <label>Quantity consumed<input name="delta" type="number" min="0.001" step="0.001" required /></label>
+            <label>
+              Quantity consumed{chosenStock?.unit ? ` (${chosenStock.unit})` : ""}
+              <input name="delta" type="number" min="0.001" step="0.001" max={chosenStock?.remainingQuantity} required />
+              {chosenStock && <small className="ws-field-hint">Up to {chosenStock.remainingQuantity} {chosenStock.unit} remaining on site.</small>}
+            </label>
           </>
         )}
 
@@ -188,9 +212,9 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                   options={pmrPriorities}
                 />
               </label>
-              <label>Needed by date<input name="neededByDate" type="date" required defaultValue={day(5)} /></label>
+              <label>Needed by date<input name="neededByDate" type="date" required defaultValue={day(5)} min={day()} /></label>
             </div>
-            <div className="en-pmr-lines">
+            <div className="en-pmr-lines" data-summary-skip>
               <div className="en-pmr-lines-head">
                 <small>Material lines</small>
                 <small>{pmrLines.length} {pmrLines.length === 1 ? "item" : "items"}</small>
@@ -218,10 +242,13 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                           label={`Material line ${idx + 1}`}
                           value={line.materialCode}
                           onChange={(val) => setPmrLines((rows) => rows.map((r, i) => (i === idx ? { ...r, materialCode: val } : r)))}
-                          options={materials.map((m) => ({
-                            value: m.code,
-                            label: `${m.name} (${m.code}) · ${m.unitOfMeasure}`,
-                          }))}
+                          // A material already on another line isn't offered again.
+                          options={materials
+                            .filter((m) => m.code === line.materialCode || !pmrLines.some((other) => other.materialCode === m.code))
+                            .map((m) => ({
+                              value: m.code,
+                              label: `${m.name} (${m.code}) · ${m.unitOfMeasure}`,
+                            }))}
                         />
                       </label>
                       <label>
@@ -352,7 +379,8 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
       </form>
       {pending && (
         <div className="ad-detail-body">
-          <p>Please confirm that the details above are accurate before saving.</p>
+          <p>Check these details before saving. Choose Go back to change anything.</p>
+          <ReviewSummary items={summary} />
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
             <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>

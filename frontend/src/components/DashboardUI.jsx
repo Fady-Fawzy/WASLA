@@ -1,10 +1,11 @@
 // These small controls keep the dashboard panels and lists consistent.
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
 import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
 import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
+import { daysBetweenIsoDates, formatDate, localIsoDate, upcomingDayText } from "../utils/dateFormat";
 import "./DashboardUI.css";
 
 export function PortalNotice({ message, onDismiss }) {
@@ -520,6 +521,94 @@ export function Select({
 // leaves because it was acted on stays, showing its new state, until the person can see it go:
 //   settle = { rowOf(key) → cells for the record's current state, or null if it left for another reason,
 //              note: text shown in place of the last cell while it settles }
+/**
+ * Reads what a form shows as filled in, as [label, value] pairs, so a confirm step can show exactly what is
+ * about to be saved. Pick lists report the option's label, not its id; empty optional fields are left out.
+ */
+export function readFormSummary(form) {
+  const pairs = [];
+  for (const label of form.querySelectorAll("label")) {
+    if (label.closest("[data-summary-skip]")) continue;
+    const select = label.querySelector(".ws-select-value");
+    const control = label.querySelector("input:not([type=hidden]):not([type=range]):not([type=checkbox]):not([type=radio]), textarea");
+    let value = select ? select.textContent : control ? control.value : "";
+    if (control?.type === "date" && value) value = formatDate(value);
+    value = String(value ?? "").trim();
+    if (!value) continue;
+    const name = [...label.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent)
+      .join("")
+      .trim()
+      // Notes meant for filling in ("(optional)", "(Main engineer only)") aren't needed when reviewing.
+      .replace(/\s*\([^)]*\b(?:only|optional)\b[^)]*\)\s*$/i, "");
+    if (name) pairs.push([name, value]);
+  }
+  return pairs;
+}
+
+/** An empty list says why it is empty; when a search or filter emptied it, it offers the way back. */
+export function EmptyRecords({ filtered, onClear, children }) {
+  if (!filtered) return children;
+  return (
+    <>
+      No records match your search or filters.{" "}
+      <button type="button" className="ad-link ws-clear-filters" onClick={onClear}>Clear search and filters</button>
+    </>
+  );
+}
+
+/** The confirm step's list of what will be saved. */
+export function ReviewSummary({ items }) {
+  if (!items?.length) return null;
+  return (
+    <dl className="ad-facts ws-review-summary">
+      {items.map(([label, value], i) => (
+        <div key={label + i} className="ad-fact-text">
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// What a column is for, so the layout can treat it accordingly: on phones the status rides in the card's
+// corner and the action becomes the card's button; dates never break across lines.
+function cellRole(header, value) {
+  if (/status|decision/i.test(header) && isValidElement(value) && value.type === Badge) return "status";
+  if (/^(actions?|next step)$/i.test(header)) return "action";
+  if (/date|issued|closing|submitted|deadline|due|valid until|scheduled|needed by/i.test(header)) return "date";
+  return undefined;
+}
+
+/** Several short lines in one cell (materials with prices, for example), one per line instead of a run-on sentence. */
+export function CellLines({ lines }) {
+  return (
+    <ul className="ws-cell-lines">
+      {lines.map(([main, detail], i) => (
+        <li key={i}>
+          <span>{main}</span>
+          {detail && <small>{detail}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A deadline-type date in a table cell, with how soon it is underneath when it is near
+    ("in 3 days"); the last couple of days are toned as a warning. Past dates show plainly. */
+export function DueDate({ value }) {
+  const today = localIsoDate();
+  const soon = upcomingDayText(value, today);
+  return (
+    <>
+      {formatDate(value)}
+      {soon && <small className="ws-due" data-near={daysBetweenIsoDates(today, value) <= 2 || undefined}>{soon}</small>}
+    </>
+  );
+}
+
 export function DataTable({ headers, rows, rowKeys, empty = "No matching records.", settle }) {
   const reduced = useReducedMotion();
   const dialogOpen = useAnyDialogOpen();
@@ -568,7 +657,7 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
                 transition={reduced ? INSTANT : enter(DURATION.slow)}
               >
                 {item.cells.map((value, j) => (
-                  <td key={j} role="cell">
+                  <td key={j} role="cell" data-role={cellRole(headers[j], value)}>
                     <span className="ad-cell-label" aria-hidden="true">{headers[j]}</span>
                     <div className="ad-cell-value">
                       {settled && settle?.note && j === item.cells.length - 1 ? (
@@ -900,11 +989,61 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   const closeRef = useRef(close);
   closeRef.current = close;
   const closingRef = useRef(false);
+  // Something typed into a form here that has not been submitted yet. A stray tap outside, Escape or a
+  // swipe then asks before throwing it away instead of closing.
+  const draftRef = useRef(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const keepEditingRef = useRef(null);
+  const lastFieldRef = useRef(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const onEdit = (event) => {
+      const field = event.target;
+      if (!(field instanceof HTMLElement) || !field.form || field.type === "search") return;
+      if (!field.form.querySelector('[type="submit"]')) return;
+      draftRef.current = true;
+      lastFieldRef.current = field;
+    };
+    const onSubmit = () => {
+      draftRef.current = false;
+    };
+    el.addEventListener("input", onEdit, true);
+    el.addEventListener("submit", onSubmit, true);
+    return () => {
+      el.removeEventListener("input", onEdit, true);
+      el.removeEventListener("submit", onSubmit, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (confirmingDiscard) keepEditingRef.current?.focus({ preventScroll: true });
+  }, [confirmingDiscard]);
+
+  function keepEditing() {
+    setConfirmingDiscard(false);
+    const field = lastFieldRef.current;
+    if (field?.isConnected) requestAnimationFrame(() => field.focus({ preventScroll: false }));
+  }
 
   // Every person-initiated close (X, Escape, backdrop) plays the exit first, then hands over to the parent.
-  function requestClose(fromX = 0) {
+  function requestClose(fromX = 0, { discard = false } = {}) {
     const el = ref.current;
     if (closingRef.current) return;
+    if (draftRef.current && !discard) {
+      // A drawer dragged toward the edge goes back to where it was while the person decides.
+      if (el?.style.transform) {
+        const from = el.style.transform;
+        el.style.transform = "";
+        if (!prefersReducedMotion()) {
+          el.animate([{ transform: from }, { transform: "translateX(0)" }], { duration: DURATION.base * 1000, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+        }
+      }
+      setConfirmingDiscard((showing) => !showing);
+      return;
+    }
+    setConfirmingDiscard(false);
     const exit = el ? playDialogExit(el, typeof fromX === "number" ? fromX : 0) : null;
     if (el) el.style.transform = "";
     if (!exit) {
@@ -1124,6 +1263,24 @@ export function Dialog({ title, close, children, drawer = false, compact = false
             <X size={20} aria-hidden="true" />
           </button>
         </header>
+      )}
+      {confirmingDiscard && (
+        <div className="ws-discard-bar" role="alertdialog" aria-label="Discard what you entered?">
+          <p>Discard what you’ve entered?</p>
+          <button type="button" className="ad-secondary" ref={keepEditingRef} onClick={keepEditing}>
+            Keep editing
+          </button>
+          <button
+            type="button"
+            className="ad-primary"
+            onClick={() => {
+              draftRef.current = false;
+              requestClose(0, { discard: true });
+            }}
+          >
+            Discard
+          </button>
+        </div>
       )}
       {children}
     </dialog>

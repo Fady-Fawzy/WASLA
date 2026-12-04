@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageSearch, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
-import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Select } from "../../components/DashboardUI";
-import { formatDate } from "../../utils/dateFormat";
+import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { formatDate, formatDueDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 
 const dateOf = (value) => formatDate(value);
@@ -18,8 +18,8 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const openRequestRow = (r) => [
     <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
     r.warehouseName,
-    r.items.map((i) => `${i.materialCode} (${money(i.targetUnitPrice)})`).join(" · "),
-    dateOf(r.closingDate),
+    <CellLines lines={r.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · Target ${money(i.targetUnitPrice)}`])} />,
+    <DueDate value={r.closingDate} />,
     <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>,
   ];
 
@@ -59,9 +59,9 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
             <button type="button" className="ws-brief-priority" onClick={() => open("requests", nextRequest.id)}>
               <PackageSearch size={20} aria-hidden="true" />
               <span>
-                <small>{nextRequest.displayRef} · Closes {dateOf(nextRequest.closingDate)}</small>
+                <small>{nextRequest.displayRef} · Closes {formatDueDate(nextRequest.closingDate)}</small>
                 <strong>{nextRequest.warehouseName}</strong>
-                <small>{nextRequest.items.length} material line(s) open for bidding</small>
+                <small>{nextRequest.items.length} {nextRequest.items.length === 1 ? "material" : "materials"} open for bidding</small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>
@@ -115,7 +115,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
               <OpenLink onClick={() => open("offers", o.id)}>{o.displayRef}</OpenLink>,
               o.companyRequestRef,
               money(o.totalAmount),
-              dateOf(o.validUntilDate),
+              o.status === "Submitted" ? <DueDate value={o.validUntilDate} /> : dateOf(o.validUntilDate),
               <Badge>{o.status}</Badge>,
             ])}
             empty="You have not submitted any offers yet."
@@ -161,11 +161,11 @@ export function CompanyRequests({ data, open }) {
               {r.warehouseName}
               <small>{r.warehouseAddress}</small>
             </>,
-            r.items.map((line) => `${line.materialName} (${line.materialCode}): Target ${money(line.targetUnitPrice)} / ${line.unit || "unit"}`).join(" · "),
+            <CellLines lines={r.items.map((line) => [line.materialName, `${line.materialCode} · Target ${money(line.targetUnitPrice)} / ${line.unit || "unit"}`])} />,
             dateOf(r.issueDate),
-            dateOf(r.closingDate),
+            r.canSubmitOffer ? <DueDate value={r.closingDate} /> : dateOf(r.closingDate),
             <Badge>{r.status}</Badge>,
-            r.canSubmitOffer ? <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink> : <OpenLink onClick={() => open("requests", r.id)}>Inspect</OpenLink>,
+            r.canSubmitOffer ? <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink> : <OpenLink onClick={() => open("requests", r.id)}>View request</OpenLink>,
           ])}
           empty="No company material requests available."
         />
@@ -196,9 +196,9 @@ export function Offers({ data, open }) {
           rows={data.offers.map((o) => [
             <OpenLink onClick={() => open("offers", o.id)}>{o.displayRef}</OpenLink>,
             <OpenLink onClick={() => open("requests", o.companyMaterialRequestId)}>{o.companyRequestRef}</OpenLink>,
-            o.items.map((i) => `${i.materialCode}: ${i.qty} ${i.unit} @ ${money(i.unitPrice)}`).join(" · "),
+            <CellLines lines={o.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · ${i.qty} ${i.unit} × ${money(i.unitPrice)}`])} />,
             money(o.totalAmount),
-            dateOf(o.validUntilDate),
+            o.status === "Submitted" ? <DueDate value={o.validUntilDate} /> : dateOf(o.validUntilDate),
             <Badge>{o.status}</Badge>,
           ])}
           empty="No offers submitted under this supplier account yet."

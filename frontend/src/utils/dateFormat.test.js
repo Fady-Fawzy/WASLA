@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addIsoDays,
+  formatDueDate,
+  upcomingDayText,
   daysBetweenIsoDates,
   formatCalendarParts,
   formatDate,
@@ -49,4 +51,21 @@ test("formatCalendarParts, daysBetweenIsoDates and addIsoDays handle calendar ar
   assert.equal(daysBetweenIsoDates("2026-11-27", "2026-11-20"), -7);
   assert.equal(addIsoDays("2026-11-25T10:00:00Z", 7), "2026-12-02");
   assert.equal(addIsoDays("2026-11-25", 0), "2026-11-25");
+});
+
+test("upcomingDayText describes near future dates only", () => {
+  assert.equal(upcomingDayText("2026-12-04", "2026-12-04"), "today");
+  assert.equal(upcomingDayText("2026-12-05", "2026-12-04"), "tomorrow");
+  assert.equal(upcomingDayText("2026-12-11T09:00:00Z", "2026-12-04"), "in 7 days");
+  assert.equal(upcomingDayText("2026-12-03", "2026-12-04"), "");
+  assert.equal(upcomingDayText("2027-02-01", "2026-12-04"), "");
+  assert.equal(upcomingDayText("2026-12-20", "2026-12-04", 10), "");
+  assert.equal(upcomingDayText("not a date", "2026-12-04"), "");
+  assert.equal(upcomingDayText(null, "2026-12-04"), "");
+});
+
+test("formatDueDate adds how soon a near date is and leaves others plain", () => {
+  assert.equal(formatDueDate("2026-12-07", "2026-12-04"), "7 Dec 2026 (in 3 days)");
+  assert.equal(formatDueDate("2026-11-30", "2026-12-04"), "30 Nov 2026");
+  assert.equal(formatDueDate("", "2026-12-04"), "—");
 });

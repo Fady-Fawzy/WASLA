@@ -43,17 +43,18 @@ export function buildAdminSearchRows(db, records, profile) {
   const activeStaff = staffRows.length ? staffRows : staff;
   const activeSuppliers = supplierRows.length ? supplierRows : suppliers;
 
+  // [open type, id, detail, title (optional), what kind of thing it is — shown on the result and searchable]
   return [
-    ...(can(profile, "Projects") ? (db?.projects ?? []).map((p) => ["project", p.id, p.name]) : []),
-    ...records.map((r) => ["record", r.id, r.title + " · " + r.who]),
+    ...(can(profile, "Projects") ? (db?.projects ?? []).map((p) => ["project", p.id, p.name, undefined, "Project"]) : []),
+    ...records.map((r) => ["record", r.id, r.title + " · " + r.who, undefined, kinds[r.kind]?.[0] ?? "Request"]),
     ...(can(profile, "People")
       ? [
-          ...activeClients.map((c) => ["client", c.name, `${c.address ?? ""} · ${c.accStatus ?? "Active"}`]),
-          ...activeStaff.map((s) => ["staff", s.name, `${s.role} · ${s.specialty ?? "General"} · ${s.accStatus ?? "Active"}`]),
-          ...activeSuppliers.map((s) => ["supplier", s.name, `${s.taxRegNo ?? ""} · ${s.address ?? ""}`]),
+          ...activeClients.map((c) => ["client", c.name, `${c.address ?? ""} · ${c.accStatus ?? "Active"}`, undefined, "Client"]),
+          ...activeStaff.map((s) => ["staff", s.name, `${s.role} · ${s.specialty ?? "General"} · ${s.accStatus ?? "Active"}`, undefined, s.role ?? "Staff"]),
+          ...activeSuppliers.map((s) => ["supplier", s.name, `${s.taxRegNo ?? ""} · ${s.address ?? ""}`, undefined, "Supplier"]),
         ]
       : []),
-    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name]) : []),
+    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name, undefined, "Material"]) : []),
   ];
 }
 

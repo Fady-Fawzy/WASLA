@@ -41,6 +41,27 @@ function QuickThemeToggle() {
   );
 }
 
+// What each kind of result is, for portals whose rows don't name it themselves.
+const resultKinds = {
+  projects: "Project", tasks: "Task", inspections: "Site inspection", quotes: "Quotation", requests: "Request",
+  conversations: "Conversation", complaints: "Complaint", materialRequests: "Material request", transfers: "Transfer",
+  offers: "Offer", payments: "Payment",
+};
+
+/** The part of a result that matched what was typed is marked, so the eye finds why it was listed. */
+function Highlight({ text, term }) {
+  const value = String(text ?? "");
+  const at = term ? value.toLowerCase().indexOf(term) : -1;
+  if (at < 0) return value;
+  return (
+    <>
+      {value.slice(0, at)}
+      <mark>{value.slice(at, at + term.length)}</mark>
+      {value.slice(at + term.length)}
+    </>
+  );
+}
+
 function WorkspaceSearch({ getRows, open, limit }) {
   const [query, setQuery] = useState(""),
     [focus, setFocus] = useState(false);
@@ -154,12 +175,15 @@ function WorkspaceSearch({ getRows, open, limit }) {
             {results.length ? (
               results.map((r) => (
                 <button key={r[0] + ":" + r[1]} type="button" onClick={() => choose(r)}>
-                  <strong>{r[3] ?? r[1]}</strong>
-                  <small>{r[2]}</small>
+                  <span className="ws-search-result-head">
+                    <strong><Highlight text={r[3] ?? r[1]} term={searchTerm} /></strong>
+                    {(r[4] ?? resultKinds[r[0]]) && <span className="ws-search-kind">{r[4] ?? resultKinds[r[0]]}</span>}
+                  </span>
+                  <small><Highlight text={r[2]} term={searchTerm} /></small>
                 </button>
               ))
             ) : (
-              <p>No matching records.</p>
+              <p>Nothing matches “{query.trim()}”. Try a reference number, a name or a word from the title.</p>
             )}
           </div>
         )}
