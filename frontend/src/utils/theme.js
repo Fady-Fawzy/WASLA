@@ -1,6 +1,7 @@
 // Persists and applies the global WASLA light/dark theme across all portals and auth screens.
 const STORAGE_KEY = "wasla.theme";
 const listeners = new Set();
+const PAPER = { light: "#f5f2eb", dark: "#14191b" };
 
 export function getTheme() {
   if (typeof document !== "undefined") {
@@ -19,6 +20,8 @@ export function applyTheme(theme) {
   if (typeof document !== "undefined") {
     document.documentElement.dataset.theme = next;
     document.documentElement.style.colorScheme = next;
+    // Phone browsers tint the status bar and toolbar with this; keep it on the page's paper colour.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", PAPER[next]);
   }
   return next;
 }

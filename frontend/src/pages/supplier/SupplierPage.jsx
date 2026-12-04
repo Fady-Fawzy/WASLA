@@ -316,7 +316,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
       <PhoneNavigation
         items={[
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
-          { label: "Requests", icon: PackageSearch, to: pathFor("requests") },
+          { label: "Requests", icon: PackageSearch, to: pathFor("requests"), count: data.companyRequests.filter((request) => request.canSubmitOffer).length, countLabel: "open for offers" },
           { label: "My Offers", icon: FileCheck2, to: pathFor("offers") },
         ]}
         onMenu={() => open("navigation")}

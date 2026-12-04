@@ -1,11 +1,13 @@
 // These small controls keep the dashboard panels and lists consistent.
 import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
 import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
 import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
 import { daysBetweenIsoDates, formatDate, localIsoDate, upcomingDayText } from "../utils/dateFormat";
+import { contactHref, contactKindOf } from "../utils/contact";
 import "./DashboardUI.css";
 
 export function PortalNotice({ message, onDismiss }) {
@@ -711,15 +713,31 @@ export function DrawerSummary({ status, extraBadges, title, meta }) {
   );
 }
 
+/** An email address or phone number that a phone can act on: tap to write or call. Anything else stays text. */
+export function ContactLink({ kind, value }) {
+  const href = contactHref(kind, value);
+  if (!href) return displayValue(value);
+  // A long address wraps after the "@" (name / domain) rather than in the middle of a word.
+  const at = kind === "email" ? value.indexOf("@") : -1;
+  return (
+    <a className="ws-contact-link" href={href}>
+      {at > 0 ? <>{value.slice(0, at + 1)}<wbr />{value.slice(at + 1)}</> : value}
+    </a>
+  );
+}
+
 export function Facts({ values, textKeys = [] }) {
   return (
     <dl className="ad-facts">
-      {Object.entries(values).map(([k, v]) => (
-        <div key={k} className={textKeys.includes(k) ? "ad-fact-text" : undefined}>
-          <dt>{k}</dt>
-          <dd>{displayValue(v)}</dd>
-        </div>
-      ))}
+      {Object.entries(values).map(([k, v]) => {
+        const kind = contactKindOf(k);
+        return (
+          <div key={k} className={textKeys.includes(k) ? "ad-fact-text" : undefined}>
+            <dt>{k}</dt>
+            <dd>{kind ? <ContactLink kind={kind} value={v} /> : displayValue(v)}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
@@ -880,6 +898,54 @@ function subscribeDialogs(listener) {
   return () => dialogListeners.delete(listener);
 }
 
+// While any dialog is open, one extra history entry stands in for it, so the phone's back gesture
+// (iPhone edge swipe, Android back, browser Back) closes the top dialog instead of leaving the page.
+// The entry keeps the router's own state, so the router sees the same location throughout.
+const sheetHistory = { pushed: false, ignoreNextPop: false, listening: false };
+const SHEET_MARK = "wsSheet";
+
+function holdSheetEntry() {
+  if (typeof window === "undefined" || sheetHistory.pushed || !dialogStack.length) return;
+  window.history.pushState({ ...(window.history.state ?? {}), [SHEET_MARK]: true }, "");
+  sheetHistory.pushed = true;
+}
+
+function releaseSheetEntry() {
+  if (typeof window === "undefined") return;
+  if (dialogStack.length) {
+    holdSheetEntry();
+    return;
+  }
+  if (!sheetHistory.pushed) return;
+  sheetHistory.pushed = false;
+  // Only step back over our own entry; if a link inside the dialog navigated, the page has moved on.
+  if (window.history.state?.[SHEET_MARK]) {
+    sheetHistory.ignoreNextPop = true;
+    window.history.back();
+  }
+}
+
+function listenForSheetBack() {
+  if (typeof window === "undefined" || sheetHistory.listening) return;
+  sheetHistory.listening = true;
+  window.addEventListener("popstate", () => {
+    if (sheetHistory.ignoreNextPop) {
+      sheetHistory.ignoreNextPop = false;
+      return;
+    }
+    if (!sheetHistory.pushed || window.history.state?.[SHEET_MARK]) return;
+    sheetHistory.pushed = false;
+    const top = dialogStack.at(-1);
+    if (!top) return;
+    top.requestCloseRef.current(0, { fromBack: true });
+    // If the dialog stayed (it asked before discarding typed text), stand the entry back up so the
+    // next back gesture asks again rather than leaving the page.
+    setTimeout(() => {
+      if (dialogStack.includes(top) && !top.closingRef.current) holdSheetEntry();
+    }, 0);
+  });
+}
+
 /** True while any WASLA dialog or drawer covers the page, so lists can hold changes until they are visible. */
 export function useAnyDialogOpen() {
   return useSyncExternalStore(subscribeDialogs, () => dialogStack.length > 0, () => false);
@@ -995,6 +1061,22 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const keepEditingRef = useRef(null);
   const lastFieldRef = useRef(null);
+  const navigate = useNavigate();
+
+  // A link followed from inside a dialog takes the place of the dialog's history entry, so Back from the
+  // page it opens returns to the page underneath in one step rather than two.
+  function followLinkInPlace(event) {
+    const link = event.target.closest?.("a[href]");
+    if (!link || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target && link.target !== "_self") return;
+    if (link.hasAttribute("download") || !window.history.state?.[SHEET_MARK]) return;
+    const url = new URL(link.href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    event.preventDefault();
+    sheetHistory.pushed = false;
+    navigate(url.pathname + url.search + url.hash, { replace: true });
+  }
 
   useEffect(() => {
     const el = ref.current;
@@ -1028,7 +1110,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   }
 
   // Every person-initiated close (X, Escape, backdrop) plays the exit first, then hands over to the parent.
-  function requestClose(fromX = 0, { discard = false } = {}) {
+  function requestClose(fromX = 0, { discard = false, fromBack = false } = {}) {
     const el = ref.current;
     if (closingRef.current) return;
     if (draftRef.current && !discard) {
@@ -1040,7 +1122,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
           el.animate([{ transform: from }, { transform: "translateX(0)" }], { duration: DURATION.base * 1000, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
         }
       }
-      setConfirmingDiscard((showing) => !showing);
+      // Back always asks; a second tap outside or Escape takes the question away again.
+      setConfirmingDiscard((showing) => fromBack || !showing);
       return;
     }
     setConfirmingDiscard(false);
@@ -1163,10 +1246,12 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       activeBeforeOpen !== document.documentElement
         ? activeBeforeOpen
         : null;
-    const entry = { el, closeRef };
+    const entry = { el, closeRef, requestCloseRef, closingRef };
     let closingFromEffect = false;
     dialogStack.push(entry);
     notifyDialogs();
+    listenForSheetBack();
+    holdSheetEntry();
 
     if (!el.open) el.showModal();
     if (document.activeElement === el) {
@@ -1209,6 +1294,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       const idx = dialogStack.lastIndexOf(entry);
       if (idx >= 0) dialogStack.splice(idx, 1);
       notifyDialogs();
+      // Deferred so a dialog that replaces this one (next record) keeps the same history entry.
+      setTimeout(releaseSheetEntry, 0);
       if (el.open) el.close();
       if (!document.querySelector("dialog[open]")) {
         document.documentElement.classList.remove("ws-dialog-open");
@@ -1245,6 +1332,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       tabIndex={-1}
       aria-label={title}
       className={dialogClass}
+      onClickCapture={followLinkInPlace}
       onClick={(e) => {
         if (dialogStack.at(-1)?.el !== ref.current) return;
         if (e.target === e.currentTarget) {

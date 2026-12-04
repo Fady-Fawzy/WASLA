@@ -7,6 +7,9 @@ import { Panel, Select, TabButton, nudgeInvalidField } from "./DashboardUI";
 import { formatDateTime } from "../utils/dateFormat";
 import "./Conversation.css";
 
+// On touch screens there is no Shift+Enter or physical Enter key to mention; the return key is labelled Send instead.
+const TOUCH = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+
 const QUICK_REPLIES = [
   "Confirmed, thank you.",
   "Please share a quick status update.",
@@ -255,7 +258,8 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
             required
             maxLength={2000}
             disabled={sending}
-            placeholder="Write a message… (Enter to send)"
+            placeholder={TOUCH ? "Write a message…" : "Write a message… (Enter to send)"}
+            enterKeyHint="send"
             value={message}
             onChange={(event) => {
               setMessage(event.target.value);

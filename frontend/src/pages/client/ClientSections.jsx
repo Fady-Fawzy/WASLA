@@ -290,6 +290,8 @@ export function Records({ section, title, data, open }) {
             <Search size={17} aria-hidden="true" />
             <input
               type="search"
+              autoCapitalize="none"
+              autoCorrect="off"
               aria-label={"Search " + title.toLowerCase()}
               placeholder="Search records…"
               value={query}

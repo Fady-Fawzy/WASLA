@@ -152,6 +152,9 @@ function WorkspaceSearch({ getRows, open, limit }) {
         <input
           aria-label="Search workspace"
           name="workspace-search"
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           ref={searchRef}

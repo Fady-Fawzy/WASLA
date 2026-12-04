@@ -231,6 +231,8 @@ export function Projects({ data, open }) {
             <Search size={17} aria-hidden="true" />
             <input
               type="search"
+              autoCapitalize="none"
+              autoCorrect="off"
               aria-label="Search assigned projects"
               placeholder="Search projects…"
               value={query}
@@ -294,6 +296,8 @@ export function Inspections({ data, open }) {
             <Search size={17} aria-hidden="true" />
             <input
               type="search"
+              autoCapitalize="none"
+              autoCorrect="off"
               aria-label="Search inspections"
               placeholder="Search inspections…"
               value={query}
@@ -391,6 +395,8 @@ export function TasksAndCrew({ data, open }) {
                 <Search size={17} aria-hidden="true" />
                 <input
                   type="search"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   aria-label="Search tasks"
                   placeholder="Search tasks…"
                   value={query}

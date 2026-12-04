@@ -106,7 +106,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
         </label>
         <label>
           Offer validity (days)
-          <input name="validityDays" type="number" min="0" step="1" required value={validityDays} onChange={(e) => setValidityDays(e.target.value)} />
+          <input name="validityDays" type="number" inputMode="numeric" min="0" step="1" required value={validityDays} onChange={(e) => setValidityDays(e.target.value)} />
         </label>
         <div className="sp-offer-lines">
           <small>Enter a quantity for each material you are offering. Leave other quantities empty.</small>
@@ -145,6 +145,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
                     <input
                       aria-label={`Offered quantity ${line.materialCode}`}
                       type="number"
+                      inputMode="decimal"
                       min="0.001"
                       step="0.001"
                       ref={el => { if (el) quantityInputs.current.set(line.materialCode, el); else quantityInputs.current.delete(line.materialCode); }}
@@ -157,6 +158,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
                     <input
                       aria-label={`Unit price ${line.materialCode}`}
                       type="number"
+                      inputMode="decimal"
                       min="0"
                       step="0.01"
                       required={String(line.qty ?? "").trim() !== ""}

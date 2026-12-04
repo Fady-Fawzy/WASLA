@@ -182,7 +182,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
             </label>
             <label>
               Quantity consumed{chosenStock?.unit ? ` (${chosenStock.unit})` : ""}
-              <input name="delta" type="number" min="0.001" step="0.001" max={chosenStock?.remainingQuantity} required />
+              <input name="delta" type="number" inputMode="decimal" min="0.001" step="0.001" max={chosenStock?.remainingQuantity} required />
               {chosenStock && <small className="ws-field-hint">Up to {chosenStock.remainingQuantity} {chosenStock.unit} remaining on site.</small>}
             </label>
           </>
@@ -256,6 +256,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                         <input
                           aria-label={`Quantity line ${idx + 1}`}
                           type="number"
+                          inputMode="decimal"
                           min="0.001"
                           step="0.001"
                           required
@@ -287,7 +288,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {kind === "inspectionReportForm" && record && (
           <>
             <Facts values={{ Inspection: record.displayRef, Project: `PR-${record.projectId}`, Location: record.location, Scheduled: dateOf(record.date) }} />
-            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" min="0" step="0.01" required defaultValue={record.estimatedCost} /></label>
+            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={record.estimatedCost} /></label>
             <label>Inspection notes<textarea name="notes" rows={4} maxLength={1200} defaultValue={record.notes ?? ""} /></label>
           </>
         )}
@@ -332,6 +333,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
               <input
                 name="completionPercent"
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max="100"
                 step="0.01"

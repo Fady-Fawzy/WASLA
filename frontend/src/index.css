@@ -59,6 +59,12 @@ body {
   min-height: 100vh;
 }
 
+/* iOS enlarges text on its own when a phone turns to landscape; keep the sizes the design sets. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 button,
 input,
 select,

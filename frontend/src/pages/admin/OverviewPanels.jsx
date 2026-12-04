@@ -154,6 +154,9 @@ export function Projects({ db, open }) {
         <input
           aria-label="Search projects"
           name="project-search"
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
           autoComplete="off"
           placeholder="Search projects…"
           value={query}
@@ -524,6 +527,7 @@ export function StaffDirectory({ db, open }) {
           aria-label="Minimum engineer experience"
           placeholder="Min. engineer years"
           type="number"
+          inputMode="numeric"
           min="0"
           value={years}
           onChange={(e) => setYears(e.target.value)}

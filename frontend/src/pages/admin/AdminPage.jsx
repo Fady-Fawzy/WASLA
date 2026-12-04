@@ -521,7 +521,7 @@ function AdminPreviewShell({ auth }) {
             : can(profile, "Finance")
               ? [{ label: "Payments", icon: Wallet, to: adminPath("Payments") }]
               : []),
-          { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox" },
+          { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox", count: records.filter(pending).length },
         ]}
         onMenu={() => setMobile(true)}
         menuOpen={mobile}

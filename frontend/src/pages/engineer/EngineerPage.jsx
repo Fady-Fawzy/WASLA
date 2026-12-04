@@ -327,7 +327,7 @@ function EngineerShellView({ account: sourceAccount, data, apply, canSwitchAccou
         items={[
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
           { label: "Projects", icon: Building2, to: pathFor("projects") },
-          { label: "Tasks", icon: ListChecks, to: pathFor("tasks") },
+          { label: "Tasks", icon: ListChecks, to: pathFor("tasks"), count: data.tasks.filter((task) => task.isOverdue).length, countLabel: "overdue" },
         ]}
         onMenu={() => open("navigation")}
         menuOpen={overlay?.kind === "navigation"}

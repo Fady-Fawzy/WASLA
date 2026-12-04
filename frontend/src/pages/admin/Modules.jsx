@@ -11,7 +11,7 @@ import {
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
 import JobApplications from "./JobApplications";
-import { Badge, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
 
 function UserAccountsDirectory({ users, profile, command }) {
@@ -55,6 +55,8 @@ function UserAccountsDirectory({ users, profile, command }) {
         <div className="ad-filters ad-module-filters">
           <input
             type="search"
+            autoCapitalize="none"
+            autoCorrect="off"
             name="user-account-search"
             aria-label="Search user accounts"
             placeholder="Search by name, email, or ID…"
@@ -89,7 +91,7 @@ function UserAccountsDirectory({ users, profile, command }) {
               u.displayRef ?? `USR-${u.userId}`,
               u.name,
               u.role,
-              u.email,
+              <ContactLink kind="email" value={u.email} />,
               <Badge>{u.accStatus}</Badge>,
               isSelf ? (
                 <Badge>Current session</Badge>
@@ -171,8 +173,8 @@ export function Module({ name, db, open, profile, command }) {
       rows = clientList.map((c) => [
         <OpenLink onClick={() => open("client", c.name)}>{c.name}</OpenLink>,
         c.address ?? "—",
-        c.email,
-        c.phone ?? "—",
+        <ContactLink kind="email" value={c.email} />,
+        <ContactLink kind="phone" value={c.phone ?? "—"} />,
         <Badge>{c.accStatus ?? "Active"}</Badge>,
       ]);
       break;
@@ -214,7 +216,7 @@ export function Module({ name, db, open, profile, command }) {
           <Panel title="Warehouses">
             <DataTable
               headers={["Reference", "Name", "Address", "Capacity", "Phone"]}
-              rows={warRows.map((w) => [w.displayRef, w.name, w.address, w.capacity, w.phone ?? "—"])}
+              rows={warRows.map((w) => [w.displayRef, w.name, w.address, w.capacity, <ContactLink kind="phone" value={w.phone ?? "—"} />])}
             />
           </Panel>
           <Panel title="Warehouse available stock">

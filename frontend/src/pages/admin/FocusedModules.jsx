@@ -19,6 +19,8 @@ function Filters({ filters, rows, search, price = false }) {
     <div className="ad-filters ad-module-filters">
       <input
         type="search"
+        autoCapitalize="none"
+        autoCorrect="off"
         name="module-search"
         aria-label={search}
         placeholder={search + "…"}

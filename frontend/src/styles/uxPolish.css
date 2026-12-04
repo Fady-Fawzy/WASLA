@@ -264,3 +264,107 @@
 :is(.ad-app, .ws-app) dialog :is(input, select, textarea) {
   scroll-margin-block: 72px 112px;
 }
+
+/* ---------- iPhone and other touch screens ---------- */
+
+/* Since the page now runs edge to edge (viewport-fit=cover), a phone held sideways keeps the
+   workspace clear of the camera cut-out and rounded corners. Both insets are 0 in portrait. */
+#root > :is(.ad-app, .ws-app) {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+:is(.ad-app, .ws-app) :is(.ad-mobile-nav, .cl-mobile-nav, .ws-portal-mobile-nav) {
+  padding-inline-start: env(safe-area-inset-left);
+}
+:is(.ad-app, .ws-app) :is(.ad-mobile-nav, .cl-mobile-nav, .ws-portal-mobile-nav):dir(rtl) {
+  padding-inline-start: env(safe-area-inset-right);
+}
+
+/* A tap flashes in the workspace's copper instead of the browser's default blue. */
+:is(.ad-app, .ws-app) {
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--copper) 16%, transparent);
+}
+
+@media (max-width: 650px), (pointer: coarse) {
+  /* iOS zooms the whole page into any field set below 16px and leaves it zoomed, which pushes
+     forms and the chat composer half off screen. Fields stay at 16px on phones and tablets. */
+  html :is(.ad-app, .ws-app) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+  /* iOS centres the value of a date field; line it up with the other fields. */
+  :is(.ad-app, .ws-app) input[type="date"]::-webkit-date-and-time-value {
+    text-align: start;
+  }
+}
+
+@media (max-width: 650px) {
+  /* Labels that were 10px are raised to a size that reads at arm's length. */
+  :is(.ad-app, .ws-app) :is(.cl-project, .en-project) dt {
+    font-size: 11.5px;
+  }
+  :is(.ad-app, .ws-app) :is(.ad-schedule time span, .ad-handover > span) {
+    font-size: 11px;
+  }
+}
+
+/* ---------- Contact details ---------- */
+
+/* Emails and phone numbers are links: tap to write or call. They keep the text colour and gain an
+   underline in the accent, so a list of facts doesn't turn into a wall of link colour. */
+:is(.ad-app, .ws-app) .ws-contact-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-underline-offset: 3px;
+  overflow-wrap: break-word;
+}
+:is(.ad-app, .ws-app) .ws-contact-link:hover {
+  color: var(--accent);
+}
+@media (max-width: 650px), (pointer: coarse) {
+  /* A finger-sized target without changing the line height around it. */
+  :is(.ad-app, .ws-app) .ws-contact-link {
+    display: inline-block;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+}
+
+/* ---------- Phone tab bar ---------- */
+
+/* A count on a tab says how many things behind it need attention (decisions waiting, tasks overdue,
+   requests open for offers). It sits on the icon's corner, in the accent, with a ring of the bar's
+   own colour so it reads cleanly over the icon. */
+:is(.ad-app, .ws-app) .ws-phone-nav .ws-phone-count {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 2px var(--surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+:is(.ad-app, .ws-app) .ws-phone-nav:dir(rtl) .ws-phone-count {
+  left: auto;
+  right: calc(50% + 6px);
+}
+:is(.ad-app, .ws-app) .ws-phone-nav .ad-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Dark mode's accent is a light copper; dark figures read on it where near-white would not. */
+html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-phone-nav .ws-phone-count {
+  color: var(--paper);
+}
