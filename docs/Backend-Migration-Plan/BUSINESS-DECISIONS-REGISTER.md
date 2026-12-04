@@ -169,7 +169,7 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 
 ## BD-07 — Revocable sessions, password recovery and delivery
 
-**Status:** Awaiting decision.
+**Status:** Partially decided (2026-12-04). Sessions: option B, PostgreSQL persistence in a separate `auth."Session"` table (outside the 29 dbo tables) with opaque HttpOnly cookies, token digests, absolute TTL and password-hash fingerprint binding. Password recovery and mail delivery remain undecided.
 
 **Existing behavior:** HTTP uses credentialed cookies; signOut clears local state even after failure. Recovery routes exist in services but have no Backend.
 
@@ -235,7 +235,7 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 
 ## BD-10 — Admin authority, account transitions and staff provisioning
 
-**Status:** Awaiting decision.
+**Status:** Partially decided (2026-12-04). Staff provisioning: Administrators create Administrator/Engineer/Worker accounts (default `Active`); the first Administrator is created with `npm run admin:create`; public sign-up stays Client/Supplier (`Pending`). The department permission matrix remains undecided.
 
 **Existing behavior:** Admin preview defaults non-Finance to CEO and permits UI sections through profiles. Accounts accept three literals, but allowed transitions and staff initial status are unsettled.
 

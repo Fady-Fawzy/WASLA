@@ -19,7 +19,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
-    "verify:schema": "tsx scripts/verify-schema.ts"
+    "verify:schema": "tsx scripts/verify-schema.ts",
+    "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "cors": "2.8.6",

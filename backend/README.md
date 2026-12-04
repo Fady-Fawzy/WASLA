@@ -50,6 +50,7 @@ npm run verify:schema -- --live
 | `npm run db:generate` | Diff `src/db/schema.ts` against the last snapshot and write the next SQL migration into `drizzle/` | Verified (`No schema changes`) |
 | `npm run db:migrate` | Apply committed migrations to the target DB using `MIGRATION_DATABASE_URL` (requires PG 17) | Requires live PostgreSQL 17 |
 | `npm run db:studio` | Open Drizzle Studio (requires PG 17) | Requires live PostgreSQL 17 |
+| `npm run admin:create -- --name "…" --email …` | Create the first Active Administrator (password from `WASLA_ADMIN_PASSWORD` or prompted) | Verified on local PostgreSQL |
 | `npm run db:seed` | Run the synthetic-only seed scaffold (refuses production) | Requires live PostgreSQL 17 |
 | `npm run verify:schema` | Verify `schema.txt` ↔ Drizzle schema ↔ `drizzle/0000_initial_wasla.sql` parity (add `--live` for PG catalog check) | Static parity verified (`PASS — 0 discrepancies`); live check requires PG 17 |
 

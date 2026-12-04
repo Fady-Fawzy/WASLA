@@ -69,6 +69,10 @@ const envSchema = z.object({
     .refine((value) => value === undefined || isValidPostgresUrl(value), {
       message: "TEST_DATABASE_URL must be a valid postgresql:// or postgres:// connection string.",
     }),
+  /** Absolute lifetime of a normal sign-in session (default 12 hours). */
+  SESSION_ABSOLUTE_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(43_200),
+  /** Absolute lifetime when "Remember me" is ticked (default 30 days). */
+  REMEMBER_ME_SECONDS: z.coerce.number().int().min(300).max(7_776_000).default(2_592_000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

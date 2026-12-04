@@ -1,5 +1,5 @@
 // This React context manages authenticated WASLA sessions and development-only preview switching.
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { isDevPreviewEnabled, resolveRuntimeDataMode } from "../services/demoConfig.js";
 import { onSessionExpired } from "../services/api/apiClient.js";
@@ -60,10 +60,20 @@ export function AuthProvider({ children }) {
     return () => controller.abort();
   }, [refreshSession]);
 
+  // Tracks the latest status for the 401 listener below without re-subscribing on every change.
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
   useEffect(() => {
     return onSessionExpired((expired) => {
+      // A 401 only means "your session expired" if there was a session. The initial /auth/me check
+      // and a failed sign-in also return 401; those must not show an expiry notice.
+      const wasSignedIn = statusRef.current === "authenticated";
       setUser(null);
       setStatus("unauthenticated");
+      if (!wasSignedIn) return;
       setSessionExpired(true);
       setError(expired?.message || "Your session has expired. Sign in again.");
     });

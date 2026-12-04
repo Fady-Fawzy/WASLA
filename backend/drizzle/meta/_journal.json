@@ -8,6 +8,13 @@
       "when": 1796392312467,
       "tag": "0000_initial_wasla",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796394467265,
+      "tag": "0001_auth_sessions",
+      "breakpoints": true
     }
   ]
 }

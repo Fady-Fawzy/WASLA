@@ -231,6 +231,8 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
       const result = await onSubmit(details);
       form.reset();
       setAccountType("");
+      // Reset the parent's selection too; otherwise the sync effect re-selects the old type and clears the success notice.
+      onSelectAccountType?.("");
       setPosition("");
       setPasswordValue("");
       setConfirmValue("");
