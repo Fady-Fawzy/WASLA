@@ -6,6 +6,7 @@ import {
   ClipboardList, FileCheck2, Mail, MessageSquareWarning, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
+import ActionList from "../../components/ActionList";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
@@ -63,12 +64,33 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
     ["Open complaints", openComplaints.length, MessageSquareWarning, "complaints"],
   ];
 
+  const actionOf = {
+    quotes: (item) => ({ label: `${item.displayRef} · Quotation ready to decide`, subtitle: money(item.proposedTotalAmount), Icon: FileCheck2 }),
+    requests: (item) => ({ label: `${item.displayRef} · Pending work request`, subtitle: item.siteAddress, Icon: ClipboardList }),
+    complaints: (item) => ({ label: `${item.displayRef} · Open complaint`, subtitle: dateOf(item.sentDate), Icon: MessageSquareWarning }),
+  };
+  const toAction = (kind, item) => ({
+    key: kind + "-" + item.id,
+    kind,
+    item,
+    title: item.title ?? item.subject ?? item.displayRef,
+    ...actionOf[kind](item),
+  });
   const actions = [
-    ...actionableQuotes.map((item) => ["quotes", item, `${item.displayRef} · Quotation ready to decide`, money(item.proposedTotalAmount)]),
-    ...pendingRequests.map((item) => ["requests", item, `${item.displayRef} · Pending work request`, item.siteAddress]),
-    ...openComplaints.map((item) => ["complaints", { ...item, title: item.subject }, `${item.displayRef} · Open complaint`, dateOf(item.sentDate)]),
+    ...actionableQuotes.map((item) => toAction("quotes", item)),
+    ...pendingRequests.map((item) => toAction("requests", item)),
+    ...openComplaints.map((item) => toAction("complaints", item)),
   ];
-  const actionIcons = { quotes: FileCheck2, requests: ClipboardList, complaints: MessageSquareWarning };
+  const stillWaiting = {
+    quotes: clientPolicy.quoteDecision,
+    requests: (item) => item.status === "Pending",
+    complaints: (item) => item.status === "Open",
+  };
+  const collection = { quotes: data.quotations, requests: data.requests, complaints: data.complaints };
+  const resolvedAction = (entry) => {
+    const current = collection[entry.kind]?.find((item) => item.id === entry.item.id);
+    return current && !stillWaiting[entry.kind](current) ? toAction(entry.kind, current) : null;
+  };
   const shownActions = showAll ? actions : actions.slice(0, 3);
 
   return (
@@ -102,21 +124,21 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
       </div>
 
       <div className="cl-overview-grid">
-        <Panel title="Pending actions" className="cl-pending" extra={<span className="cl-action-count">{actions.length}</span>}>
-          <ul className="cl-action-list" id="client-pending-actions">
-            {shownActions.map(([kind, item, label, subtitle]) => {
-              const Icon = actionIcons[kind];
-              return (
-                <li key={kind + "-" + item.id}>
-                  <button type="button" onClick={() => open(kind, item.id)}>
-                    <span className="cl-action-icon"><Icon size={18} aria-hidden="true" /></span>
-                    <span><small>{label}</small><strong>{item.title ?? item.subject ?? item.displayRef}</strong><small>{subtitle}</small></span>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+        <Panel title="Pending actions" className="cl-pending" extra={<span className="cl-action-count"><AnimatedNumber value={actions.length} /></span>}>
+          <ActionList
+            id="client-pending-actions"
+            className="cl-action-list"
+            iconClassName="cl-action-icon"
+            items={shownActions}
+            open={open}
+            resolvedOf={resolvedAction}
+            // A sibling quotation closes without its own decision when another one on the request is accepted.
+            statusOf={(item) => {
+              const status = item.status ?? item.decisionStatus;
+              return status === "Pending" ? "Not selected" : status;
+            }}
+            empty="You’re all caught up."
+          />
           {actions.length > 3 && (
             <button
               className="cl-expand-actions"
@@ -128,7 +150,6 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
               {showAll ? "Show fewer actions" : "Show all " + actions.length + " actions"}<ChevronDown size={16} aria-hidden="true" />
             </button>
           )}
-          {actions.length === 0 && <p className="ad-empty">You’re all caught up.</p>}
         </Panel>
 
         <Panel

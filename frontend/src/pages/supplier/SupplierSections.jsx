@@ -15,6 +15,13 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const submittedOffers = data.offers.filter((o) => o.status === "Submitted");
   const pendingPayments = data.payments.filter((p) => p.status === "Pending");
   const nextRequest = openRequests[0];
+  const openRequestRow = (r) => [
+    <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
+    r.warehouseName,
+    r.items.map((i) => `${i.materialCode} (${money(i.targetUnitPrice)})`).join(" · "),
+    dateOf(r.closingDate),
+    <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>,
+  ];
 
   const kpis = [
     ["Open company requests", openRequests.length, PackageSearch, "requests"],
@@ -85,13 +92,14 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           <DataTable
             headers={["Request", "Receiving warehouse", "Materials & Target price", "Closing date", "Action"]}
             rowKeys={openRequests.map((r) => r.id)}
-            rows={openRequests.map((r) => [
-              <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
-              r.warehouseName,
-              r.items.map((i) => `${i.materialCode} (${money(i.targetUnitPrice)})`).join(" · "),
-              dateOf(r.closingDate),
-              <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>,
-            ])}
+            rows={openRequests.map(openRequestRow)}
+            settle={{
+              rowOf: (id) => {
+                const request = data.companyRequests.find((r) => r.id === id);
+                return request && !request.canSubmitOffer ? openRequestRow(request) : null;
+              },
+              note: "Offer submitted",
+            }}
             empty="No open company material requests right now."
           />
         </Panel>

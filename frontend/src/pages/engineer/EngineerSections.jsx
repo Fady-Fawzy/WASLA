@@ -6,6 +6,7 @@ import {
   FileText, ListChecks, Mail, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
+import ActionList from "../../components/ActionList";
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
@@ -65,11 +66,27 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
     ["Pending material requests", pendingRequests.length, Boxes, "materials"],
   ];
 
+  const actionOf = {
+    tasks: (item) => ({ label: "Overdue supervised task", subtitle: `PR-${item.projectId} · Due ${dateOf(item.deadlineDate)}`, Icon: ListChecks, title: item.title ?? item.name ?? item.description }),
+    inspections: (item) => ({ label: "Scheduled site inspection", subtitle: `${item.location} · ${dateOf(item.date)}`, Icon: CalendarDays, title: item.title ?? item.name ?? item.description }),
+    materialRequests: (item) => ({ label: "Material request pending review", subtitle: `PR-${item.projectId} · Needed ${dateOf(item.neededByDate)}`, Icon: Boxes, title: item.displayRef }),
+  };
+  const toAction = (kind, item) => ({ key: kind + "-" + item.id, kind, item, ...actionOf[kind](item) });
   const actions = [
-    ...overdueTasks.map((item) => ["tasks", item, "Overdue supervised task", `PR-${item.projectId} · Due ${dateOf(item.deadlineDate)}`, ListChecks]),
-    ...upcomingInspections.map((item) => ["inspections", item, "Scheduled site inspection", `${item.location} · ${dateOf(item.date)}`, CalendarDays]),
-    ...pendingRequests.map((item) => ["materialRequests", { ...item, title: item.displayRef }, "Material request pending review", `PR-${item.projectId} · Needed ${dateOf(item.neededByDate)}`, Boxes]),
+    ...overdueTasks.map((item) => toAction("tasks", item)),
+    ...upcomingInspections.map((item) => toAction("inspections", item)),
+    ...pendingRequests.map((item) => toAction("materialRequests", item)),
   ];
+  const stillWaiting = {
+    tasks: (item) => item.isOverdue,
+    inspections: (item) => item.status !== "Completed",
+    materialRequests: (item) => item.status === "Pending",
+  };
+  const collection = { tasks: data.tasks, inspections: data.inspections, materialRequests: data.materialRequests };
+  const resolvedAction = (entry) => {
+    const current = collection[entry.kind]?.find((item) => item.id === entry.item.id);
+    return current && !stillWaiting[entry.kind](current) ? toAction(entry.kind, current) : null;
+  };
   const shownActions = showAll ? actions : actions.slice(0, 3);
 
   return (
@@ -124,19 +141,18 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
         <Panel
           title="Priority field actions"
           className="en-pending"
-          extra={<span className="en-action-count">{actions.length}</span>}
+          extra={<span className="en-action-count"><AnimatedNumber value={actions.length} /></span>}
         >
-          <ul className="en-action-list" id="engineer-priority-actions">
-            {shownActions.map(([kind, item, label, subtitle, Icon]) => (
-              <li key={kind + "-" + item.id}>
-                <button type="button" onClick={() => open(kind, item.id)}>
-                  <span className="en-action-icon"><Icon size={18} aria-hidden="true" /></span>
-                  <span><small>{label}</small><strong>{item.title ?? item.name ?? item.description}</strong><small>{subtitle}</small></span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ActionList
+            id="engineer-priority-actions"
+            className="en-action-list"
+            iconClassName="en-action-icon"
+            items={shownActions}
+            open={open}
+            resolvedOf={resolvedAction}
+            statusOf={(item) => item.status}
+            empty="No urgent field actions right now."
+          />
           {actions.length > 3 && (
             <button
               className="en-expand-actions"
@@ -149,7 +165,6 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
               <ChevronDown size={16} aria-hidden="true" />
             </button>
           )}
-          {actions.length === 0 && <p className="ad-empty">No urgent field actions right now.</p>}
         </Panel>
 
         <Panel

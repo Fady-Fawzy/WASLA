@@ -1,5 +1,5 @@
 // This page connects schema-aligned Worker routes, auth/API gating, navigation and state.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
   ChevronsLeft, LayoutDashboard, ListChecks, Mail, Settings, UserRound,
@@ -10,7 +10,7 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, OpenLink, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
@@ -40,6 +40,7 @@ const destinations = navigation.flatMap(([, items]) => items);
 const pathFor = (section) => "/worker" + (destinations.find(([id]) => id === section)?.[2] ?? "");
 
 function Navigation({ close, collapsed, toggle }) {
+  const markerId = useId() + "-marker";
   return (
     <div className="ws-portal-nav-wrap">
       <WorkspaceBrand role="Worker" home="/worker" close={close} />
@@ -49,7 +50,12 @@ function Navigation({ close, collapsed, toggle }) {
             <span>{group}</span>
             {links.map(([section, label, , Icon]) => (
               <NavLink key={section} to={pathFor(section)} end onClick={close} title={collapsed ? label : undefined}>
-                <Icon size={18} aria-hidden="true" /><span>{label}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && <NavMarker id={markerId} />}
+                    <Icon size={18} aria-hidden="true" /><span>{label}</span>
+                  </>
+                )}
               </NavLink>
             ))}
           </div>

@@ -1,10 +1,12 @@
 // This panel brings the schema-aligned admin approval queues into one review list.
 import { useSearchParams } from "react-router";
 import { useId, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeftRight,
   ArrowRight,
   Building2,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -19,7 +21,9 @@ import {
 import { daysBetweenIsoDates } from "../../utils/dateFormat";
 import { day, kinds } from "./demoData";
 import { dateText, material, pending, reviewOrder } from "./operations";
-import { Badge, Select } from "../../components/DashboardUI";
+import { AllClear, AnimatedNumber, Badge, Select, StepTransition, useAnyDialogOpen } from "../../components/DashboardUI";
+import { useJustCleared, useSettlingRows } from "../../hooks/useSettlingRows";
+import { DURATION, INSTANT, enter, leave } from "../../utils/motion";
 
 const icons = {
   work: Building2,
@@ -66,6 +70,18 @@ export function ReviewQueue({ records, open, compact = false }) {
   const last = Math.max(0, Math.ceil(rows.length / limit) - 1);
   const current = Math.min(page, last);
   const start = current * limit;
+  const reduced = useReducedMotion();
+  const dialogOpen = useAnyDialogOpen();
+  // A request decided in the drawer stays in its row, stamped with the decision, until the drawer closes.
+  const visible = useSettlingRows(rows.slice(start, start + limit), {
+    keyOf: (r) => r.id,
+    resolvedOf: (r) => {
+      const now = records.find((item) => item.id === r.id);
+      return now && pending(r) && !pending(now) ? now : null;
+    },
+    hold: dialogOpen,
+  });
+  const queueCleared = useJustCleared(activeFilters ? 1 : visible.length);
 
   return (
     <section className="ad-panel ad-queue" id="decisions" tabIndex={-1}>
@@ -79,7 +95,9 @@ export function ReviewQueue({ records, open, compact = false }) {
             <p>Highest priority first, then longest waiting.</p>
           </div>
         </div>
-        <span className="ad-count">{records.filter(pending).length} pending</span>
+        <span className="ad-count">
+          <AnimatedNumber value={records.filter(pending).length} /> pending
+        </span>
       </header>
       <button
         type="button"
@@ -113,7 +131,7 @@ export function ReviewQueue({ records, open, compact = false }) {
           <Flag size={14} aria-hidden="true" /> High priority
         </button>
       </div>
-      {!!rows.length && (
+      {!!visible.length && (
         <div className="ad-queue-labels">
           <span>Request / Reference</span>
           <span>Requester or entity</span>
@@ -122,12 +140,24 @@ export function ReviewQueue({ records, open, compact = false }) {
           <span />
         </div>
       )}
-      {rows.slice(start, start + limit).map((r) => {
+      <StepTransition stepKey={"page-" + current} index={current} className="ad-queue-page">
+      <AnimatePresence initial={false} mode="popLayout">
+      {visible.map(({ row: r, settled }) => {
         const actionLabel = pending(r) ? reviewLabels[r.kind] ?? "Review" : "View details";
         const Icon = icons[r.kind] ?? ClipboardCheck;
         const days = daysBetweenIsoDates(r.date, day());
         return (
-          <div key={r.id} className="ad-review-row" data-urgent={pending(r) && r.priority === "High"}>
+          <motion.div
+            key={r.id}
+            layout={reduced ? false : "position"}
+            className="ad-review-row"
+            data-urgent={pending(r) && r.priority === "High"}
+            data-settled={settled || undefined}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: reduced ? INSTANT : enter(DURATION.base) }}
+            exit={{ opacity: 0, transition: reduced ? INSTANT : leave(settled ? DURATION.slow : DURATION.fast) }}
+            transition={reduced ? INSTANT : enter(DURATION.slow)}
+          >
             <div className="ad-request">
               <span className={"ad-request-icon " + r.kind}>
                 <Icon size={18} aria-hidden="true" />
@@ -148,26 +178,38 @@ export function ReviewQueue({ records, open, compact = false }) {
             <span>
               <Badge>{pending(r) ? r.priority : r.status}</Badge>
             </span>
-            <button
-              type="button"
-              className="ad-review-btn"
-              onClick={() =>
-                open(
-                  "record",
-                  r.id,
-                  rows.map((row) => row.id),
-                )
-              }
-              aria-label={`${actionLabel} · ${r.id}`}
-            >
-              {actionLabel} <ArrowRight size={14} aria-hidden="true" />
-            </button>
-          </div>
+            {settled ? (
+              <span className="ad-settled-note">
+                <Check size={14} aria-hidden="true" /> Decision recorded
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ad-review-btn"
+                onClick={() =>
+                  open(
+                    "record",
+                    r.id,
+                    rows.map((row) => row.id),
+                  )
+                }
+                aria-label={`${actionLabel} · ${r.id}`}
+              >
+                {actionLabel} <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </motion.div>
         );
       })}
-      {!rows.length && (
+      </AnimatePresence>
+      </StepTransition>
+      {!visible.length && (
         <div className="ad-empty">
-          <p>{activeFilters ? "No requests match these filters." : "You’re up to date. No requests need your decision."}</p>
+          {activeFilters ? (
+            <p>No requests match these filters.</p>
+          ) : (
+            <AllClear cleared={queueCleared} className="">You’re up to date. No requests need your decision.</AllClear>
+          )}
           {activeFilters > 0 && (
             <button type="button" className="ad-link" onClick={() => {
               const next = new URLSearchParams(params);

@@ -8,7 +8,7 @@ import {
 import sitePhoto from "../../assets/construction-sunset.webp";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, Panel } from "../../components/DashboardUI";
+import { Dialog, NavMarker, Panel } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
@@ -47,7 +47,7 @@ import { Details } from "./Details";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
-import { DURATION, enter, leave } from "../../utils/motion";
+import { DURATION, enter, leave, markLanding } from "../../utils/motion";
 import "../../styles/dashboardTokens.css";
 import adminStyles from "./admin.css?inline";
 import overviewStyles from "./overview.css?inline";
@@ -72,6 +72,7 @@ function Sidebar({ profile, current, done }) {
             return (
               <div key={group} className="ad-nav-main">
                 <Link to="/admin" aria-current={current === "Overview" ? "page" : undefined} onClick={done}>
+                  {current === "Overview" && <NavMarker id={uid + "-marker"} />}
                   <Icon size={18} aria-hidden="true" />
                   Overview
                 </Link>
@@ -114,6 +115,7 @@ function Sidebar({ profile, current, done }) {
                         aria-current={label === current ? "page" : undefined}
                         onClick={done}
                       >
+                        {label === current && <NavMarker id={uid + "-marker"} />}
                         {label}
                       </Link>
                     ))}
@@ -343,6 +345,7 @@ function AdminPreviewShell({ auth }) {
       if (target) {
         target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
         target.focus({ preventScroll: true });
+        markLanding(target);
       }
     });
   }

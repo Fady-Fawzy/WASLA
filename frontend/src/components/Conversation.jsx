@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { EASE_OUT, staggerDelay } from "../utils/motion";
 import { Mail, SendHorizontal, Sparkles } from "lucide-react";
-import { Panel, Select, TabButton } from "./DashboardUI";
+import { Panel, Select, TabButton, nudgeInvalidField } from "./DashboardUI";
 import { formatDateTime } from "../utils/dateFormat";
 import "./Conversation.css";
 
@@ -100,12 +100,26 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
     setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
   }, [thread.title, thread.subject]);
 
+  const inboundOffset = typeof document !== "undefined" && document.documentElement.dir === "rtl" ? 16 : -16;
+  // Messages already in the thread (including ones hidden by the Sent / Received filter) are not "new".
+  const knownIds = useRef({ threadId: thread.id, ids: new Set((thread.messages ?? []).map((item) => item.id)) });
+  if (knownIds.current.threadId !== thread.id) {
+    knownIds.current = { threadId: thread.id, ids: new Set((thread.messages ?? []).map((item) => item.id)) };
+  }
+  useEffect(() => {
+    for (const item of thread.messages ?? []) knownIds.current.ids.add(item.id);
+  });
   const messages = (thread.messages ?? []).filter((item) => view === "All" || item.receive === (view === "Received"));
 
+  // Opening a thread jumps to the latest message; a new message in the open thread is followed smoothly.
+  const scrolledThread = useRef(null);
   useEffect(() => {
     const el = stageRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.id, messages.length]);
+    if (!el) return;
+    const sameThread = scrolledThread.current === thread.id;
+    scrolledThread.current = thread.id;
+    el.scrollTo({ top: el.scrollHeight, behavior: sameThread && !reduced ? "smooth" : "auto" });
+  }, [thread.id, messages.length, reduced]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -163,8 +177,17 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
             <motion.li
               key={item.id}
               data-sent={!item.receive}
-              initial={reduced ? false : { opacity: 0, y: 10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              // Your messages rise from the compose bar; replies come in from the other person's side.
+              initial={
+                reduced
+                  ? false
+                  : staggerRef.current || knownIds.current.ids.has(item.id)
+                    ? { opacity: 0, y: 6, x: 0, scale: 1 }
+                    : item.receive
+                      ? { opacity: 0, y: 0, x: inboundOffset, scale: 1 }
+                      : { opacity: 0, y: 28, x: 0, scale: 0.94 }
+              }
+              animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
               transition={
                 reduced
                   ? { duration: 0 }
@@ -187,7 +210,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
         {!messages.length && <p className="ad-empty ws-chat-empty">No messages in this view.</p>}
       </div>
 
-      <form className="cl-compose" onSubmit={handleSubmit}>
+      <form className="cl-compose" onSubmit={handleSubmit} onInvalidCapture={(event) => nudgeInvalidField(event.target)}>
         <div className="ws-compose-subject">
           <label htmlFor={"subject-" + thread.id}>Subject</label>
           <input

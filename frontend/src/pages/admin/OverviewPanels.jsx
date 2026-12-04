@@ -29,7 +29,7 @@ import {
   siteName,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -217,6 +217,8 @@ const inventoryTabs = ["Stock balances", "Material requests", "Transfers"];
 export function Inventory({ db, open, initialTab = "Stock balances" }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState(inventoryTabs.includes(initialTab) ? initialTab : "Stock balances");
+  // A dispatch or receipt confirmed in the drawer is counted here once the drawer closes, so the move is seen.
+  const dialogOpen = useAnyDialogOpen();
   return (
     <Panel title="Inventory & materials" icon={Boxes} id="inventory">
       <div className="ad-tabs" role="group" aria-label="Inventory views">
@@ -241,6 +243,7 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
             "Consumed",
             "Available / Remaining",
           ]}
+          rowKeys={db.stocks.map((s) => s.site + ":" + s.code)}
           rows={db.stocks.map((s) => {
             const mat = material(s.code);
             const isWarehouse = s.site === warehouse;
@@ -250,7 +253,7 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
               mat?.unit ?? "—",
               isWarehouse ? "—" : s.allocated,
               isWarehouse ? "—" : s.consumed,
-              available(s),
+              <AnimatedNumber value={available(s)} delta unit={mat?.unit ?? ""} hold={dialogOpen} />,
             ];
           })}
         />

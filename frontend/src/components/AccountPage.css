@@ -141,3 +141,34 @@
   .acct-footer > span:not(:empty) { width: 100%; }
   .acct-status:not(:empty) { display: block; margin: 10px 0 0; }
 }
+
+/* Edited fields keep a copper edge until saved or discarded, so the person can see what will change. */
+.acct-page .acct-field :is(input, textarea) { transition: border-color var(--dur-fast) ease, box-shadow var(--dur-base) ease; }
+.acct-page .acct-field[data-edited] :is(input, textarea),
+.acct-page .acct-photo-row[data-edited] .acct-photo {
+  border-color: var(--copper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--copper) 40%, transparent);
+}
+.acct-page .acct-field[data-saved] :is(input, textarea),
+.acct-page .acct-photo-row[data-saved] .acct-photo {
+  border-color: var(--success-border);
+  box-shadow: 0 0 0 3px var(--success-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* After a save the written fields glow green once and fade back. */
+  .acct-page .acct-field[data-saved] :is(input, textarea),
+  .acct-page .acct-photo-row[data-saved] .acct-photo {
+    animation: acct-field-saved 1600ms var(--ease-out) forwards;
+  }
+  @keyframes acct-field-saved {
+    0%, 55% { border-color: var(--success-border); box-shadow: 0 0 0 3px var(--success-bg); }
+    100% { border-color: var(--control-border); box-shadow: 0 0 0 0 transparent; }
+  }
+  /* On phones the save bar docks above the navigation when there is something to save. */
+  @media (max-width: 650px) {
+    .acct-footer[data-dirty="true"] { animation: acct-footer-dock var(--dur-base) var(--ease-out); }
+    @keyframes acct-footer-dock {
+      from { transform: translateY(14px); opacity: 0.4; }
+    }
+  }
+}

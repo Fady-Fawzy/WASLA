@@ -1,9 +1,10 @@
 // These small controls keep the dashboard panels and lists consistent.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
-import { DURATION, INSTANT, enter, leave } from "../utils/motion";
+import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
+import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
 import "./DashboardUI.css";
 
 export function PortalNotice({ message, onDismiss }) {
@@ -46,6 +47,24 @@ export function PortalNotice({ message, onDismiss }) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * Empty state for a work queue. When `cleared` (the person just emptied it), a check draws itself once:
+ * the only acknowledgement that the last item is done, never shown for a queue that was empty on arrival.
+ */
+export function AllClear({ cleared, children, as: Tag = "p", className = "ad-empty" }) {
+  return (
+    <Tag className={className + " ws-all-clear"} data-cleared={cleared || undefined}>
+      {cleared && (
+        <svg className="ws-all-clear-check" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" pathLength="1" />
+          <path d="M7.5 12.5l3 3 6-6.5" pathLength="1" />
+        </svg>
+      )}
+      {children}
+    </Tag>
   );
 }
 
@@ -105,7 +124,11 @@ export function Panel({ id, title, icon: Icon, extra, children, className = "" }
     </section>
   );
 }
-export function Badge({ children }) {
+export function Badge({ children, stamp = false }) {
+  // A badge that changes value in place (Pending → Approved) is re-stamped so the change is seen;
+  // `stamp` does the same for a badge that appears because something was just decided.
+  const firstValue = useRef(children);
+  const changed = stamp || firstValue.current !== children;
   const tone = ["Rejected", "Cancelled", "Inactive", "Urgent"].includes(children)
     ? "red"
     : ["High", "On hold", "Open", "Pending", "Scheduled", "Submitted", "Dispatched"].includes(children)
@@ -124,7 +147,11 @@ export function Badge({ children }) {
         ].includes(children)
         ? "green"
         : "gray";
-  return <span className={"ad-badge " + tone}>{children}</span>;
+  return (
+    <span key={changed ? String(children) : "initial"} className={"ad-badge " + tone} data-changed={changed || undefined}>
+      {children}
+    </span>
+  );
 }
 export function Select({
   id,
@@ -489,8 +516,30 @@ export function Select({
   );
 }
 // Consumers can provide durable domain IDs; legacy cell-array consumers retain their existing API.
-export function DataTable({ headers, rows, rowKeys, empty = "No matching records." }) {
-  if (!rows.length) return <p className="ad-empty">{empty}</p>;
+// With rowKeys, rows created from a form are pointed at once the form closes. With `settle`, a row that
+// leaves because it was acted on stays, showing its new state, until the person can see it go:
+//   settle = { rowOf(key) → cells for the record's current state, or null if it left for another reason,
+//              note: text shown in place of the last cell while it settles }
+export function DataTable({ headers, rows, rowKeys, empty = "No matching records.", settle }) {
+  const reduced = useReducedMotion();
+  const dialogOpen = useAnyDialogOpen();
+  const keyed = Boolean(rowKeys);
+  const items = rows.map((cells, i) => ({ key: rowKeys?.[i] ?? i, cells }));
+  const visible = useSettlingRows(items, {
+    keyOf: (item) => item.key,
+    resolvedOf: (item) => {
+      if (!keyed || !settle) return null;
+      const cells = settle.rowOf(item.key);
+      return cells ? { key: item.key, cells } : null;
+    },
+    hold: dialogOpen,
+  });
+  const fresh = useFreshKeys(
+    items.map((item) => item.key),
+    { enabled: keyed, hold: dialogOpen },
+  );
+
+  if (!visible.length) return <p className="ad-empty">{empty}</p>;
   return (
     <div className="ad-table-wrap" role="region" aria-label={headers.join(", ")} tabIndex={0}>
       <table role="table">
@@ -504,16 +553,37 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {rows.map((row, i) => (
-            <tr key={rowKeys?.[i] ?? i} role="row">
-              {row.map((value, j) => (
-                <td key={j} role="cell">
-                  <span className="ad-cell-label" aria-hidden="true">{headers[j]}</span>
-                  <div className="ad-cell-value">{displayValue(value)}</div>
-                </td>
-              ))}
-            </tr>
-          ))}
+          <AnimatePresence initial={false}>
+            {visible.map(({ row: item, settled }) => (
+              <motion.tr
+                key={item.key}
+                role="row"
+                layout={keyed && !reduced ? "position" : false}
+                data-settled={settled || undefined}
+                data-fresh={fresh.has(item.key) || undefined}
+                inert={settled || undefined}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: reduced ? INSTANT : enter(DURATION.base) }}
+                exit={{ opacity: 0, transition: reduced || !keyed ? INSTANT : leave(settled ? DURATION.slow : DURATION.fast) }}
+                transition={reduced ? INSTANT : enter(DURATION.slow)}
+              >
+                {item.cells.map((value, j) => (
+                  <td key={j} role="cell">
+                    <span className="ad-cell-label" aria-hidden="true">{headers[j]}</span>
+                    <div className="ad-cell-value">
+                      {settled && settle?.note && j === item.cells.length - 1 ? (
+                        <span className="ws-settled-note">
+                          <Check size={14} aria-hidden="true" /> {settle.note}
+                        </span>
+                      ) : (
+                        displayValue(value)
+                      )}
+                    </div>
+                  </td>
+                ))}
+              </motion.tr>
+            ))}
+          </AnimatePresence>
         </tbody>
       </table>
     </div>
@@ -564,22 +634,35 @@ export function Facts({ values, textKeys = [] }) {
     </dl>
   );
 }
-export function AnimatedNumber({ value }) {
+const decimalsOf = (n) => (String(n).split(".")[1] ?? "").length;
+
+// Numbers arrive settled; they only count when the value actually changes, and briefly show which way it went.
+// delta: also show the amount that moved ("−12 t") next to the number while it settles.
+// hold:  keep showing the old value while true (a drawer is open over it), then count once it is visible again.
+export function AnimatedNumber({ value, delta = false, unit = "", suffix = "", hold = false }) {
   const reduced = useReducedMotion();
   const isNumeric = typeof value === "number" && Number.isFinite(value);
-  const [display, setDisplay] = useState(() => (isNumeric && !reduced ? 0 : value));
-  const prevRef = useRef(isNumeric && !reduced ? 0 : value);
+  const [display, setDisplay] = useState(value);
+  const [trend, setTrend] = useState(null);
+  const prevRef = useRef(value);
 
   useEffect(() => {
-    if (!isNumeric || reduced) {
+    if (hold) return undefined;
+    if (!isNumeric || typeof prevRef.current !== "number") {
       prevRef.current = value;
       setDisplay(value);
       return undefined;
     }
-    const startValue = typeof prevRef.current === "number" ? prevRef.current : 0;
+    const startValue = prevRef.current;
     const endValue = value;
     prevRef.current = endValue;
     if (startValue === endValue) {
+      setDisplay(endValue);
+      return undefined;
+    }
+    const places = Math.min(3, Math.max(decimalsOf(startValue), decimalsOf(endValue)));
+    setTrend({ dir: endValue > startValue ? "up" : "down", by: Number((endValue - startValue).toFixed(places)) });
+    if (reduced) {
       setDisplay(endValue);
       return undefined;
     }
@@ -589,21 +672,73 @@ export function AnimatedNumber({ value }) {
     const tick = (now) => {
       const progress = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(startValue + (endValue - startValue) * eased));
+      setDisplay(progress < 1 ? Number((startValue + (endValue - startValue) * eased).toFixed(places)) : endValue);
       if (progress < 1) frameId = requestAnimationFrame(tick);
     };
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [value, isNumeric, reduced]);
+  }, [value, isNumeric, reduced, hold]);
 
-  return <>{isNumeric ? display : value}</>;
+  useEffect(() => {
+    if (!trend) return undefined;
+    const timer = window.setTimeout(() => setTrend(null), delta ? 2400 : 1400);
+    return () => window.clearTimeout(timer);
+  }, [trend, delta]);
+
+  if (!isNumeric) return <>{value}{suffix}</>;
+  return (
+    <>
+      <span className="ws-number" data-trend={trend?.dir}>
+        {display}
+      </span>
+      {suffix}
+      {delta && trend && (
+        <span className="ws-number-delta" data-trend={trend.dir} key={trend.by + ":" + value}>
+          {(trend.by > 0 ? "+" : "−") + Math.abs(trend.by) + (unit ? " " + unit : "")}
+        </span>
+      )}
+    </>
+  );
 }
 
+// Bars load settled. When progress is recorded, the new stretch of work is marked until it is read,
+// and reaching 100% plays the one completion moment in the product.
 export function Progress({ value, label = "Project completion", instant = false }) {
   const reduced = useReducedMotion();
   const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+  const prevRef = useRef(clamped);
+  // A live preview (instant) keeps marking the change against the saved value until the form is sent.
+  const baselineRef = useRef(clamped);
+  const [gain, setGain] = useState(null);
+  const [toppedOut, setToppedOut] = useState(false);
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = clamped;
+    if (prev === clamped) return;
+    setGain((current) => {
+      const from = instant ? baselineRef.current : current ? Math.min(current.from, prev) : prev;
+      return clamped > from ? { from, to: clamped, held: instant } : null;
+    });
+    // Celebrate the recorded value only, never a preview that has not been saved yet.
+    if (clamped >= 100 && prev < 100 && !instant) setToppedOut(true);
+    else if (clamped < 100) setToppedOut(false);
+  }, [clamped, instant]);
+
+  useEffect(() => {
+    if (!gain || gain.held) return undefined;
+    const timer = window.setTimeout(() => setGain(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [gain]);
+
+  useEffect(() => {
+    if (!toppedOut) return undefined;
+    const timer = window.setTimeout(() => setToppedOut(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [toppedOut]);
+
   return (
-    <div className="ad-progress">
+    <div className="ad-progress" data-topped-out={toppedOut || undefined}>
       <div
         className="ws-progress-track"
         role="progressbar"
@@ -615,7 +750,7 @@ export function Progress({ value, label = "Project completion", instant = false 
         <motion.div
           className="ws-progress-fill"
           data-complete={clamped >= 100}
-          initial={reduced || instant ? false : { width: 0 }}
+          initial={false}
           animate={{ width: `${clamped}%` }}
           transition={
             reduced
@@ -625,17 +760,259 @@ export function Progress({ value, label = "Project completion", instant = false 
                 : enter(DURATION.emphasis)
           }
         />
+        <AnimatePresence>
+          {gain && (
+            <motion.span
+              key="gain"
+              className="ws-progress-gain"
+              aria-hidden="true"
+              style={{ insetInlineStart: `${gain.from}%`, width: `${gain.to - gain.from}%` }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: reduced ? INSTANT : enter(DURATION.slow, instant ? 0 : 0.25) }}
+              exit={{ opacity: 0, transition: reduced ? INSTANT : leave(DURATION.page) }}
+            />
+          )}
+        </AnimatePresence>
       </div>
-      <span>{clamped}%</span>
+      <span>
+        {clamped}%
+        {gain && <small className="ws-progress-gain-label">+{Math.round((gain.to - gain.from) * 10) / 10}</small>}
+      </span>
     </div>
   );
 }
 const dialogStack = [];
+const dialogListeners = new Set();
+function notifyDialogs() {
+  for (const listener of dialogListeners) listener();
+}
+function subscribeDialogs(listener) {
+  dialogListeners.add(listener);
+  return () => dialogListeners.delete(listener);
+}
+
+/** True while any WASLA dialog or drawer covers the page, so lists can hold changes until they are visible. */
+export function useAnyDialogOpen() {
+  return useSyncExternalStore(subscribeDialogs, () => dialogStack.length > 0, () => false);
+}
+
+const prefersReducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+/** +1 when a drawer leaves toward the physical right, -1 toward the left (navigation drawers and RTL flip it). */
+function drawerSide(el) {
+  const rtl = getComputedStyle(el).direction === "rtl";
+  const isNav = Boolean(el.querySelector(":scope > .ws-portal-mobile-nav, :scope > .cl-mobile-nav, :scope > .ad-mobile-nav"));
+  return (isNav ? -1 : 1) * (rtl ? -1 : 1);
+}
+
+// Mirrors the CSS entrance in reverse, quicker and ease-in, so closing reads as the same panel going back.
+// After a swipe, the drawer carries on from where the finger let go and leaves the screen.
+function playDialogExit(el, fromX = 0) {
+  if (prefersReducedMotion() || typeof el.animate !== "function") return null;
+  const side = drawerSide(el);
+  const isDrawer = el.classList.contains("ad-drawer");
+  const swiped = isDrawer && fromX !== 0;
+  const frames = isDrawer
+    ? [
+        { transform: `translateX(${fromX}px)`, opacity: 1 },
+        { transform: `translateX(${swiped ? side * el.offsetWidth : side * 24}px)`, opacity: swiped ? 1 : 0 },
+      ]
+    : [{ transform: "none", opacity: 1 }, { transform: "scale(0.985)", opacity: 0 }];
+  const timing = { duration: DURATION.fast * 1000, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" };
+  try {
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, pseudoElement: "::backdrop" });
+  } catch {
+    // Older engines cannot animate ::backdrop; the panel still animates and the backdrop simply disappears.
+  }
+  return el.animate(frames, timing);
+}
+
+// The browser refuses an invalid form field by moving focus to it; a short side-to-side shake says "not this".
+export function nudgeInvalidField(field) {
+  if (prefersReducedMotion() || typeof field.animate !== "function") return;
+  const target = field.closest("label") ?? field;
+  target.animate(
+    [
+      { transform: "none" },
+      { transform: "translateX(-5px)" },
+      { transform: "translateX(4px)" },
+      { transform: "translateX(-2px)" },
+      { transform: "none" },
+    ],
+    { duration: 320, easing: "ease-out" },
+  );
+}
+
+/**
+ * Sliding marker for the current page in a sidebar. Render it inside the active link only; with one id per
+ * sidebar it glides from the page you left to the page you opened.
+ */
+export function NavMarker({ id }) {
+  const reduced = useReducedMotion();
+  return (
+    <motion.span
+      layoutId={id}
+      className="ws-nav-marker"
+      aria-hidden="true"
+      transition={reduced ? INSTANT : enter(DURATION.slow)}
+    />
+  );
+}
+
+/**
+ * Content that steps through a sequence (next / previous record, page 2 → 3). The old step leaves the way you
+ * came from and the new one arrives from the direction you moved, so you always know which way you went.
+ */
+export function StepTransition({ stepKey, index, children, className }) {
+  const reduced = useReducedMotion();
+  const [step, setStep] = useState({ key: stepKey, index, direction: 0 });
+  let direction = step.direction;
+  if (step.key !== stepKey) {
+    direction = index > step.index ? 1 : index < step.index ? -1 : 0;
+    setStep({ key: stepKey, index, direction });
+  }
+  const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+  const distance = (rtl ? -1 : 1) * 28;
+  return (
+    <AnimatePresence mode="wait" initial={false} custom={direction}>
+      <motion.div
+        key={stepKey}
+        className={className}
+        custom={direction}
+        variants={{
+          enter: (dir) => ({ opacity: 0, x: reduced ? 0 : dir * distance }),
+          center: { opacity: 1, x: 0 },
+          exit: (dir) => ({ opacity: 0, x: reduced ? 0 : dir * -distance }),
+        }}
+        initial="enter"
+        animate="center"
+        exit="exit"
+        transition={reduced ? INSTANT : { duration: DURATION.base, ease: EASE_OUT }}
+      >
+        {children}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
 
 export function Dialog({ title, close, children, drawer = false, compact = false, customHeader = false }) {
   const ref = useRef(null);
   const closeRef = useRef(close);
   closeRef.current = close;
+  const closingRef = useRef(false);
+
+  // Every person-initiated close (X, Escape, backdrop) plays the exit first, then hands over to the parent.
+  function requestClose(fromX = 0) {
+    const el = ref.current;
+    if (closingRef.current) return;
+    const exit = el ? playDialogExit(el, typeof fromX === "number" ? fromX : 0) : null;
+    if (el) el.style.transform = "";
+    if (!exit) {
+      closeRef.current?.();
+      return;
+    }
+    closingRef.current = true;
+    // A hidden tab draws no frames, so the exit may never finish; the close must not wait on it.
+    const fallback = new Promise((resolve) => setTimeout(resolve, 700));
+    Promise.race([exit.finished.catch(() => {}), fallback])
+      .then(() => {
+        closeRef.current?.();
+        // If the parent kept the dialog open, bring it back instead of leaving it invisible.
+        requestAnimationFrame(() => {
+          closingRef.current = false;
+          if (!el.isConnected) return;
+          el.getAnimations({ subtree: true })
+            .filter((animation) => animation.effect?.target === el)
+            .forEach((animation) => animation.cancel());
+        });
+      });
+  }
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+
+  // A refused submit shakes each field the browser flagged, inside this dialog only.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const onInvalid = (event) => nudgeInvalidField(event.target);
+    el.addEventListener("invalid", onInvalid, true);
+    return () => el.removeEventListener("invalid", onInvalid, true);
+  }, []);
+
+  // On touch screens a drawer follows the finger toward the edge it came from; let go past a third of its
+  // width (or flick) and it leaves, otherwise it settles back. Vertical scrolling and inner scrollers win.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !drawer) return undefined;
+    let start = null;
+    let tracking = false;
+    let dx = 0;
+    let side = 1;
+    let last = { x: 0, t: 0 };
+    let velocity = 0;
+
+    const reset = () => {
+      start = null;
+      tracking = false;
+      dx = 0;
+      velocity = 0;
+    };
+    const onDown = (event) => {
+      if (event.pointerType !== "touch" || closingRef.current || dialogStack.at(-1)?.el !== el) return;
+      if (event.target.closest?.("input, textarea, select, .ad-table-wrap, [data-no-swipe]")) return;
+      start = { x: event.clientX, y: event.clientY };
+      last = { x: event.clientX, t: event.timeStamp };
+      side = drawerSide(el);
+    };
+    const onMove = (event) => {
+      if (!start) return;
+      const mx = event.clientX - start.x;
+      const my = event.clientY - start.y;
+      if (!tracking) {
+        if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        if (Math.abs(my) > Math.abs(mx) || Math.sign(mx) !== side) {
+          reset();
+          return;
+        }
+        tracking = true;
+      }
+      dx = side > 0 ? Math.max(0, mx) : Math.min(0, mx);
+      const dt = Math.max(1, event.timeStamp - last.t);
+      velocity = (event.clientX - last.x) / dt;
+      last = { x: event.clientX, t: event.timeStamp };
+      el.style.transform = `translateX(${dx}px)`;
+    };
+    const onEnd = (event) => {
+      if (!start) return;
+      const wasTracking = tracking;
+      const travelled = dx;
+      const flick = velocity * side > 0.5 && Math.abs(travelled) > 40;
+      reset();
+      if (!wasTracking) return;
+      if (event.type !== "pointercancel" && (Math.abs(travelled) > el.offsetWidth / 3 || flick)) {
+        requestCloseRef.current(travelled);
+        return;
+      }
+      el.style.transform = "";
+      if (!prefersReducedMotion() && typeof el.animate === "function") {
+        el.animate([{ transform: `translateX(${travelled}px)` }, { transform: "none" }], {
+          duration: DURATION.slow * 1000,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        });
+      }
+    };
+
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onEnd);
+    el.addEventListener("pointercancel", onEnd);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onEnd);
+      el.removeEventListener("pointercancel", onEnd);
+    };
+  }, [drawer]);
 
   useEffect(() => {
     const el = ref.current;
@@ -650,6 +1027,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
     const entry = { el, closeRef };
     let closingFromEffect = false;
     dialogStack.push(entry);
+    notifyDialogs();
 
     if (!el.open) el.showModal();
     if (document.activeElement === el) {
@@ -663,7 +1041,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       event.preventDefault();
       if (dialogStack.at(-1)?.el !== el) return;
       cancelHandled = true;
-      closeRef.current?.();
+      requestCloseRef.current();
       requestAnimationFrame(() => {
         cancelHandled = false;
       });
@@ -691,6 +1069,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       el.removeEventListener("close", handleNativeClose);
       const idx = dialogStack.lastIndexOf(entry);
       if (idx >= 0) dialogStack.splice(idx, 1);
+      notifyDialogs();
       if (el.open) el.close();
       if (!document.querySelector("dialog[open]")) {
         document.documentElement.classList.remove("ws-dialog-open");
@@ -733,7 +1112,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
           const b = e.currentTarget.getBoundingClientRect();
           if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) {
             e.stopPropagation();
-            closeRef.current?.();
+            requestClose(0);
           }
         }
       }}
@@ -741,7 +1120,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       {!customHeader && (
         <header className="ad-dialog-head">
           <h2>{title}</h2>
-          <button type="button" className="ad-icon" aria-label="Close dialog" onClick={() => closeRef.current?.()}>
+          <button type="button" className="ad-icon" aria-label="Close dialog" onClick={() => requestClose(0)}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>

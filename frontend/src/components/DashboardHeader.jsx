@@ -20,7 +20,10 @@ function QuickThemeToggle() {
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
       aria-pressed={isDark}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        setTheme(isDark ? "light" : "dark", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+      }}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span

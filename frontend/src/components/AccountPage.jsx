@@ -51,7 +51,14 @@ function ProfileEditor({ model }) {
   const form = useRef(null);
   const accountExit = useContext(AccountExitContext);
   const [pendingAction, setPendingAction] = useState(null);
+  // Fields just written by a save briefly confirm themselves, so the person sees exactly what was stored.
+  const [savedKeys, setSavedKeys] = useState([]);
   const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    if (!savedKeys.length) return undefined;
+    const timer = setTimeout(() => setSavedKeys([]), 1600);
+    return () => clearTimeout(timer);
+  }, [savedKeys]);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     (dirty || busy) && currentLocation.pathname !== nextLocation.pathname
   );
@@ -95,6 +102,7 @@ function ProfileEditor({ model }) {
     setBusy(true);
     try {
       await model.save(changes);
+      setSavedKeys(Object.keys(changes));
       setChanges({});
       setFeedback({ text: isPreview ? "Profile saved for this preview tab." : "Profile saved." });
     } catch (error) {
@@ -108,7 +116,8 @@ function ProfileEditor({ model }) {
     const Control = type === "textarea" ? "textarea" : "input";
     const fieldLabel = role === "Supplier" && key === "name" ? "Supplier name"
       : role === "Client" && key === "name" ? "Account name" : label;
-    return <label key={key} className={"acct-field acct-field-" + key}>
+    return <label key={key} className={"acct-field acct-field-" + key}
+      data-edited={Object.hasOwn(changes, key) || undefined} data-saved={savedKeys.includes(key) || undefined}>
       {fieldLabel}
       <Control name={key} value={value(key)} type={type === "textarea" ? undefined : type}
         autoComplete={autoComplete} maxLength={maxLength} min={type === "number" ? 0 : undefined}
@@ -119,7 +128,7 @@ function ProfileEditor({ model }) {
   return <><form ref={form} className="acct-sheet" onSubmit={event => { event.preventDefault(); save(); }}>
     <fieldset disabled={busy}>
       <legend>Profile details</legend>
-      <div className="acct-photo-row">
+      <div className="acct-photo-row" data-edited={Object.hasOwn(changes, "avatar") || undefined} data-saved={savedKeys.includes("avatar") || undefined}>
         <span className="acct-photo">{portrait(account, value("avatar"))}</span>
         <div><strong>Profile photo</strong><small>JPG, PNG or WebP · Up to 5 MB</small>
           <div className="acct-inline">
@@ -132,7 +141,7 @@ function ProfileEditor({ model }) {
       <div className="acct-fields">{["name", "email", "phone", ...workFields[role]].map(field)}</div>
     </fieldset>
     <div className="acct-footer" data-dirty={dirty}>
-      <span role={feedback?.error ? "alert" : "status"}>{feedback?.text || (dirty ? "Unsaved changes" : "")}</span>
+      <span role={feedback?.error ? "alert" : "status"}>{feedback?.text || (dirty ? (Object.keys(changes).length === 1 ? "1 unsaved change" : Object.keys(changes).length + " unsaved changes") : "")}</span>
       <button className="ad-secondary" type="button" disabled={!dirty || busy} onClick={() => { setChanges({}); setFeedback(null); }}>Discard changes</button>
       <button className="ad-primary" type="submit" disabled={!dirty || busy}><Check size={16} aria-hidden="true" />{busy ? "Please wait…" : "Save changes"}</button>
     </div>

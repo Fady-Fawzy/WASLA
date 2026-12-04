@@ -33,3 +33,12 @@ export function staggerDelay(index, step = STAGGER) {
 
 /** Used when the user prefers reduced motion. */
 export const INSTANT = { duration: 0 };
+
+/** Lights the edge of a section the person just jumped to (see `[data-landed]` in revivalMotion.css). */
+export function markLanding(element) {
+  if (!element) return;
+  element.removeAttribute("data-landed");
+  void element.offsetWidth; // restart the animation when landing on the same section twice
+  element.setAttribute("data-landed", "");
+  window.setTimeout(() => element.removeAttribute("data-landed"), 1900);
+}

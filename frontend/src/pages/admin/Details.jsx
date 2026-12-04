@@ -1,5 +1,5 @@
 // This drawer shows a schema-aligned admin record and confirms decisions before applying them.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, FileCheck2 } from "lucide-react";
 import QuotationNextStep from "../../components/QuotationNextStep";
 import { formatDateTime } from "../../utils/dateFormat";
@@ -15,7 +15,7 @@ import {
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -25,6 +25,14 @@ function TransferJourney({ db, row }) {
   const source = stockAt(db, row.from, row.code);
   const destination = stockAt(db, row.to, row.code);
   const stage = stages.indexOf(row.status);
+  // When the transfer moves on while you watch, the stretch it just covered is drawn in, stage by stage.
+  const previousStage = useRef(stage);
+  const [advanced, setAdvanced] = useState(null);
+  useEffect(() => {
+    const before = previousStage.current;
+    previousStage.current = stage;
+    if (stage > before) setAdvanced({ from: before + 1, to: stage });
+  }, [stage]);
   const stepText = {
     Pending: "Approve this transfer after verifying " + available(source) + " " + unit + " is available at source.",
     Approved: "Dispatch deducts " + row.qty + " " + unit + " from the source balance.",
@@ -39,7 +47,7 @@ function TransferJourney({ db, row }) {
           <small>From</small>
           <strong>{siteName(db, row.from)}</strong>
           <span>
-            {available(source)} {unit} available
+            <AnimatedNumber value={available(source)} delta unit={unit} suffix={` ${unit} available`} />
           </span>
         </div>
         <ArrowRight size={18} aria-hidden="true" />
@@ -47,13 +55,19 @@ function TransferJourney({ db, row }) {
           <small>To</small>
           <strong>{siteName(db, row.to)}</strong>
           <span>
-            {available(destination)} {unit} available
+            <AnimatedNumber value={available(destination)} delta unit={unit} suffix={` ${unit} available`} />
           </span>
         </div>
       </div>
       <ol>
         {stages.map((s, i) => (
-          <li key={s} data-complete={i <= stage} aria-current={i === stage ? "step" : undefined}>
+          <li
+            key={s}
+            data-complete={i <= stage}
+            aria-current={i === stage ? "step" : undefined}
+            data-advanced={(advanced && i >= advanced.from && i <= advanced.to) || undefined}
+            style={advanced ? { "--advance-delay": `${Math.max(0, i - advanced.from) * 220}ms` } : undefined}
+          >
             {s}
           </li>
         ))}
@@ -500,11 +514,11 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
             </button>
           </nav>
         )}
-        <div className="ad-detail-body">
+        <StepTransition stepKey={type + ":" + id} index={position} className="ad-detail-body">
           {body}
           {notice && <p role="status">{notice}</p>}
           {error && <p role="alert" className="ad-alert">{error}</p>}
-        </div>
+        </StepTransition>
         {availableActions.length > 0 && (
           <footer className="ad-actions ad-drawer-actions">
             {availableActions.map((action) => (

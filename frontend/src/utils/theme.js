@@ -23,7 +23,11 @@ export function applyTheme(theme) {
   return next;
 }
 
-export function setTheme(theme) {
+/**
+ * @param origin optional { x, y } viewport point (the toggle that was pressed). When given, the new theme
+ *               spreads out from that point, so the change is seen to come from the control.
+ */
+export function setTheme(theme, origin) {
   const next = theme === "dark" ? "dark" : "light";
   try {
     localStorage.setItem(STORAGE_KEY, next);
@@ -43,8 +47,26 @@ export function setTheme(theme) {
     !reduced
   ) {
     try {
-      document.startViewTransition(commit);
+      const root = document.documentElement;
+      if (origin) root.classList.add("ws-theme-reveal");
+      const transition = document.startViewTransition(commit);
+      if (origin) {
+        const radius = Math.hypot(
+          Math.max(origin.x, window.innerWidth - origin.x),
+          Math.max(origin.y, window.innerHeight - origin.y),
+        );
+        transition.ready
+          .then(() =>
+            root.animate(
+              { clipPath: [`circle(0px at ${origin.x}px ${origin.y}px)`, `circle(${radius}px at ${origin.x}px ${origin.y}px)`] },
+              { duration: 480, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-new(root)" },
+            ),
+          )
+          .catch(() => {});
+        transition.finished.finally(() => root.classList.remove("ws-theme-reveal"));
+      }
     } catch {
+      document.documentElement.classList.remove("ws-theme-reveal");
       commit();
     }
   } else {

@@ -11,6 +11,13 @@
   }
 }
 
+/* Pressing the header toggle spreads the new theme out from the toggle itself (circle set in utils/theme.js). */
+html.ws-theme-reveal::view-transition-old(root),
+html.ws-theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 /* --- Strict Boundary Containment for ALL Cards & Hover Containers --- */
 :is(.ad-app, .ws-app) :is(
   .ad-metrics > a,
@@ -672,21 +679,6 @@ html[data-theme="dark"] .ad-brand img {
 
 /* --- Tactile Motion Choreography (only when user has not requested reduced motion) --- */
 @media (prefers-reduced-motion: no-preference) {
-  /* Active progress bar subtle architectural shimmer */
-  :is(.ad-app, .ws-app) .ws-progress-fill[data-complete="false"]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      110deg,
-      transparent 0%,
-      rgb(255 255 255 / 28%) 48%,
-      transparent 70%
-    );
-    transform: translateX(-100%);
-    animation: ws-progress-sheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  }
-
   /* Single clean page & section entrance stagger across all 5 portals.
    * Sections are keyed by route, so this also acts as the in-app page transition. */
   :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > * {
@@ -720,13 +712,8 @@ html[data-theme="dark"] .ad-brand img {
     animation-delay: calc(var(--stagger) * 5);
   }
 
-  /* Subtle architectural Ken-Burns drift on hero construction photography (clipped by parent overflow: hidden) */
-  :is(.ad-app, .ws-app) :is(.ad-briefing > img, .cl-site-photo > img, .ws-portal-briefing > img.ws-briefing-bg) {
-    animation: ws-hero-drift 22s ease-in-out infinite alternate;
-    will-change: transform;
-  }
-
-  /* Tactile button, chip, and compare card physics */
+  /* Buttons and chips: colour answers hover, a short press answers the click.
+   * Nothing lifts on hover; movement is kept for things that change. */
   :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn, .ws-quick-reply-chip, .cl-compare-card) {
     transition:
       background-color var(--dur-fast) ease,
@@ -735,24 +722,9 @@ html[data-theme="dark"] .ad-brand img {
       box-shadow var(--dur-base) ease,
       transform var(--dur-fast) var(--ease-out);
   }
-  :is(.ad-app, .ws-app) .ws-quick-reply-chip:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
   :is(.ad-app, .ws-app) .ws-quick-reply-chip:active:not(:disabled) {
     transform: scale(var(--press-scale));
     transition-duration: var(--dur-press);
-  }
-  :is(.ad-app, .ws-app) .cl-compare-card:hover {
-    transform: translateY(-2px);
-  }
-  :is(.ad-app, .ws-app) .ad-primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-fill, var(--accent)) 28%, transparent);
-  }
-  :is(.ad-app, .ws-app) .ad-secondary:hover:not(:disabled),
-  :is(.ad-app, .ws-app) .ad-review-btn:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 3px 10px rgb(37 45 48 / 8%);
   }
   :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn):active:not(:disabled) {
     transform: scale(var(--press-scale));
@@ -786,9 +758,6 @@ html[data-theme="dark"] .ad-brand img {
       box-shadow var(--dur-base) ease,
       border-color var(--dur-base) ease;
   }
-  :is(.ad-app, .ws-app) .ad-metrics > a:hover {
-    transform: translateY(-2px);
-  }
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a::after {
     content: "";
     position: absolute;
@@ -806,15 +775,6 @@ html[data-theme="dark"] .ad-brand img {
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover::after {
     transform: scaleX(1);
   }
-  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
-    transition:
-      background-color var(--dur-base) ease,
-      color var(--dur-base) ease,
-      transform var(--dur-base) var(--ease-out);
-  }
-  :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon) {
-    transform: scale(1.08) rotate(-3deg);
-  }
   .ad-app .ad-metrics > a > svg:first-of-type {
     transition: transform var(--dur-base) var(--ease-out), color var(--dur-base) ease;
   }
@@ -829,12 +789,10 @@ html[data-theme="dark"] .ad-brand img {
   /* Project cards, Action list rows, Review rows, Schedule rows, Priority card */
   :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) {
     transition:
-      transform var(--dur-base) var(--ease-out),
       border-color var(--dur-base) ease,
       box-shadow var(--dur-base) ease;
   }
   :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project):hover {
-    transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--copper) 65%, var(--line));
     box-shadow: var(--shadow-card-hover);
   }
@@ -865,11 +823,7 @@ html[data-theme="dark"] .ad-brand img {
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) {
     transition:
       background-color var(--dur-fast) ease,
-      box-shadow var(--dur-base) ease,
-      transform var(--dur-base) var(--ease-out);
-  }
-  :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit):hover {
-    transform: translateY(-2px);
+      box-shadow var(--dur-base) ease;
   }
   :is(.ad-app, .ws-app) :is(button.ws-brief-priority, .cl-next-visit) > svg:last-child {
     transition: transform var(--dur-base) var(--ease-out);
@@ -905,7 +859,7 @@ html[data-theme="dark"] .ad-brand img {
     transform-origin: right center;
   }
 
-  /* Contained live pulse ring on notification bell dot (stays neatly inside the 38px button) */
+  /* The bell dot rings twice when new activity arrives, then stays still. */
   :is(.ad-app, .ws-app) .ad-bell i {
     overflow: visible;
   }
@@ -915,7 +869,8 @@ html[data-theme="dark"] .ad-brand img {
     inset: -2px;
     border-radius: 50%;
     border: 1.5px solid var(--accent);
-    animation: ws-bell-pulse 2.2s var(--ease-out) infinite;
+    opacity: 0;
+    animation: ws-bell-pulse 1.6s var(--ease-out) 2;
     pointer-events: none;
   }
 
@@ -944,16 +899,6 @@ html[data-theme="dark"] .ad-brand img {
     :is(.ad-app, .ws-app):dir(rtl) .ad-table-wrap tbody tr:hover td:first-child {
       box-shadow: inset -3px 0 0 var(--copper);
     }
-  }
-
-  @keyframes ws-progress-sheen {
-    0% { transform: translateX(-100%); }
-    55%, 100% { transform: translateX(180%); }
-  }
-
-  @keyframes ws-hero-drift {
-    from { transform: scale(1); }
-    to { transform: scale(1.045); }
   }
 
   @keyframes ws-bell-pulse {
@@ -1009,17 +954,342 @@ html[data-theme="dark"] .ad-brand img {
   }
 }
 
-/* --- Phones and touch: keep motion light. Endless decorative loops are desktop-only. --- */
-@media (max-width: 740px), (hover: none) {
-  :is(.ad-app, .ws-app) :is(.ad-briefing > img, .cl-site-photo > img, .ws-portal-briefing > img.ws-briefing-bg) {
-    animation: none;
-    will-change: auto;
+/* --- Transfer journey: a stage reached while you watch is drawn in from where the last one ended --- */
+.ad-app .ad-journey li[data-advanced] {
+  position: relative;
+  border-top-color: var(--line);
+}
+
+.ad-app .ad-journey li[data-advanced]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: -3px;
+  height: 3px;
+  background: var(--progress-fill);
+  transform-origin: left center;
+}
+
+.ad-app:dir(rtl) .ad-journey li[data-advanced]::before {
+  transform-origin: right center;
+}
+
+.ad-app .ad-journey li[data-advanced][aria-current]::before {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ad-app .ad-journey li[data-advanced]::before {
+    animation: ws-journey-draw 420ms var(--ease-out) var(--advance-delay, 0ms) backwards;
   }
-  :is(.ad-app, .ws-app) .ws-progress-fill[data-complete="false"]::after {
-    content: none;
+
+  .ad-app .ad-journey li[data-advanced][aria-current] {
+    animation: wasla-fade var(--dur-base) ease calc(var(--advance-delay, 0ms) + 300ms) backwards;
   }
-  :is(.ad-app, .ws-app) .ad-bell i::after {
-    animation-iteration-count: 2;
+
+  @keyframes ws-journey-draw {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+}
+
+/* --- All clear: emptying a queue draws one check, once --- */
+:is(.ad-app, .ws-app) .ws-all-clear[data-cleared] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+:is(.ad-app, .ws-app) .ws-all-clear-check {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-app, .ws-app) .ws-all-clear-check :is(circle, path) {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: ws-draw-stroke 520ms var(--ease-out) forwards;
+  }
+
+  :is(.ad-app, .ws-app) .ws-all-clear-check path {
+    animation-delay: 380ms;
+    animation-duration: 320ms;
+  }
+
+  :is(.ad-app, .ws-app) .ws-all-clear[data-cleared] {
+    animation: wasla-fade var(--dur-base) ease;
+  }
+
+  @keyframes ws-draw-stroke {
+    to { stroke-dashoffset: 0; }
+  }
+}
+
+/* --- Chat: a sent bubble grows from its own corner, next to the compose bar --- */
+.cl-message-list li[data-sent="true"] {
+  transform-origin: bottom right;
+}
+
+:dir(rtl) .cl-message-list li[data-sent="true"] {
+  transform-origin: bottom left;
+}
+
+/* --- Phone bottom bar: the highlight slides to the destination you tapped --- */
+@media (max-width: 650px) {
+  :is(.ad-app, .ws-app) .ws-phone-nav a:has(> .ws-nav-marker) {
+    isolation: isolate;
+  }
+
+  :is(.ad-app, .ws-app) .ws-phone-nav .ws-nav-marker {
+    inset: 4px auto auto calc(50% - 22px);
+    width: 44px;
+    height: 26px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+  }
+
+  :is(.ad-app, .ws-app) .ws-phone-nav a:has(> .ws-nav-marker) svg {
+    background: transparent;
+  }
+}
+
+/* --- Filter panels on small screens unfold from their toggle instead of popping in --- */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-filters, .cl-filter-options, .ws-portal-filter-options) {
+    transition:
+      opacity var(--dur-base) ease,
+      transform var(--dur-base) var(--ease-out),
+      display var(--dur-base) allow-discrete;
+  }
+
+  @starting-style {
+    :is(.ad-filters[data-expanded="true"], .cl-filter-options[data-open="true"], .ws-portal-filter-options[data-open="true"]) {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}
+
+/* --- Sidebar: one marker glides from the page you left to the page you opened --- */
+:is(.ad-app, .ws-app) :is(.ad-nav-main, .ad-children, .cl-nav-group, .ws-portal-nav-group) a:has(> .ws-nav-marker) {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+:is(.ad-app, .ws-app) .ws-nav-marker {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+/* --- Landing: after jumping to a section, its edge lights once so the eye finds where it arrived --- */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-app, .ws-app) :is(section, .ad-panel):is([data-landed], :target) {
+    animation: ws-landing 1400ms var(--ease-out) 320ms backwards;
+  }
+
+  @keyframes ws-landing {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--copper) 0%, transparent); }
+    18% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 70%, transparent); }
+    100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 0%, transparent); }
+  }
+}
+
+/* --- Drawers follow a finger sideways; vertical scrolling stays with the browser --- */
+:is(.ad-app, .ws-app) dialog.ad-drawer {
+  touch-action: pan-y;
+}
+
+/* --- Decisions: a resolved request keeps its row, stamped, until the person sees it leave --- */
+.ad-app .ad-queue,
+.ad-app .ad-queue-page {
+  position: relative;
+}
+
+.ad-app .ad-review-row[data-settled] {
+  background: var(--surface-subtle);
+}
+
+.ad-app .ad-review-row[data-settled] .ad-request,
+.ad-app .ad-review-row[data-settled] > span:nth-child(2),
+.ad-app .ad-review-row[data-settled] > span:nth-child(3) {
+  opacity: 0.55;
+  transition: opacity var(--dur-slow) ease;
+}
+
+/* Same idea in every portal's tables and action lists. */
+:is(.ad-app, .ws-app) :is(tr, li)[data-settled] {
+  background: var(--surface-subtle);
+}
+
+:is(.ad-app, .ws-app) tr[data-settled] td:not(:last-child) .ad-cell-value,
+:is(.ad-app, .ws-app) li[data-settled] button > span:not(:last-child) {
+  opacity: 0.55;
+  transition: opacity var(--dur-slow) ease;
+}
+
+/* A row created from a form is marked at its leading edge, then the mark fades. */
+:is(.ad-app, .ws-app) tr td,
+:is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list) li {
+  transition: box-shadow 900ms ease, background-color 900ms ease;
+}
+
+:is(.ad-app, .ws-app) tr[data-fresh] td {
+  background: color-mix(in srgb, var(--copper) 9%, transparent);
+  transition-duration: var(--dur-fast);
+}
+
+:is(.ad-app, .ws-app) tr[data-fresh] td:first-child {
+  box-shadow: inset 3px 0 0 var(--copper);
+}
+
+:is(.ad-app, .ws-app):dir(rtl) tr[data-fresh] td:first-child {
+  box-shadow: inset -3px 0 0 var(--copper);
+}
+
+:is(.ad-app, .ws-app) .ws-settled-note,
+.ad-app .ad-settled-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--success-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* --- Progress: newly recorded work is hatched like fresh pour until it is read --- */
+:is(.ad-app, .ws-app) .ws-progress-gain {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--copper) 85%, transparent) 0 3px,
+    color-mix(in srgb, var(--copper) 45%, transparent) 3px 6px
+  );
+}
+
+:is(.ad-app, .ws-app) .ad-progress > span:has(> .ws-progress-gain-label) {
+  white-space: nowrap;
+}
+
+:is(.ad-app, .ws-app) .ws-progress-gain-label {
+  margin-inline-start: 4px;
+  color: var(--copper);
+  font-size: 0.8em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Numbers that just changed carry a short highlight so the eye finds them --- */
+:is(.ad-app, .ws-app) .ws-number {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  border-radius: 4px;
+  transition: background-color 600ms ease, box-shadow 600ms ease;
+}
+
+:is(.ad-app, .ws-app) .ws-number[data-trend] {
+  background: color-mix(in srgb, var(--copper) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 18%, transparent);
+  transition-duration: var(--dur-fast);
+}
+
+/* The amount that just moved ("−12 t"), shown beside a balance while it settles. */
+:is(.ad-app, .ws-app) .ws-number-delta {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--copper) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ad-app, .ws-app) .ws-number-delta {
+    animation: ws-delta-float 2400ms var(--ease-out) forwards;
+  }
+
+  @keyframes ws-delta-float {
+    0% { opacity: 0; transform: translateY(6px); }
+    12% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-4px); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A badge whose value changed lands like a stamp: one firm press, no bounce loop. */
+  :is(.ad-app, .ws-app) .ad-badge[data-changed] {
+    animation: ws-badge-stamp 380ms var(--ease-out);
+  }
+
+  @keyframes ws-badge-stamp {
+    0% { opacity: 0; transform: scale(1.35) rotate(-4deg); }
+    55% { opacity: 1; transform: scale(0.96) rotate(0deg); }
+    100% { opacity: 1; transform: none; }
+  }
+
+  .ad-app .ad-review-row[data-settled] .ad-settled-note {
+    animation: wasla-fade var(--dur-base) ease 160ms backwards;
+  }
+
+  :is(.ad-app, .ws-app) .ws-progress-gain-label {
+    animation: wasla-fade var(--dur-base) ease 250ms backwards;
+  }
+
+  /* Topping out: the one celebration in WASLA. When a bar reaches 100%, a single beam of light
+   * crosses the finished structure and the figure is set in place. It plays once, only on the change. */
+  :is(.ad-app, .ws-app) .ad-progress[data-topped-out] .ws-progress-fill::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 55%) 50%, transparent 100%);
+    opacity: 0;
+    animation: ws-topping-out-beam 900ms var(--ease-in-out) 650ms;
+  }
+
+  :is(.ad-app, .ws-app):dir(rtl) .ad-progress[data-topped-out] .ws-progress-fill::after {
+    animation-name: ws-topping-out-beam-rtl;
+  }
+
+  :is(.ad-app, .ws-app) .ad-progress[data-topped-out] > span {
+    animation: ws-badge-stamp 420ms var(--ease-out) 600ms backwards;
+    color: var(--success-text);
+  }
+
+  @keyframes ws-topping-out-beam {
+    from { transform: translateX(-100%); opacity: 1; }
+    80% { opacity: 1; }
+    to { transform: translateX(250%); opacity: 0; }
+  }
+
+  @keyframes ws-topping-out-beam-rtl {
+    from { transform: translateX(100%); opacity: 1; }
+    80% { opacity: 1; }
+    to { transform: translateX(-250%); opacity: 0; }
   }
 }
 
