@@ -20,6 +20,7 @@ import {
   paymentService,
   procurementService,
   projectService,
+  taskService,
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand } from "../../services/demoWorkspace";
 import AccountPage from "../../components/AccountPage";
@@ -45,6 +46,7 @@ import Reports from "./Reports";
 import { Module } from "./Modules";
 import JobApplications from "./JobApplications";
 import { Details } from "./Details";
+import { CreateProjectDialog } from "./AdminForms";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
@@ -158,31 +160,32 @@ export default function AdminPage() {
 
 function AdminApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [accounts, projPage, inspPage, matPage, warPage, cmrPage, payPage, cmpPage, threads, wrPage] = await Promise.all([
-      accountService.listAccounts({ mode: "api", signal }),
-      projectService.listProjects({ mode: "api", signal }),
-      inspectionService.listInspections({ mode: "api", signal }),
-      inventoryService.listMaterials({ mode: "api", signal }),
-      inventoryService.listWarehouses({ mode: "api", signal }),
-      procurementService.listCompanyMaterialRequests({ mode: "api", signal }),
-      paymentService.listPayments({ mode: "api", signal }),
-      complaintService.listComplaints({ mode: "api", signal }),
-      messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
-      // The 100 most recent, for linking to a new inspection.
-      projectService.listWorkRequests({ mode: "api", pageSize: 100, signal }),
-    ]);
-    return {
-      users: accounts.items,
-      projects: projPage.items,
-      inspections: inspPage.items,
-      materials: matPage.items,
-      warehouses: warPage.items,
-      companyRequests: cmrPage.items,
-      payments: payPage.items,
-      complaints: cmpPage.items,
-      conversations: threads,
-      workRequests: wrPage.items,
+    const api = { mode: "api", signal };
+    // Names, projects and the lists the forms pick from come from these, so load the most a page
+    // allows (100), not the default 20. The lists without a pageSize default to 100 on the server.
+    const most = { ...api, pageSize: 100 };
+    const loads = {
+      users: accountService.listAccounts(most),
+      projects: projectService.listProjects(most),
+      inspections: inspectionService.listInspections(most),
+      materials: inventoryService.listMaterials(api),
+      warehouses: inventoryService.listWarehouses(api),
+      companyRequests: procurementService.listCompanyMaterialRequests(api),
+      payments: paymentService.listPayments(api),
+      complaints: complaintService.listComplaints(api),
+      conversations: messageService.listThreadsForUser(auth.user.userId, api),
+      workRequests: projectService.listWorkRequests(most),
+      quotations: projectService.listQuotations(most),
+      tasks: taskService.listTasks(most),
+      supplierOffers: procurementService.listSupplierOffers(api),
+      warehouseStock: inventoryService.listWarehouseStock(api),
+      projectStock: inventoryService.listProjectStock(api),
+      projectRequests: inventoryService.listProjectMaterialRequests(api),
+      transfers: inventoryService.listMaterialTransfers(api),
     };
+    const results = await Promise.all(Object.values(loads));
+    // Every load is a page except the conversations, which arrive as a plain list.
+    return Object.fromEntries(Object.keys(loads).map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items]));
   }, [auth.user.userId]);
 
   const profile = useMemo(() => adminProfileFor(auth.user), [auth.user]);
@@ -224,10 +227,21 @@ function liveAdminApi(userId) {
   return {
     updateAccountStatus: (id, status) => accountService.updateAccountStatus(id, status, options),
     updateComplaintStatus: (comId, status) => complaintService.updateComplaintStatus(comId, status, options),
-    verifyPayment: (payRef) => paymentService.verifyPayment(payRef, userId, "Verified", options),
+    decidePayment: (payRef, status) => paymentService.verifyPayment(payRef, userId, status, options),
+    recordPayment: (input) => paymentService.createPayment({ ...input, adminId: userId }, options),
+    decideSupplierOffer: (soId, status) => procurementService.decideSupplierOffer(soId, status, options),
+    createTransfer: (input) => inventoryService.createMaterialTransfer({ ...input, adminId: userId }, options),
+    setTransferStatus: (mtId, status) => inventoryService.updateMaterialTransferStatus(mtId, status, options),
+    setRequestStatus: (pmrId, status) => inventoryService.updateProjectMaterialRequestStatus(pmrId, status, options),
+    createProject: (input) => projectService.createProject(input, options),
+    updateProject: (projectId, patch) => projectService.updateProject(projectId, patch, options),
     sendMessage: (input) => messageService.sendMessage({ ...input, senderId: userId }, options),
     createInspection: (input) => inspectionService.createInspection(input, options),
     createCompanyMaterialRequest: (input) => procurementService.createCompanyMaterialRequest({ ...input, adminId: userId }, options),
+    decideWorkRequest: (wrId, decision) => projectService.decideWorkRequest(wrId, decision, options),
+    createQuotation: (input) => projectService.createQuotation(userId, input, options),
+    updateQuotation: (cqId, patch) => projectService.updateQuotation(cqId, patch, options),
+    assignWorker: (workerUserId, input) => taskService.assignWorkerTask(workerUserId, input, options),
   };
 }
 
@@ -324,6 +338,8 @@ function AdminWorkspace({ auth, live }) {
     [selection, setSelection] = useState(null),
     [mobile, setMobile] = useState(false),
     [notice, setNotice] = useState("");
+  // The accepted quotation a "Create project" in its drawer is starting a project from (live only).
+  const [projectFrom, setProjectFrom] = useState(null);
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
   const db = live ? live.db : demoDb;
@@ -379,9 +395,11 @@ function AdminWorkspace({ auth, live }) {
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
     });
   }
-  // Runs an admin action. Preview mode applies it to local demo state. Live mode sends it to the
-  // server and reloads; an action the server can't do yet throws here, so the caller shows why.
-  /** Applies a command. Resolves once it is saved; rejects with the reason it wasn't, for the caller to show. */
+  /**
+   * Runs an admin action: preview mode applies it to the local demo state; live mode sends it to the
+   * server and reloads. Resolves once it is saved, and rejects with the reason it wasn't (including
+   * actions the server can't do yet), so the caller can show why.
+   */
   async function runCommand(command, previewNotice) {
     if (!live) {
       setDemoDb(executeDemoCommand("admin", db, profile, command));
@@ -595,8 +613,12 @@ function AdminWorkspace({ auth, live }) {
             onClose={closeDetails}
             commit={commit}
             notice={notice}
+            onCreateProject={live ? (quotation) => { setSelection(null); setProjectFrom(quotation); } : undefined}
           />
         )
+      )}
+      {projectFrom && (
+        <CreateProjectDialog db={db} quotation={projectFrom} command={(command) => runCommand(command)} close={() => setProjectFrom(null)} />
       )}
       {!selection && (
         <div role="status" aria-live="polite" className="ad-toast-region">

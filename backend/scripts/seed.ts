@@ -153,10 +153,10 @@ async function main(): Promise<void> {
 
     const [offer] = await tx
       .insert(supplierOffer)
-      .values({ SOsubmission_date: at(-2), SOstatus: "Pending", SOvalidity_days: 7, Supplier_id: id("atlas"), Company_material_request_id: cmr!.id })
+      .values({ SOsubmission_date: at(-2), SOstatus: "Submitted", SOvalidity_days: 7, Supplier_id: id("atlas"), Company_material_request_id: cmr!.id })
       .returning({ id: supplierOffer.SO_ID });
 
-    // BD-01 is open: Payment.Admin_id is NOT NULL even before verification, so the seed admin stands in.
+    // Supplier payments: Admin_id is the administrator who recorded them; the supplier verifies them.
     await tx.insert(payment).values([
       { PAY_ref: "PAY-SUP-084", PAYamount: "822000.00", PAYdate: at(-1), PAYstatus: "Pending", PAYvalidation_link: "https://files.wasla.example/receipts/PAY-SUP-084.pdf", Supplier_offer_id: offer!.id, Admin_id: admin.id, Verification_date: null },
       { PAY_ref: "PAY-SUP-073", PAYamount: "310000.00", PAYdate: at(-15), PAYstatus: "Verified", PAYvalidation_link: null, Supplier_offer_id: offer!.id, Admin_id: admin.id, Verification_date: at(-14) },

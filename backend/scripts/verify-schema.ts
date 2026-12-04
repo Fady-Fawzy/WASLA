@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { is } from "drizzle-orm";
@@ -364,6 +364,25 @@ async function verifyLivePostgres(
   }
 }
 
+/**
+ * Applies the column changes of the migrations after 0000 (only SET/DROP NOT NULL on dbo tables
+ * so far, e.g. 0002_client_payments), so the migrated schema is what is compared with schema.txt.
+ */
+function applyLaterMigrations(schema: ParsedSchema, drizzleDir: string): void {
+  const files = readdirSync(drizzleDir)
+    .filter((name) => /^\d{4}_.*\.sql$/.test(name) && !name.startsWith("0000_"))
+    .sort();
+  const nullability = /ALTER TABLE "dbo"\."(\w+)" ALTER COLUMN "(\w+)" (SET|DROP) NOT NULL/g;
+  for (const file of files) {
+    const source = readFileSync(path.join(drizzleDir, file), "utf8");
+    for (const [, table, column, change] of source.matchAll(nullability)) {
+      const col = schema.tables.get(table!)?.columns.find((c) => c.name === column);
+      if (!col) throw new Error(`${file}: changes unknown column dbo.${table}.${column}`);
+      col.nullable = change === "DROP";
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const backendRoot = path.resolve(__dirname, "..");
@@ -378,6 +397,7 @@ async function main(): Promise<void> {
   const schemaHash = createHash("sha256").update(schemaTxtRaw, "utf8").digest("hex");
   const sqlServer = parseSqlServerSchema(schemaTxtRaw);
   const postgresSql = parsePostgresMigration(migrationRaw);
+  applyLaterMigrations(postgresSql, path.join(backendRoot, "drizzle"));
   const drizzleParsed = parseDrizzleSchema();
 
   const errors: string[] = [];

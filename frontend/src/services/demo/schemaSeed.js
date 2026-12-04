@@ -86,9 +86,9 @@ export function createSchemaSeed({ environment } = {}) {
     ],
     projectTasks: [
       { PT_ID: 101, PTname: "Inspect slab reinforcement", PTdescription: "Verify bar spacing and cover before concrete pour.", PTstart_date: isoDay(-12), PTdeadline_date: isoDay(-2), PTtask_status: "In progress", Supervisor_eng_id: 4, Project_ID: 101 },
-      { PT_ID: 102, PTname: "Pour podium slab", PTdescription: "Coordinate concrete slump test and pour.", PTstart_date: isoDay(-6), PTdeadline_date: isoDay(5), PTtask_status: "Pending", Supervisor_eng_id: 3, Project_ID: 101 },
+      { PT_ID: 102, PTname: "Pour podium slab", PTdescription: "Coordinate concrete slump test and pour.", PTstart_date: isoDay(-6), PTdeadline_date: isoDay(5), PTtask_status: "In progress", Supervisor_eng_id: 3, Project_ID: 101 },
       { PT_ID: 103, PTname: "Check loading bay finishes", PTdescription: "Epoxy edge seal and loading dock kerb alignment.", PTstart_date: isoDay(-7), PTdeadline_date: isoDay(2), PTtask_status: "In progress", Supervisor_eng_id: 4, Project_ID: 102 },
-      { PT_ID: 104, PTname: "Finish stair landing", PTdescription: "Suspended while Palm Court Villa is On hold.", PTstart_date: isoDay(-20), PTdeadline_date: isoDay(-8), PTtask_status: "Pending", Supervisor_eng_id: 3, Project_ID: 103 },
+      { PT_ID: 104, PTname: "Finish stair landing", PTdescription: "Suspended while Palm Court Villa is On hold.", PTstart_date: isoDay(-20), PTdeadline_date: isoDay(-8), PTtask_status: "In progress", Supervisor_eng_id: 3, Project_ID: 103 },
       { PT_ID: 105, PTname: "Hand over site office", PTdescription: "Final snag clearance completed before closure.", PTstart_date: isoDay(-25), PTdeadline_date: isoDay(-14), PTtask_status: "Completed", Supervisor_eng_id: 4, Project_ID: 104 },
     ],
     siteInspections: [

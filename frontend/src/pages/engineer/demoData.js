@@ -129,7 +129,7 @@ export function createEngineerDemo() {
       name: "Pour podium slab",
       description: "Coordinate concrete slump test and pour.",
       startDate: day(-6), deadlineDate: day(5),
-      taskStatus: "Pending", supervisorEngId: 3,
+      taskStatus: "In progress", supervisorEngId: 3,
     },
     {
       id: 103, displayRef: "PT-103", projectId: 102,
@@ -143,7 +143,7 @@ export function createEngineerDemo() {
       name: "Finish stair landing",
       description: "Suspended while Palm Court Villa is On hold.",
       startDate: day(-20), deadlineDate: day(-8),
-      taskStatus: "Pending", supervisorEngId: 3,
+      taskStatus: "In progress", supervisorEngId: 3,
     },
     {
       id: 105, displayRef: "PT-105", projectId: 104,

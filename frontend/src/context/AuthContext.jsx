@@ -151,6 +151,7 @@ export function AuthProvider({ children }) {
     },
     registerClient: (input) => authService.registerClient(input, { mode }),
     registerSupplier: (input) => authService.registerSupplier(input, { mode }),
+    registerApplicant: (input) => authService.registerApplicant(input, { mode }),
     requestPasswordRecovery: (email) => authService.requestPasswordRecovery(email, { mode }),
     resetPassword: (input) => authService.resetPassword(input, { mode }),
     refreshSession,

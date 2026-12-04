@@ -325,7 +325,7 @@ export const messages = [
 
 export const kinds = {
   work: ["Work request", "Operations"],
-  payment: ["Supplier payment", "Finance"],
+  payment: ["Payment", "Finance"],
   transfer: ["Material transfer", "Inventory"],
   account: ["Pending account", "People"],
   offer: ["Supplier offer", "Procurement"],

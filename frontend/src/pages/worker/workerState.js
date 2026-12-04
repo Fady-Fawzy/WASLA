@@ -31,8 +31,6 @@ export const workerPolicy = {
         task.taskStatus !== "Completed" &&
         worker.accStatus === "Active",
     ),
-  canStartTask: (task, project, worker) =>
-    Boolean(workerPolicy.isTaskOperational(task, project, worker) && task.taskStatus === "Pending"),
 };
 
 function requireWorker(workers, workerId) {
@@ -145,20 +143,6 @@ export function updateWorkerDemo(state, workerId, { action, id, values = {} }) {
   const project = rawTask ? state.projects.find((p) => p.id === rawTask.projectId) ?? null : null;
 
   switch (action) {
-    case "startTask": {
-      const targetId = requirePositiveId(id ?? rawTask?.id, "Assigned task");
-      if (!rawTask || rawTask.id !== targetId || !workerPolicy.isAssignedTask(rawTask, worker)) {
-        throw Error("This task is not assigned to your worker account.");
-      }
-      if (!workerPolicy.canStartTask(rawTask, project, worker)) {
-        throw Error("Only a Pending assigned task on an active project can be started.");
-      }
-      return {
-        ...state,
-        tasks: state.tasks.map((t) => (t.id === targetId ? { ...t, taskStatus: "In progress" } : t)),
-      };
-    }
-
     case "message": {
       const recipients = allowedRecipientsForWorker(worker, rawTask, project);
       const conversations = groupMessagesIntoThreads(state.messages, worker.userId, dir);

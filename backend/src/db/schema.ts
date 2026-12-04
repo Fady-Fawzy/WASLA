@@ -380,8 +380,11 @@ export const payment = dbo.table(
     PAYdate: timestamp("PAYdate", { precision: 0, mode: "date" }).notNull(), // BD-11
     PAYstatus: varchar("PAYstatus", { length: 50 }).notNull(),
     PAYvalidation_link: varchar("PAYvalidation_link", { length: 2048 }),
-    Supplier_offer_id: integer("Supplier_offer_id").notNull(),
-    Admin_id: integer("Admin_id").notNull(),
+    // NULL for a client payment, which is tied to its project through PaymentProject (migration 0002).
+    Supplier_offer_id: integer("Supplier_offer_id"),
+    // Supplier payment: the administrator who recorded it. Client payment: NULL until an
+    // administrator verifies or rejects it, then that administrator (migration 0003).
+    Admin_id: integer("Admin_id"),
     Verification_date: timestamp("Verification_date", { precision: 0, mode: "date" }), // BD-11
   },
   (t) => [

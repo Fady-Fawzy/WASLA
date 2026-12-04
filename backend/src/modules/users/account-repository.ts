@@ -2,7 +2,7 @@ import { and, count, eq, exists, ilike, inArray, or, sql, type SQL } from "drizz
 import type { Database, DbTx } from "../../config/database.js";
 import { administrator, client, engineer, supplier, userAccount, worker } from "../../db/index.js";
 import type { AccountStatus, UserRole } from "../../shared/constants/domain.js";
-import { ConflictError } from "../../shared/errors/app-error.js";
+import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
 
 const withSubtypes = {
   administrator: true,
@@ -220,4 +220,32 @@ export async function listAccounts(db: Database, filter: AccountListFilter) {
         });
 
   return { items: rows.map(toAccountDto), total: totalRow?.total ?? 0, page: filter.page, pageSize: filter.pageSize };
+}
+
+/**
+ * Rejects a job applicant by deleting their account: only a Pending Worker or Engineer qualifies.
+ * Sessions, the subtype row and the account go in one transaction. If anything else already points
+ * at the account (a message, say), nothing is deleted and the answer is 409.
+ */
+export async function deleteApplicantAccount(db: Database, userId: number, deleteSessions: (tx: DbTx, userId: number) => Promise<void>) {
+  try {
+    await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ status: userAccount.Uacc_status }).from(userAccount).where(eq(userAccount.User_ID, userId)).for("update");
+      if (!locked) throw new NotFoundError("No account exists with that ID.", "ACCOUNT_NOT_FOUND");
+      const current = (await findAccountById(tx, userId))!;
+      if (locked.status !== "Pending" || !(current.worker || current.engineer)) {
+        throw new ConflictError("Only a Pending Worker or Engineer applicant can be rejected by deleting the account.", "NOT_AN_APPLICANT");
+      }
+      await deleteSessions(tx, userId);
+      if (current.worker) await tx.delete(worker).where(eq(worker.User_ID, userId));
+      if (current.engineer) await tx.delete(engineer).where(eq(engineer.User_ID, userId));
+      await tx.delete(userAccount).where(eq(userAccount.User_ID, userId));
+    });
+  } catch (error) {
+    const pgErr = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
+    if (pgErr?.code === "23503") {
+      throw new ConflictError("This applicant already has records in WASLA, so the account cannot be deleted. Set it Inactive instead.", "ACCOUNT_IN_USE");
+    }
+    throw error;
+  }
 }

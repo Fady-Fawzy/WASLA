@@ -1,17 +1,23 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
+import { requireRole } from "../../middleware/authenticate.js";
+import { validateRequest } from "../../middleware/validate.js";
+import { positiveId } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
-import { listWorkRequests } from "./work-requests.repository.js";
+import { WORK_REQUEST_DECISIONS, decideWorkRequest, listWorkRequests } from "./work-requests.repository.js";
+
+const wrParams = z.object({ wrId: positiveId });
+const decisionBody = z.strictObject({ status: z.enum(WORK_REQUEST_DECISIONS) });
 
 /**
- * CLIENT-001 for Administrators (every work request). Clients (their own requests only) come with
- * Phase 4; CLIENT-002 (create) and ADM-003 (decide) are not built yet.
+ * CLIENT-001: Administrators see every work request, Clients only their own. ADM-003 (decide) is
+ * Administrators only. CLIENT-002 (create) is not built yet.
  */
 export function createWorkRequestsRouter({ getDb }: { getDb: () => Database }) {
-  return createListRouter({
+  const router = createListRouter({
     getDb,
-    roles: ["Administrator"],
+    roles: ["Administrator", "Client"],
     query: z.object({
       clientId: idFilter,
       status: statusFilter,
@@ -20,4 +26,12 @@ export function createWorkRequestsRouter({ getDb }: { getDb: () => Database }) {
     }),
     load: listWorkRequests,
   });
+
+  router.post("/:wrId/decision", requireRole("Administrator"), validateRequest({ params: wrParams, body: decisionBody }), async (req, res) => {
+    const { wrId } = res.locals.validated!.params as z.output<typeof wrParams>;
+    const { status } = req.body as z.output<typeof decisionBody>;
+    res.status(200).json(await decideWorkRequest(getDb(), wrId, status));
+  });
+
+  return router;
 }

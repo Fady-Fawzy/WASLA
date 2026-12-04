@@ -58,4 +58,8 @@ export const accountListQuery = z.object({
 
 export const userIdParams = z.object({ userId: z.coerce.number().int().min(1).max(2_147_483_647) });
 
-export const updateStatusBody = z.object({ status: z.enum(["Active", "Inactive", "Pending"]) }).strict();
+/** `salary` may be given when activating a Worker or Engineer (an applicant signs up with salary 0). */
+export const updateStatusBody = z
+  .object({ status: z.enum(["Active", "Inactive", "Pending"]), salary: salary.optional() })
+  .strict()
+  .refine((body) => body.salary === undefined || body.status === "Active", { path: ["salary"], message: "A salary can only be set when activating." });

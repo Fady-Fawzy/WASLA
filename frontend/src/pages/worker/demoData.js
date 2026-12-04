@@ -128,7 +128,7 @@ export function createWorkerDemo() {
       description: "Coordinate concrete slump test and pour.",
       startDate: day(-6),
       deadlineDate: day(5),
-      taskStatus: "Pending",
+      taskStatus: "In progress",
       supervisorEngId: 3,
     },
     {
@@ -150,7 +150,7 @@ export function createWorkerDemo() {
       description: "Suspended while Palm Court Villa is On hold.",
       startDate: day(-20),
       deadlineDate: day(-8),
-      taskStatus: "Pending",
+      taskStatus: "In progress",
       supervisorEngId: 3,
     },
     {

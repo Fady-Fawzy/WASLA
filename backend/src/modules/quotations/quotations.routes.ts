@@ -1,0 +1,68 @@
+import { z } from "zod";
+import type { Database } from "../../config/database.js";
+import { requireRole } from "../../middleware/authenticate.js";
+import { validateRequest } from "../../middleware/validate.js";
+import { actorId, assertActorIsSession, isoDate, nonNegativeMoney, positiveId } from "../../shared/http/fields.js";
+import { createListRouter } from "../../shared/http/list-route.js";
+import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
+import { createQuotation, listQuotations, updateQuotation } from "./quotations.repository.js";
+
+const summary = z
+  .string()
+  .trim()
+  .max(10_000)
+  .nullish()
+  .transform((v) => v || null);
+
+const createBody = z
+  .strictObject({
+    adminId: actorId,
+    workRequestId: positiveId,
+    issueDate: isoDate,
+    validUntilDate: isoDate,
+    proposedTotalAmount: nonNegativeMoney,
+    summary,
+  })
+  .refine((body) => body.validUntilDate >= body.issueDate, {
+    path: ["validUntilDate"],
+    message: "The valid-until date cannot be before the issue date.",
+  });
+
+const patchBody = z
+  .strictObject({
+    issueDate: isoDate.optional(),
+    validUntilDate: isoDate.optional(),
+    proposedTotalAmount: nonNegativeMoney.optional(),
+    summary: z.string().trim().max(10_000).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
+  })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: "Change at least one field." });
+
+const cqParams = z.object({ cqId: positiveId });
+
+/**
+ * CLIENT-003 (list): Administrators see every quotation, Clients those for their own work requests.
+ * ADM-004 (create) and updating a Pending quotation are Administrators only. CLIENT-004 (the
+ * client's decision) is not built yet.
+ */
+export function createQuotationsRouter({ getDb }: { getDb: () => Database }) {
+  const router = createListRouter({
+    getDb,
+    roles: ["Administrator", "Client"],
+    query: z.object({ workRequestId: idFilter, status: statusFilter, ...pageQueryFields() }),
+    load: listQuotations,
+  });
+
+  router.post("/", requireRole("Administrator"), validateRequest({ body: createBody }), async (req, res) => {
+    const auth = res.locals.auth!;
+    const { adminId, ...input } = req.body as z.output<typeof createBody>;
+    assertActorIsSession(adminId, auth, "adminId");
+    res.status(201).json(await createQuotation(getDb(), { ...input, adminId: auth.userId }));
+  });
+
+  router.patch("/:cqId", requireRole("Administrator"), validateRequest({ params: cqParams, body: patchBody }), async (req, res) => {
+    const { cqId } = res.locals.validated!.params as z.output<typeof cqParams>;
+    res.status(200).json(await updateQuotation(getDb(), cqId, req.body as z.output<typeof patchBody>));
+  });
+
+  return router;
+}

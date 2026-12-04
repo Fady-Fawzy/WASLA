@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
+import { requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { actorId, assertActorIsSession, isoDate, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -34,16 +35,19 @@ const createBody = z
     message: "The closing date cannot be before the issue date.",
   });
 
-/** SUP-001 (list) and ADM-012 (create) for Administrators. Supplier access (open requests only) comes with Phase 4. */
+/**
+ * SUP-001 (list): Administrators see every request; Suppliers see Open requests and any request they
+ * have made an offer on. ADM-012 (create) is Administrators only.
+ */
 export function createCompanyMaterialRequestsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
-    roles: ["Administrator"],
+    roles: ["Administrator", "Supplier"],
     query: z.object({ status: statusFilter, warehouseId: idFilter, ...pageQueryFields() }),
     load: listCompanyMaterialRequests,
   });
 
-  router.post("/", validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator"), validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
     const { adminId, ...input } = req.body as z.output<typeof createBody>;
     assertActorIsSession(adminId, auth, "adminId");

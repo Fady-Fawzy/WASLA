@@ -2,8 +2,8 @@
 import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EASE_OUT, staggerDelay } from "../../utils/motion";
-import { materials, tasks as defaultTasks, warehouse } from "./demoData";
-import { activeStaffList, available, overdue, siteName } from "./operations";
+import { tasks as defaultTasks } from "./demoData";
+import { activeStaffList, available, isWarehouseStock, materialCatalog, overdue, siteName } from "./operations";
 import { Panel, TabButton } from "../../components/DashboardUI";
 
 function counts(values) {
@@ -25,7 +25,7 @@ function ReportChart({ name, rows }) {
         rows.map(([label, value], index) => {
           const pct = Math.max(0, Math.min(100, (value / max) * 100));
           return (
-            <div className="ad-report-row" key={label} title={`${label}: ${value}${isPercent ? "%" : ""}`}>
+            <div className="ad-report-row" key={`${index}:${label}`} title={`${label}: ${value}${isPercent ? "%" : ""}`}>
               <span className="ad-report-label">{label}</span>
               <div
                 className="ad-report-track"
@@ -65,9 +65,9 @@ export default function Reports({ db }) {
   const reduced = useReducedMotion();
   const [topic, setTopic] = useState("Projects & staff");
   const taskList = db.tasks ?? defaultTasks;
-  const projectStocks = db.stocks.filter((stock) => stock.site !== warehouse);
+  const projectStocks = db.stocks.filter((stock) => !isWarehouseStock(stock));
   const stocks = (name, list, key) =>
-    materials.map((m) => [
+    materialCatalog().map((m) => [
       name + " · " + m.code + " (" + m.unit + ")",
       list
         .filter((s) => s.code === m.code)
@@ -94,13 +94,13 @@ export default function Reports({ db }) {
       ...stocks("Site remaining stock", projectStocks, "available"),
       ...stocks(
         "Warehouse available",
-        db.stocks.filter((s) => s.site === warehouse),
+        db.stocks.filter(isWarehouseStock),
         "available",
       ),
       ["Material transfers", counts(db.records.filter((r) => r.kind === "transfer").map((r) => r.status))],
     ],
     Finance: [
-      ["Supplier payment verification", counts(db.records.filter((r) => r.kind === "payment").map((r) => r.status))],
+      ["Payment verification", counts(db.records.filter((r) => r.kind === "payment").map((r) => r.status))],
     ],
   };
   return (

@@ -6,7 +6,7 @@ import { assertCanUseWorkspace, readCookie, requireAuth } from "../../middleware
 import { validateRequest } from "../../middleware/validate.js";
 import { UnauthorizedError } from "../../shared/errors/app-error.js";
 import { createAccount, findAccountByEmail, toAccountDto, type NewSubtype } from "../users/account-repository.js";
-import { registerClientBody, registerSupplierBody, signInBody } from "./auth.schemas.js";
+import { registerClientBody, registerEngineerBody, registerSupplierBody, registerWorkerBody, signInBody } from "./auth.schemas.js";
 import { credentialFingerprint, hashPassword, verifyAgainstDummy, verifyPassword } from "./password.js";
 import { SignInLimiter } from "./rate-limit.js";
 import { createSession, deleteSession, digestToken, isWellFormedToken, SESSION_COOKIE } from "./session-store.js";
@@ -17,7 +17,7 @@ export interface AuthRouterDeps {
   limiter?: SignInLimiter;
 }
 
-type RegisterBody = z.output<typeof registerClientBody> | z.output<typeof registerSupplierBody>;
+type RegisterBody = Pick<z.output<typeof registerClientBody>, "name" | "email" | "password" | "phone">;
 
 function cookieOptions(env: AppEnv): CookieOptions {
   return {
@@ -30,7 +30,10 @@ function cookieOptions(env: AppEnv): CookieOptions {
 
 const invalidCredentials = () => new UnauthorizedError("Email or password is incorrect.", "INVALID_CREDENTIALS");
 
-/** AUTH-001…005: sign-in, public Client/Supplier registration, session restore, sign-out. */
+/**
+ * AUTH-001…005: sign-in, public registration (Clients, Suppliers, and job applicants as Workers or
+ * Engineers), session restore, sign-out.
+ */
 export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: AuthRouterDeps): Router {
   const router = Router();
 
@@ -99,6 +102,17 @@ export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: 
     } catch (error) {
       next(error);
     }
+  });
+
+  // Job applicants. The salary is set when an administrator activates the account; until then it is 0.
+  router.post("/register/worker", validateRequest({ body: registerWorkerBody }), async (req, res) => {
+    const body = req.body as z.output<typeof registerWorkerBody>;
+    res.status(201).json(await register(body, { role: "Worker", salary: 0, skills: body.skills, availability: true }));
+  });
+
+  router.post("/register/engineer", validateRequest({ body: registerEngineerBody }), async (req, res) => {
+    const body = req.body as z.output<typeof registerEngineerBody>;
+    res.status(201).json(await register(body, { role: "Engineer", specialization: body.specialization, yearsOfExp: body.yearsOfExp, salary: 0 }));
   });
 
   // AUTH-004

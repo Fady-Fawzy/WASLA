@@ -40,9 +40,11 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
     }
   });
 
-  it("refuses non-Administrators everything except their own messages", async () => {
+  it("refuses roles a list is not meant for (role scoping is covered in role-scoping.test.ts)", async () => {
+    // Engineers may list projects, inspections, materials and their own messages.
     const engineer = await signedIn("eng@wasla.test");
-    for (const path of LISTS.filter((p) => p !== "/api/v1/messages")) {
+    const engineerLists = ["/api/v1/projects", "/api/v1/inspections", "/api/v1/materials", "/api/v1/messages"];
+    for (const path of LISTS.filter((p) => !engineerLists.includes(p))) {
       const res = await engineer.get(path);
       expect(res.status, path).toBe(403);
       expect(res.body.code).toBe("ROLE_FORBIDDEN");
@@ -173,6 +175,7 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
     expect(res.body.items.map((p: { payRef: string }) => p.payRef)).toEqual(["PAY-2", "PAY-1"]);
     expect(res.body.items[1]).toEqual({
       payRef: "PAY-1",
+      kind: "supplier",
       amount: 800.1,
       date: "2026-01-20T10:00:00.000Z",
       status: "Pending",
@@ -206,9 +209,9 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
     expect(withEngineer.body.items.map((m: { subject: string }) => m.subject)).toEqual(["To admin"]);
   });
 
-  it("still answers 501 for writes that are not built yet", async () => {
+  it("validates a project body before creating anything", async () => {
     const admin = await signedIn("admin@wasla.test");
     const res = await admin.post("/api/v1/projects").set("Origin", ORIGIN).send({ name: "x" });
-    expect(res.status).toBe(501);
+    expect(res.status).toBe(422);
   });
 });

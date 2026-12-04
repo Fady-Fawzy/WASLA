@@ -60,7 +60,8 @@ export async function signIn(app: TestApp, email: string) {
   return agent;
 }
 
-async function account(db: Database, email: string, subtype: Parameters<typeof createAccount>[2]) {
+/** An Active account whose password is the shared fixture password, so `signIn` works for it. */
+export async function account(db: Database, email: string, subtype: Parameters<typeof createAccount>[2]) {
   return createAccount(
     db,
     { name: email.split("@")[0]!, email, phone: null, passwordHash: await hashPassword(PASSWORD), status: "Active" },
@@ -117,7 +118,7 @@ async function seedFixtures(db: Database) {
   ]);
   const [offer] = await db
     .insert(supplierOffer)
-    .values({ SOsubmission_date: new Date("2026-01-16T10:00:00Z"), SOstatus: "Pending", SOvalidity_days: 7, Supplier_id: supplierId, Company_material_request_id: cmr!.id })
+    .values({ SOsubmission_date: new Date("2026-01-16T10:00:00Z"), SOstatus: "Submitted", SOvalidity_days: 7, Supplier_id: supplierId, Company_material_request_id: cmr!.id })
     .returning({ id: supplierOffer.SO_ID });
   await db.insert(payment).values([
     { PAY_ref: "PAY-1", PAYamount: "800.10", PAYdate: new Date("2026-01-20T10:00:00Z"), PAYstatus: "Pending", Supplier_offer_id: offer!.id, Admin_id: admin },

@@ -1,4 +1,4 @@
-// These tests verify Supplier portal isolation, SQL procurement rules, read-only payments and safety gates.
+// These tests verify Supplier portal isolation, SQL procurement rules, payment verification and safety gates.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { supplierDemoEnabled } from "../../services/demoConfig.js";
@@ -66,9 +66,20 @@ test("supplier submits multi-line offers on Open requests and rejects invalid ma
     /not requested/,
   );
 
-  for (const blocked of ["acceptOffer", "verifyPayment", "createPayment", "resolveComplaint"]) {
+  for (const blocked of ["acceptOffer", "createPayment", "resolveComplaint"]) {
     assert.throws(() => updateSupplierDemo(state, ATLAS, { action: blocked, id: 41 }), /Administrator/);
   }
+});
+
+test("a supplier verifies or rejects only Pending payments for their own offers", () => {
+  const state = createSupplierDemo();
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "verifyPayment", id: "PAY-SUP-084", status: "Verified" }), /No payment/);
+  const verified = updateSupplierDemo(state, NILE, { action: "verifyPayment", id: "PAY-SUP-084", status: "Verified" });
+  const paid = supplierView(verified, NILE).payments.find((p) => p.payRef === "PAY-SUP-084");
+  assert.equal(paid.status, "Verified");
+  assert.ok(paid.verificationDate);
+  assert.throws(() => updateSupplierDemo(verified, NILE, { action: "verifyPayment", id: "PAY-SUP-084", status: "Rejected" }), /already Verified/);
+  assert.throws(() => updateSupplierDemo(state, NILE, { action: "verifyPayment", id: "PAY-SUP-084", status: "Paid" }), /Verified or Rejected/);
 });
 
 test("supplier messaging requires Msubject and complaints validate required fields cleanly", () => {

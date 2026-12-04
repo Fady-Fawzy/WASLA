@@ -208,18 +208,49 @@ export function Offers({ data, open }) {
   );
 }
 
-export function Payments({ data, open }) {
+/** WASLA administrators record payments for your offers; you confirm each one arrived (Verify) or not (Reject). */
+export function Payments({ data, open, apply }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  async function decide(payRef, status) {
+    setBusy(payRef);
+    setError("");
+    try {
+      await apply({ action: "verifyPayment", id: payRef, status }, `Payment ${payRef} ${status.toLowerCase()}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const decision = (p) =>
+    p.status !== "Pending" ? (
+      "—"
+    ) : (
+      <span className="ws-row-actions">
+        <button type="button" className="ad-primary" disabled={Boolean(busy)} onClick={() => decide(p.payRef, "Verified")}>
+          Verify
+        </button>
+        <button type="button" className="ad-secondary" disabled={Boolean(busy)} onClick={() => decide(p.payRef, "Rejected")}>
+          Reject
+        </button>
+      </span>
+    );
+
   return (
     <>
       <header className="ws-portal-title">
         <div>
           <h1>Payments</h1>
-          <p>Verified and pending payments recorded by Finance Administration against your supplier offers.</p>
+          <p>Payments WASLA recorded for your supplier offers. Verify each one once the money arrives, or reject it if it did not.</p>
         </div>
       </header>
+      {error && <p className="cl-error" role="alert">{error}</p>}
       <Panel title="Supplier payment ledger" icon={Coins}>
         <DataTable
-          headers={["Payment ref.", "Supplier offer", "Linked project", "Amount", "Payment date", "Verified on", "Status"]}
+          headers={["Payment ref.", "Supplier offer", "Linked project", "Amount", "Payment date", "Verified on", "Status", "Decision"]}
           rowKeys={data.payments.map((p) => p.payRef)}
           rows={data.payments.map((p) => [
             <OpenLink onClick={() => open("payments", p.payRef)}>{p.payRef}</OpenLink>,
@@ -227,8 +258,9 @@ export function Payments({ data, open }) {
             p.projectRef ?? "—",
             money(p.amount),
             dateOf(p.date),
-            p.verificationDate ? dateOf(p.verificationDate) : "Awaiting verification",
+            p.verificationDate ? dateOf(p.verificationDate) : "Awaiting your verification",
             <Badge>{p.status}</Badge>,
+            decision(p),
           ])}
           empty="No payments have been issued for your offers yet."
         />

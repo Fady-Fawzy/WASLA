@@ -62,9 +62,6 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
 }
 
 export default function WorkerDetails({ overlay, data, account, apply, open, close }) {
-  const [feedback, setFeedback] = useState("");
-  const [error, setError] = useState("");
-  const [starting, setStarting] = useState(false);
   const { kind, id } = overlay;
 
   if (kind === "newMessageForm") {
@@ -83,7 +80,6 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
     const task = data.assignedTask && (id == null || Number(id) === data.assignedTask.id) ? data.assignedTask : null;
     const project = data.projectContext;
     const operational = workerPolicy.isTaskOperational(task, project, account);
-    const canStart = workerPolicy.canStartTask(task, project, account);
 
     return (
       <Dialog drawer title={task ? `${task.displayRef} · ${task.name}` : "Task unavailable"} close={close}>
@@ -97,8 +93,6 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                 title={task.name}
                 meta={`${task.displayRef} · ${task.projectName}`}
               />
-              {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
-              {error && <p className="cl-error" role="alert">{error}</p>}
               <Facts
                 values={{
                   Task: `${task.displayRef} · ${task.name}`,
@@ -120,30 +114,8 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                 </p>
               ) : (
                 <div className="ws-portal-actions-row">
-                  {canStart && (
-                    <button
-                      type="button"
-                      className="ad-primary"
-                      disabled={starting}
-                      onClick={async () => {
-                        if (starting) return;
-                        setStarting(true);
-                        try {
-                          await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`);
-                          setFeedback("Task started.");
-                          setError("");
-                        } catch (problem) {
-                          setError(problem?.message || "Unable to start task.");
-                        } finally {
-                          setStarting(false);
-                        }
-                      }}
-                    >
-                      {starting ? "Starting…" : "Start task"}
-                    </button>
-                  )}
                   {data.recipients.length > 0 && (
-                    <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm", undefined, true)}>
+                    <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
                       Message supervisor
                     </button>
                   )}

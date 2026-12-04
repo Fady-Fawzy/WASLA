@@ -150,9 +150,7 @@ function WorkerApiShell({ auth }) {
   }
 
   async function applyApi(command) {
-    if (command.action === "startTask") {
-      await taskService.updateTaskStatus(command.id, "In progress", { mode: "api" });
-    } else if (command.action === "message") {
+    if (command.action === "message") {
       const recipientId = Number(command.values?.recipientId ?? String(command.id).replace("THREAD-", ""));
       await messageService.sendMessage({
         senderId: auth.user.userId,

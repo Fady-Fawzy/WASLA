@@ -5,34 +5,39 @@ import { ROLE_ROUTES, canAccountAccessOperationalDashboard, canAccountAuthentica
 import { PendingBackendError, createApiClient } from "../../services/api/apiClient.js";
 import { createSchemaDemoStore } from "../../services/demo/schemaDemoStore.js";
 import { accountService, authService } from "../../services/domains/index.js";
-import { listJobApplications, submitJobApplication } from "../../services/domains/jobApplicationService.js";
-
-test("Worker and Engineer applications reach the preview review queue without creating accounts", async () => {
+test("Worker and Engineer applicants become Pending accounts that an admin activates or deletes", async () => {
   const customStore = createSchemaDemoStore({ environment: { DEV: true } });
   const options = { mode: "dev-preview", environment: { DEV: true }, customStore };
-  const accounts = customStore.snapshot().userAccounts;
-  const form = { name: "Site applicant", email: "applicant@example.test", experience: "0", password: "ignored" };
-  for (const position of ["Worker", "Engineer"]) {
-    assert.ok((await submitJobApplication({ ...form, position }, options)).id);
-  }
-  await assert.rejects(submitJobApplication({ ...form, position: "Administrator" }, options), /Worker or Engineer/);
-  await assert.rejects(submitJobApplication({ ...form, position: "Worker", experience: "-1" }, options), /years/);
-  const rows = await listJobApplications(options);
-  assert.deepEqual(rows.map((r) => r.position), ["Engineer", "Worker"]);
-  assert.ok(rows.every((r) => r.experience === 0 && !("password" in r)));
-  assert.deepEqual(customStore.snapshot().userAccounts, accounts);
+  const form = { name: "Site applicant", password: "Applicant2026", phone: "" };
+  const worker = await authService.registerApplicant({ ...form, position: "Worker", email: "worker.applicant@example.test", skills: "Masonry" }, options);
+  const engineer = await authService.registerApplicant(
+    { ...form, position: "Engineer", email: "engineer.applicant@example.test", specialization: "Structural", yearsOfExp: "4" },
+    options,
+  );
+  assert.deepEqual([worker.role, worker.accStatus, engineer.role, engineer.accStatus], ["Worker", "Pending", "Engineer", "Pending"]);
+  await assert.rejects(authService.registerApplicant({ ...form, position: "Administrator", email: "x@example.test" }, options), /Worker or Engineer/);
+  await assert.rejects(
+    authService.registerApplicant({ ...form, position: "Engineer", email: "y@example.test", specialization: "Civil", yearsOfExp: "-1" }, options),
+    /years/,
+  );
+
+  await accountService.updateAccountStatus(worker.userId, "Active", { ...options, salary: 9000 });
+  await accountService.deleteApplicant(engineer.userId, options);
+  const users = customStore.snapshot().userAccounts;
+  assert.equal(users.find((u) => u.User_ID === worker.userId).Uacc_status, "Active");
+  assert.equal(users.some((u) => u.User_ID === engineer.userId), false);
+  await assert.rejects(accountService.deleteApplicant(worker.userId, options), /Pending Worker or Engineer/);
 });
 
-test("public application uses the recruitment API and requires a confirmed receipt", async () => {
-  const form = { name: "Applicant", email: "applicant@example.test", position: "Worker", password: "ignored" };
+test("an applicant signs up through the position's register route", async () => {
+  const form = { name: "Applicant", email: "applicant@example.test", position: "Worker", password: "Applicant2026", skills: "Tiling" };
   const options = { mode: "api", client: { request: async (path, request) => {
-    assert.equal(path, "/api/v1/job-applications");
+    assert.equal(path, "/api/v1/auth/register/worker");
     assert.equal(request.method, "POST");
-    assert.deepEqual(Object.keys(request.body).sort(), ["email", "experience", "name", "phone", "position", "skills"]);
-    return { id: 7 };
+    assert.deepEqual(Object.keys(request.body).sort(), ["email", "name", "password", "phone", "skills"]);
+    return { userId: 7 };
   } } };
-  assert.deepEqual(await submitJobApplication(form, options), { id: 7 });
-  await assert.rejects(submitJobApplication(form, { mode: "api", client: { request: async () => null } }), /did not confirm/);
+  assert.deepEqual(await authService.registerApplicant(form, options), { userId: 7 });
 });
 
 const DEV_ENV = { DEV: true, PROD: false };

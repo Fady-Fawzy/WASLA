@@ -1,0 +1,2556 @@
+{
+  "id": "bc384b69-c3bc-4a35-b18d-cab00a35e8ac",
+  "prevId": "7a749911-de39-411b-9d10-6ddf652d6f63",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "dbo.Administrator": {
+      "name": "Administrator",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Atitle": {
+          "name": "Atitle",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Adepartment": {
+          "name": "Adepartment",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Asalary": {
+          "name": "Asalary",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Administrator_UserAccount": {
+          "name": "FK_Administrator_UserAccount",
+          "tableFrom": "Administrator",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Administrator": {
+          "name": "PK_Administrator",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Administrator_Salary": {
+          "name": "CK_Administrator_Salary",
+          "value": "\"Asalary\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.Client": {
+      "name": "Client",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Caddress": {
+          "name": "Caddress",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Client_UserAccount": {
+          "name": "FK_Client_UserAccount",
+          "tableFrom": "Client",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Client": {
+          "name": "PK_Client",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.ClientQuotation": {
+      "name": "ClientQuotation",
+      "schema": "dbo",
+      "columns": {
+        "CQ_ID": {
+          "name": "CQ_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "ClientQuotation_CQ_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "CQissue_date": {
+          "name": "CQissue_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CQvalid_until_date": {
+          "name": "CQvalid_until_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CQproposed_total_amount": {
+          "name": "CQproposed_total_amount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "QCsummary": {
+          "name": "QCsummary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "QCdecision_status": {
+          "name": "QCdecision_status",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Admin_id": {
+          "name": "Admin_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Work_request_id": {
+          "name": "Work_request_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_ClientQuotation_Administrator": {
+          "name": "FK_ClientQuotation_Administrator",
+          "tableFrom": "ClientQuotation",
+          "tableTo": "Administrator",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Admin_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_ClientQuotation_WorkRequest": {
+          "name": "FK_ClientQuotation_WorkRequest",
+          "tableFrom": "ClientQuotation",
+          "tableTo": "WorkRequest",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Work_request_id"
+          ],
+          "columnsTo": [
+            "WR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_ClientQuotation": {
+          "name": "PK_ClientQuotation",
+          "columns": [
+            "CQ_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_ClientQuotation_Amount": {
+          "name": "CK_ClientQuotation_Amount",
+          "value": "\"CQproposed_total_amount\" >= 0"
+        },
+        "CK_ClientQuotation_Validity": {
+          "name": "CK_ClientQuotation_Validity",
+          "value": "\"CQvalid_until_date\" >= \"CQissue_date\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.CompanyMaterialRequest": {
+      "name": "CompanyMaterialRequest",
+      "schema": "dbo",
+      "columns": {
+        "CMR_ID": {
+          "name": "CMR_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "CompanyMaterialRequest_CMR_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "CMRclosing_date": {
+          "name": "CMRclosing_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CMRissue_date": {
+          "name": "CMRissue_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CMR_status": {
+          "name": "CMR_status",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Admin_id": {
+          "name": "Admin_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Warehouse_id": {
+          "name": "Warehouse_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_CMR_Administrator": {
+          "name": "FK_CMR_Administrator",
+          "tableFrom": "CompanyMaterialRequest",
+          "tableTo": "Administrator",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Admin_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_CMR_Warehouse": {
+          "name": "FK_CMR_Warehouse",
+          "tableFrom": "CompanyMaterialRequest",
+          "tableTo": "Warehouse",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Warehouse_id"
+          ],
+          "columnsTo": [
+            "WAR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_CompanyMaterialRequest": {
+          "name": "PK_CompanyMaterialRequest",
+          "columns": [
+            "CMR_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_CMR_Dates": {
+          "name": "CK_CMR_Dates",
+          "value": "\"CMRclosing_date\" IS NULL OR \"CMRclosing_date\" >= \"CMRissue_date\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.CompanyRequestContainsMaterial": {
+      "name": "CompanyRequestContainsMaterial",
+      "schema": "dbo",
+      "columns": {
+        "Company_material_request_id": {
+          "name": "Company_material_request_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Target_unit_price": {
+          "name": "Target_unit_price",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_CRCM_CMR": {
+          "name": "FK_CRCM_CMR",
+          "tableFrom": "CompanyRequestContainsMaterial",
+          "tableTo": "CompanyMaterialRequest",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Company_material_request_id"
+          ],
+          "columnsTo": [
+            "CMR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_CRCM_Material": {
+          "name": "FK_CRCM_Material",
+          "tableFrom": "CompanyRequestContainsMaterial",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_CompanyRequestContainsMaterial": {
+          "name": "PK_CompanyRequestContainsMaterial",
+          "columns": [
+            "Company_material_request_id",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_CRCM_TargetPrice": {
+          "name": "CK_CRCM_TargetPrice",
+          "value": "\"Target_unit_price\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.Complaint": {
+      "name": "Complaint",
+      "schema": "dbo",
+      "columns": {
+        "COM_ID": {
+          "name": "COM_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "Complaint_COM_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "COMbody": {
+          "name": "COMbody",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "COMsubject": {
+          "name": "COMsubject",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "COMsent_date": {
+          "name": "COMsent_date",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "COMstatus": {
+          "name": "COMstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Comp_User_ID": {
+          "name": "Comp_User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Complaint_UserAccount": {
+          "name": "FK_Complaint_UserAccount",
+          "tableFrom": "Complaint",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Comp_User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Complaint": {
+          "name": "PK_Complaint",
+          "columns": [
+            "COM_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.Engineer": {
+      "name": "Engineer",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ENGspecialization": {
+          "name": "ENGspecialization",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ENGyear_of_exp": {
+          "name": "ENGyear_of_exp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ENGsalary": {
+          "name": "ENGsalary",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Engineer_UserAccount": {
+          "name": "FK_Engineer_UserAccount",
+          "tableFrom": "Engineer",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Engineer": {
+          "name": "PK_Engineer",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Engineer_Experience": {
+          "name": "CK_Engineer_Experience",
+          "value": "\"ENGyear_of_exp\" >= 0"
+        },
+        "CK_Engineer_Salary": {
+          "name": "CK_Engineer_Salary",
+          "value": "\"ENGsalary\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.Material": {
+      "name": "Material",
+      "schema": "dbo",
+      "columns": {
+        "MAT_code": {
+          "name": "MAT_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MATname": {
+          "name": "MATname",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MATunit_of_measure": {
+          "name": "MATunit_of_measure",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "PK_Material": {
+          "name": "PK_Material",
+          "columns": [
+            "MAT_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.MaterialTransfer": {
+      "name": "MaterialTransfer",
+      "schema": "dbo",
+      "columns": {
+        "MT_ID": {
+          "name": "MT_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "MaterialTransfer_MT_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "MTdate": {
+          "name": "MTdate",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MTstatus": {
+          "name": "MTstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MTtype": {
+          "name": "MTtype",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Admin_id": {
+          "name": "Admin_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_MaterialTransfer_Administrator": {
+          "name": "FK_MaterialTransfer_Administrator",
+          "tableFrom": "MaterialTransfer",
+          "tableTo": "Administrator",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Admin_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_MaterialTransfer": {
+          "name": "PK_MaterialTransfer",
+          "columns": [
+            "MT_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.Message": {
+      "name": "Message",
+      "schema": "dbo",
+      "columns": {
+        "M_ID": {
+          "name": "M_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "Message_M_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "Mbody": {
+          "name": "Mbody",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Msubject": {
+          "name": "Msubject",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Msent_time": {
+          "name": "Msent_time",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Sender_ID": {
+          "name": "Sender_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Recipient_ID": {
+          "name": "Recipient_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Message_Sender": {
+          "name": "FK_Message_Sender",
+          "tableFrom": "Message",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Sender_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_Message_Recipient": {
+          "name": "FK_Message_Recipient",
+          "tableFrom": "Message",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Recipient_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Message": {
+          "name": "PK_Message",
+          "columns": [
+            "M_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.OfferContainsMaterial": {
+      "name": "OfferContainsMaterial",
+      "schema": "dbo",
+      "columns": {
+        "Supplier_offer_id": {
+          "name": "Supplier_offer_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Qty": {
+          "name": "Qty",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Unit_Price": {
+          "name": "Unit_Price",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_OCM_SupplierOffer": {
+          "name": "FK_OCM_SupplierOffer",
+          "tableFrom": "OfferContainsMaterial",
+          "tableTo": "SupplierOffer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Supplier_offer_id"
+          ],
+          "columnsTo": [
+            "SO_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_OCM_Material": {
+          "name": "FK_OCM_Material",
+          "tableFrom": "OfferContainsMaterial",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_OfferContainsMaterial": {
+          "name": "PK_OfferContainsMaterial",
+          "columns": [
+            "Supplier_offer_id",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_OCM_Qty": {
+          "name": "CK_OCM_Qty",
+          "value": "\"Qty\" > 0"
+        },
+        "CK_OCM_UnitPrice": {
+          "name": "CK_OCM_UnitPrice",
+          "value": "\"Unit_Price\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.Payment": {
+      "name": "Payment",
+      "schema": "dbo",
+      "columns": {
+        "PAY_ref": {
+          "name": "PAY_ref",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PAYamount": {
+          "name": "PAYamount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PAYdate": {
+          "name": "PAYdate",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PAYstatus": {
+          "name": "PAYstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PAYvalidation_link": {
+          "name": "PAYvalidation_link",
+          "type": "varchar(2048)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Supplier_offer_id": {
+          "name": "Supplier_offer_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Admin_id": {
+          "name": "Admin_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Verification_date": {
+          "name": "Verification_date",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Payment_SupplierOffer": {
+          "name": "FK_Payment_SupplierOffer",
+          "tableFrom": "Payment",
+          "tableTo": "SupplierOffer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Supplier_offer_id"
+          ],
+          "columnsTo": [
+            "SO_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_Payment_Administrator": {
+          "name": "FK_Payment_Administrator",
+          "tableFrom": "Payment",
+          "tableTo": "Administrator",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Admin_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Payment": {
+          "name": "PK_Payment",
+          "columns": [
+            "PAY_ref"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Payment_Amount": {
+          "name": "CK_Payment_Amount",
+          "value": "\"PAYamount\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.PaymentProject": {
+      "name": "PaymentProject",
+      "schema": "dbo",
+      "columns": {
+        "PAY_ref": {
+          "name": "PAY_ref",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Project_ID": {
+          "name": "Project_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_PaymentProject_Payment": {
+          "name": "FK_PaymentProject_Payment",
+          "tableFrom": "PaymentProject",
+          "tableTo": "Payment",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "PAY_ref"
+          ],
+          "columnsTo": [
+            "PAY_ref"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_PaymentProject_Project": {
+          "name": "FK_PaymentProject_Project",
+          "tableFrom": "PaymentProject",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Project_ID"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_PaymentProject": {
+          "name": "PK_PaymentProject",
+          "columns": [
+            "PAY_ref"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.Project": {
+      "name": "Project",
+      "schema": "dbo",
+      "columns": {
+        "P_ID": {
+          "name": "P_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "Project_P_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "Pname": {
+          "name": "Pname",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Plocation": {
+          "name": "Plocation",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Papproved_budget": {
+          "name": "Papproved_budget",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Pstatus": {
+          "name": "Pstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Pcompletion_percent": {
+          "name": "Pcompletion_percent",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "Pactual_end_date": {
+          "name": "Pactual_end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Ptarget_date": {
+          "name": "Ptarget_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Pstart_date": {
+          "name": "Pstart_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Leader_eng_id": {
+          "name": "Leader_eng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Assignment_date": {
+          "name": "Assignment_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Client_quotation_id": {
+          "name": "Client_quotation_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Project_Engineer": {
+          "name": "FK_Project_Engineer",
+          "tableFrom": "Project",
+          "tableTo": "Engineer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Leader_eng_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_Project_ClientQuotation": {
+          "name": "FK_Project_ClientQuotation",
+          "tableFrom": "Project",
+          "tableTo": "ClientQuotation",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Client_quotation_id"
+          ],
+          "columnsTo": [
+            "CQ_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Project": {
+          "name": "PK_Project",
+          "columns": [
+            "P_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Project_Budget": {
+          "name": "CK_Project_Budget",
+          "value": "\"Papproved_budget\" >= 0"
+        },
+        "CK_Project_Completion": {
+          "name": "CK_Project_Completion",
+          "value": "\"Pcompletion_percent\" BETWEEN 0 AND 100"
+        },
+        "CK_Project_Dates": {
+          "name": "CK_Project_Dates",
+          "value": "\"Ptarget_date\" >= \"Pstart_date\" AND (\"Pactual_end_date\" IS NULL OR \"Pactual_end_date\" >= \"Pstart_date\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.ProjectMaterialRequest": {
+      "name": "ProjectMaterialRequest",
+      "schema": "dbo",
+      "columns": {
+        "PMR_ID": {
+          "name": "PMR_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "ProjectMaterialRequest_PMR_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "PMRstatus": {
+          "name": "PMRstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PMRpriority": {
+          "name": "PMRpriority",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PMRdate": {
+          "name": "PMRdate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PMRnotes": {
+          "name": "PMRnotes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "PMRneeded_by_date": {
+          "name": "PMRneeded_by_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Project_ID": {
+          "name": "Project_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_PMR_Project": {
+          "name": "FK_PMR_Project",
+          "tableFrom": "ProjectMaterialRequest",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Project_ID"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_ProjectMaterialRequest": {
+          "name": "PK_ProjectMaterialRequest",
+          "columns": [
+            "PMR_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_PMR_Dates": {
+          "name": "CK_PMR_Dates",
+          "value": "\"PMRneeded_by_date\" >= \"PMRdate\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.ProjectMaterialRequestsMaterial": {
+      "name": "ProjectMaterialRequestsMaterial",
+      "schema": "dbo",
+      "columns": {
+        "Project_material_request_id": {
+          "name": "Project_material_request_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Quantity": {
+          "name": "Quantity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_PMRM_ProjectMaterialRequest": {
+          "name": "FK_PMRM_ProjectMaterialRequest",
+          "tableFrom": "ProjectMaterialRequestsMaterial",
+          "tableTo": "ProjectMaterialRequest",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Project_material_request_id"
+          ],
+          "columnsTo": [
+            "PMR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_PMRM_Material": {
+          "name": "FK_PMRM_Material",
+          "tableFrom": "ProjectMaterialRequestsMaterial",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_ProjectMaterialRequestsMaterial": {
+          "name": "PK_ProjectMaterialRequestsMaterial",
+          "columns": [
+            "Project_material_request_id",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_PMRM_Quantity": {
+          "name": "CK_PMRM_Quantity",
+          "value": "\"Quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.ProjectStock": {
+      "name": "ProjectStock",
+      "schema": "dbo",
+      "columns": {
+        "Project_ID": {
+          "name": "Project_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Allocated_Quantity": {
+          "name": "Allocated_Quantity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Consumed_Quantity": {
+          "name": "Consumed_Quantity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_PS_Project": {
+          "name": "FK_PS_Project",
+          "tableFrom": "ProjectStock",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Project_ID"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_PS_Material": {
+          "name": "FK_PS_Material",
+          "tableFrom": "ProjectStock",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_ProjectStock": {
+          "name": "PK_ProjectStock",
+          "columns": [
+            "Project_ID",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_PS_AllocatedQuantity": {
+          "name": "CK_PS_AllocatedQuantity",
+          "value": "\"Allocated_Quantity\" >= 0"
+        },
+        "CK_PS_ConsumedQuantity": {
+          "name": "CK_PS_ConsumedQuantity",
+          "value": "\"Consumed_Quantity\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.ProjectTask": {
+      "name": "ProjectTask",
+      "schema": "dbo",
+      "columns": {
+        "PT_ID": {
+          "name": "PT_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "ProjectTask_PT_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "PTname": {
+          "name": "PTname",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PTdescription": {
+          "name": "PTdescription",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "PTstart_date": {
+          "name": "PTstart_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PTdeadline_date": {
+          "name": "PTdeadline_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "PTtask_status": {
+          "name": "PTtask_status",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Supervisor_eng_id": {
+          "name": "Supervisor_eng_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Project_ID": {
+          "name": "Project_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_ProjectTask_Engineer": {
+          "name": "FK_ProjectTask_Engineer",
+          "tableFrom": "ProjectTask",
+          "tableTo": "Engineer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Supervisor_eng_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_ProjectTask_Project": {
+          "name": "FK_ProjectTask_Project",
+          "tableFrom": "ProjectTask",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Project_ID"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_ProjectTask": {
+          "name": "PK_ProjectTask",
+          "columns": [
+            "PT_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_ProjectTask_Dates": {
+          "name": "CK_ProjectTask_Dates",
+          "value": "\"PTdeadline_date\" >= \"PTstart_date\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.SiteInspection": {
+      "name": "SiteInspection",
+      "schema": "dbo",
+      "columns": {
+        "SI_ID": {
+          "name": "SI_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "SiteInspection_SI_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "SIdate": {
+          "name": "SIdate",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SIdescription": {
+          "name": "SIdescription",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SInotes": {
+          "name": "SInotes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "SIestimated_cost": {
+          "name": "SIestimated_cost",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SIstatus": {
+          "name": "SIstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Cond_Engineer_ID": {
+          "name": "Cond_Engineer_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Assignment_date": {
+          "name": "Assignment_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "P_ID": {
+          "name": "P_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_SiteInspection_Engineer": {
+          "name": "FK_SiteInspection_Engineer",
+          "tableFrom": "SiteInspection",
+          "tableTo": "Engineer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Cond_Engineer_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_SiteInspection_Project": {
+          "name": "FK_SiteInspection_Project",
+          "tableFrom": "SiteInspection",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "P_ID"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_SiteInspection": {
+          "name": "PK_SiteInspection",
+          "columns": [
+            "SI_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_SiteInspection_Cost": {
+          "name": "CK_SiteInspection_Cost",
+          "value": "\"SIestimated_cost\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.Supplier": {
+      "name": "Supplier",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Stax_reg_no": {
+          "name": "Stax_reg_no",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Srating": {
+          "name": "Srating",
+          "type": "numeric(3, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Saddress": {
+          "name": "Saddress",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Supplier_UserAccount": {
+          "name": "FK_Supplier_UserAccount",
+          "tableFrom": "Supplier",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Supplier": {
+          "name": "PK_Supplier",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Supplier_Rating": {
+          "name": "CK_Supplier_Rating",
+          "value": "\"Srating\" IS NULL OR \"Srating\" BETWEEN 0 AND 5"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.SupplierOffer": {
+      "name": "SupplierOffer",
+      "schema": "dbo",
+      "columns": {
+        "SO_ID": {
+          "name": "SO_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "SupplierOffer_SO_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "SOsubmission_date": {
+          "name": "SOsubmission_date",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SOstatus": {
+          "name": "SOstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SOvalidity_days": {
+          "name": "SOvalidity_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Supplier_id": {
+          "name": "Supplier_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Company_material_request_id": {
+          "name": "Company_material_request_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_SupplierOffer_Supplier": {
+          "name": "FK_SupplierOffer_Supplier",
+          "tableFrom": "SupplierOffer",
+          "tableTo": "Supplier",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Supplier_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_SupplierOffer_CMR": {
+          "name": "FK_SupplierOffer_CMR",
+          "tableFrom": "SupplierOffer",
+          "tableTo": "CompanyMaterialRequest",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Company_material_request_id"
+          ],
+          "columnsTo": [
+            "CMR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_SupplierOffer": {
+          "name": "PK_SupplierOffer",
+          "columns": [
+            "SO_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_SupplierOffer_Validity": {
+          "name": "CK_SupplierOffer_Validity",
+          "value": "\"SOvalidity_days\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.TransferredMaterials": {
+      "name": "TransferredMaterials",
+      "schema": "dbo",
+      "columns": {
+        "Material_transfer_ID": {
+          "name": "Material_transfer_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Quantity": {
+          "name": "Quantity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_TM_MaterialTransfer": {
+          "name": "FK_TM_MaterialTransfer",
+          "tableFrom": "TransferredMaterials",
+          "tableTo": "MaterialTransfer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_transfer_ID"
+          ],
+          "columnsTo": [
+            "MT_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_TM_Material": {
+          "name": "FK_TM_Material",
+          "tableFrom": "TransferredMaterials",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_TransferredMaterials": {
+          "name": "PK_TransferredMaterials",
+          "columns": [
+            "Material_transfer_ID",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_TM_Quantity": {
+          "name": "CK_TM_Quantity",
+          "value": "\"Quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.TransferringDetails": {
+      "name": "TransferringDetails",
+      "schema": "dbo",
+      "columns": {
+        "Material_transfer_ID": {
+          "name": "Material_transfer_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Source_project": {
+          "name": "Source_project",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Destination_project": {
+          "name": "Destination_project",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Involved_warehouse_id": {
+          "name": "Involved_warehouse_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_TD_MaterialTransfer": {
+          "name": "FK_TD_MaterialTransfer",
+          "tableFrom": "TransferringDetails",
+          "tableTo": "MaterialTransfer",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_transfer_ID"
+          ],
+          "columnsTo": [
+            "MT_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_TD_SourceProject": {
+          "name": "FK_TD_SourceProject",
+          "tableFrom": "TransferringDetails",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Source_project"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_TD_DestinationProject": {
+          "name": "FK_TD_DestinationProject",
+          "tableFrom": "TransferringDetails",
+          "tableTo": "Project",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Destination_project"
+          ],
+          "columnsTo": [
+            "P_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_TD_Warehouse": {
+          "name": "FK_TD_Warehouse",
+          "tableFrom": "TransferringDetails",
+          "tableTo": "Warehouse",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Involved_warehouse_id"
+          ],
+          "columnsTo": [
+            "WAR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_TransferringDetails": {
+          "name": "PK_TransferringDetails",
+          "columns": [
+            "Material_transfer_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.UserAccount": {
+      "name": "UserAccount",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "UserAccount_User_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "Uname": {
+          "name": "Uname",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Uphone_number": {
+          "name": "Uphone_number",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Upassword": {
+          "name": "Upassword",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Uemail": {
+          "name": "Uemail",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Ucreation_date": {
+          "name": "Ucreation_date",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "(clock_timestamp()::timestamp(0))"
+        },
+        "Uacc_status": {
+          "name": "Uacc_status",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pending'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "PK_UserAccount": {
+          "name": "PK_UserAccount",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "UQ_UserAccount_Email": {
+          "name": "UQ_UserAccount_Email",
+          "nullsNotDistinct": false,
+          "columns": [
+            "Uemail"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.Warehouse": {
+      "name": "Warehouse",
+      "schema": "dbo",
+      "columns": {
+        "WAR_ID": {
+          "name": "WAR_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "Warehouse_WAR_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "WARname": {
+          "name": "WARname",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WARaddress": {
+          "name": "WARaddress",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WARcapacity": {
+          "name": "WARcapacity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WARphone": {
+          "name": "WARphone",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "PK_Warehouse": {
+          "name": "PK_Warehouse",
+          "columns": [
+            "WAR_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Warehouse_Capacity": {
+          "name": "CK_Warehouse_Capacity",
+          "value": "\"WARcapacity\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.WarehouseMaterial": {
+      "name": "WarehouseMaterial",
+      "schema": "dbo",
+      "columns": {
+        "Warehouse_id": {
+          "name": "Warehouse_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Material_code": {
+          "name": "Material_code",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Available_Quantity": {
+          "name": "Available_Quantity",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_WM_Warehouse": {
+          "name": "FK_WM_Warehouse",
+          "tableFrom": "WarehouseMaterial",
+          "tableTo": "Warehouse",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Warehouse_id"
+          ],
+          "columnsTo": [
+            "WAR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_WM_Material": {
+          "name": "FK_WM_Material",
+          "tableFrom": "WarehouseMaterial",
+          "tableTo": "Material",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Material_code"
+          ],
+          "columnsTo": [
+            "MAT_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_WarehouseMaterial": {
+          "name": "PK_WarehouseMaterial",
+          "columns": [
+            "Warehouse_id",
+            "Material_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_WM_Quantity": {
+          "name": "CK_WM_Quantity",
+          "value": "\"Available_Quantity\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "dbo.WorkRequest": {
+      "name": "WorkRequest",
+      "schema": "dbo",
+      "columns": {
+        "WR_ID": {
+          "name": "WR_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "WorkRequest_WR_ID_seq",
+            "schema": "dbo",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "WRtitle": {
+          "name": "WRtitle",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WRdescription": {
+          "name": "WRdescription",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WRsite_address": {
+          "name": "WRsite_address",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WRsubmission_date": {
+          "name": "WRsubmission_date",
+          "type": "timestamp (0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WRstatus": {
+          "name": "WRstatus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Client_id": {
+          "name": "Client_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_WorkRequest_Client": {
+          "name": "FK_WorkRequest_Client",
+          "tableFrom": "WorkRequest",
+          "tableTo": "Client",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Client_id"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_WorkRequest": {
+          "name": "PK_WorkRequest",
+          "columns": [
+            "WR_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.WorkRequestSiteInspection": {
+      "name": "WorkRequestSiteInspection",
+      "schema": "dbo",
+      "columns": {
+        "SI_ID": {
+          "name": "SI_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "WR_ID": {
+          "name": "WR_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_WRSI_SiteInspection": {
+          "name": "FK_WRSI_SiteInspection",
+          "tableFrom": "WorkRequestSiteInspection",
+          "tableTo": "SiteInspection",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "SI_ID"
+          ],
+          "columnsTo": [
+            "SI_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_WRSI_WorkRequest": {
+          "name": "FK_WRSI_WorkRequest",
+          "tableFrom": "WorkRequestSiteInspection",
+          "tableTo": "WorkRequest",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "WR_ID"
+          ],
+          "columnsTo": [
+            "WR_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_WorkRequestSiteInspection": {
+          "name": "PK_WorkRequestSiteInspection",
+          "columns": [
+            "SI_ID",
+            "WR_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "dbo.Worker": {
+      "name": "Worker",
+      "schema": "dbo",
+      "columns": {
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Wsalary": {
+          "name": "Wsalary",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Wskills": {
+          "name": "Wskills",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Wavailability": {
+          "name": "Wavailability",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "Task_ID": {
+          "name": "Task_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Assignment_date": {
+          "name": "Assignment_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "FK_Worker_UserAccount": {
+          "name": "FK_Worker_UserAccount",
+          "tableFrom": "Worker",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "FK_Worker_ProjectTask": {
+          "name": "FK_Worker_ProjectTask",
+          "tableFrom": "Worker",
+          "tableTo": "ProjectTask",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "Task_ID"
+          ],
+          "columnsTo": [
+            "PT_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Worker": {
+          "name": "PK_Worker",
+          "columns": [
+            "User_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "CK_Worker_Salary": {
+          "name": "CK_Worker_Salary",
+          "value": "\"Wsalary\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "auth.Session": {
+      "name": "Session",
+      "schema": "auth",
+      "columns": {
+        "Session_ID": {
+          "name": "Session_ID",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "User_ID": {
+          "name": "User_ID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Created_at": {
+          "name": "Created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "Expires_at": {
+          "name": "Expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Credential_fp": {
+          "name": "Credential_fp",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "IX_Session_User_ID": {
+          "name": "IX_Session_User_ID",
+          "columns": [
+            {
+              "expression": "User_ID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "IX_Session_Expires_at": {
+          "name": "IX_Session_Expires_at",
+          "columns": [
+            {
+              "expression": "Expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "FK_Session_UserAccount": {
+          "name": "FK_Session_UserAccount",
+          "tableFrom": "Session",
+          "tableTo": "UserAccount",
+          "schemaTo": "dbo",
+          "columnsFrom": [
+            "User_ID"
+          ],
+          "columnsTo": [
+            "User_ID"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "PK_Session": {
+          "name": "PK_Session",
+          "columns": [
+            "Session_ID"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "dbo": "dbo",
+    "auth": "auth"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

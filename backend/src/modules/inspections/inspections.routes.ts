@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
+import { requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { isoDate, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -28,11 +29,11 @@ const createBody = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, "Each work request can be linked only once."),
 });
 
-/** ENG-006 (list) and ADM-006 (schedule) for Administrators. ENG-007 (update) comes with Phase 4. */
+/** ENG-006 (list), scoped to the viewer's role, and ADM-006 (schedule) for Administrators. ENG-007 (update) is not built yet. */
 export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
-    roles: ["Administrator"],
+    roles: ["Administrator", "Engineer", "Client"],
     query: z.object({
       projectId: idFilter,
       workRequestId: idFilter,
@@ -43,7 +44,7 @@ export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
     load: listInspections,
   });
 
-  router.post("/", validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator"), validateRequest({ body: createBody }), async (req, res) => {
     res.status(201).json(await createInspection(getDb(), req.body as z.output<typeof createBody>));
   });
 

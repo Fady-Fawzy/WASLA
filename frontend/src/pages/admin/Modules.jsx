@@ -1,7 +1,7 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { useState } from "react";
-import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouse, warehouses as defaultWarehouses } from "./demoData";
-import { available, dateText, profiles, siteName } from "./operations";
+import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouses as defaultWarehouses } from "./demoData";
+import { available, dateText, isWarehouseStock, profiles, siteName } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -13,7 +13,15 @@ import Reports from "./Reports";
 import JobApplications from "./JobApplications";
 import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
-import { ScheduleInspectionDialog } from "./AdminForms";
+import {
+  AssignWorkerDialog,
+  CreateProjectDialog,
+  PaymentDialog,
+  QuotationDialog,
+  ScheduleInspectionDialog,
+  TransferDialog,
+  UpdateProjectDialog,
+} from "./AdminForms";
 
 function UserAccountsDirectory({ users, profile, command }) {
   const [query, setQuery] = useState("");
@@ -160,11 +168,13 @@ function SiteInspections({ db, live, command }) {
         )}
       >
         <DataTable
-          headers={["Inspection", "Project", "Description", "Conductor", "Scheduled", "Estimated cost", "Status"]}
+          headers={["Inspection", "Project", "Description", "Work requests", "Conductor", "Scheduled", "Estimated cost", "Status"]}
           rows={inspList.map((si) => [
             si.id,
             siteName(db, si.project),
             si.description,
+            // Server rows list every link; demo rows carry one `workRequestId`.
+            (si.workRequests ?? (si.workRequestId ? [si.workRequestId] : [])).join(", ") || "—",
             si.engineer,
             dateText(si.date),
             `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
@@ -177,25 +187,200 @@ function SiteInspections({ db, live, command }) {
   );
 }
 
+function TasksAndAssignments({ db, live, command }) {
+  const [assigning, setAssigning] = useState(false);
+  const taskList = db.tasks ?? defaultTasks;
+  return (
+    <>
+      <Panel
+        title="Tasks & Assignments"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setAssigning(true)}>
+            Assign worker
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"]}
+          rows={taskList.map((t) => [
+            `${t.id} · ${t.name}`,
+            siteName(db, t.project),
+            t.supervisor,
+            // Server tasks list every assigned worker; demo tasks carry one.
+            t.workers?.length ? t.workers.join(", ") : t.worker ?? "Unassigned",
+            <Badge>{t.status}</Badge>,
+            t.assigned ? dateText(t.assigned) : "—",
+            dateText(t.due),
+          ])}
+        />
+      </Panel>
+      {assigning && <AssignWorkerDialog db={db} command={command} close={() => setAssigning(false)} />}
+    </>
+  );
+}
+
+/** Quotations; in live mode the admin can issue one and edit those the client has not decided. */
+function Quotations({ db, open, live, command }) {
+  // null: closed; "new": issuing; otherwise the quotation being edited.
+  const [editing, setEditing] = useState(null);
+  const [starting, setStarting] = useState(null);
+  return (
+    <>
+      <Panel
+        title="Quotations"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setEditing("new")}>
+            Issue quotation
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Quotation", "Summary / Brief", "Client", "Valid until", "Status", "Project", ...(live ? [""] : [])]}
+          rows={db.quotations.map((q) => [
+            <OpenLink onClick={() => open("quotation", q.id)}>{q.id}</OpenLink>,
+            q.name,
+            q.client,
+            dateText(q.end),
+            <Badge>{q.status}</Badge>,
+            q.project ?? "Awaiting creation",
+            ...(live
+              ? [
+                  q.status === "Pending" ? (
+                    <button type="button" className="ad-secondary" onClick={() => setEditing(q)}>
+                      Edit
+                    </button>
+                  ) : q.status === "Accepted" && !q.project ? (
+                    <button type="button" className="ad-secondary" onClick={() => setStarting(q)}>
+                      Create project
+                    </button>
+                  ) : (
+                    ""
+                  ),
+                ]
+              : []),
+          ])}
+        />
+      </Panel>
+      {editing && (
+        <QuotationDialog
+          db={db}
+          command={command}
+          quotation={editing === "new" ? null : editing}
+          close={() => setEditing(null)}
+        />
+      )}
+      {starting && <CreateProjectDialog db={db} command={command} quotation={starting} close={() => setStarting(null)} />}
+    </>
+  );
+}
+
+/** Projects, with create and update forms when the page is connected to the server. */
+function ProjectsModule({ db, open, live, command }) {
+  const [form, setForm] = useState(null);
+  const action = live && (
+    <>
+      <button type="button" className="ad-secondary" onClick={() => setForm("update")}>Update project</button>
+      <button type="button" className="ad-primary" onClick={() => setForm("create")}>Create project</button>
+    </>
+  );
+  return (
+    <>
+      <Projects db={db} open={open} action={action} />
+      {form === "create" && <CreateProjectDialog db={db} command={command} close={() => setForm(null)} />}
+      {form === "update" && <UpdateProjectDialog db={db} command={command} close={() => setForm(null)} />}
+    </>
+  );
+}
+
+function PaymentsModule({ db, open, live, command }) {
+  const [recording, setRecording] = useState(false);
+  const action = live && (
+    <button type="button" className="ad-primary" onClick={() => setRecording(true)}>Record payment</button>
+  );
+  return (
+    <>
+      <Finance db={db} open={open} action={action} />
+      {recording && <PaymentDialog db={db} command={command} close={() => setRecording(false)} />}
+    </>
+  );
+}
+
+function TransfersModule({ db, open, live, command }) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      {live && (
+        <Panel
+          title="Material transfers"
+          extra={<button type="button" className="ad-primary" onClick={() => setCreating(true)}>New transfer</button>}
+        >
+          <p className="ad-note">Pending transfers wait for approval. Stock moves once an approved transfer is completed.</p>
+        </Panel>
+      )}
+      <ReviewQueue records={db.records.filter((r) => r.kind === "transfer")} open={open} />
+      {creating && <TransferDialog db={db} command={command} close={() => setCreating(false)} />}
+    </>
+  );
+}
+
+const REQUEST_NEXT = { Pending: [["Approve", "Approved"], ["Reject", "Rejected"]], Approved: [["Mark fulfilled", "Fulfilled"]] };
+
+/** The decision buttons for one project material request, with its own busy state and error. */
+function RequestDecision({ request, command }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const choices = REQUEST_NEXT[request.status] ?? [];
+  if (!choices.length || request.numericId == null) return "—";
+  async function decide(status) {
+    setBusy(true);
+    setError("");
+    try {
+      await command({ action: "setRequestStatus", pmrId: request.numericId, status });
+    } catch (problem) {
+      setError(problem?.message || "The server could not save this.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="ad-actions ad-applicant-actions">
+      {choices.map(([label, status]) => (
+        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "ad-primary"} disabled={busy} onClick={() => decide(status)}>
+          {label}
+        </button>
+      ))}
+      {error && <span role="alert" className="cl-error">{error}</span>}
+    </span>
+  );
+}
+
 export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Job Applications") return <JobApplications />;
   const kind = {
     "Work Requests": "work",
     "Pending Accounts": "account",
-    "Material Transfers": "transfer",
   };
+  if (name === "Material Transfers") return <TransfersModule db={db} open={open} live={live} command={command} />;
   if (kind[name])
     return <ReviewQueue key={name} records={db.records.filter((r) => r.kind === kind[name])} open={open} />;
-  if (name === "Projects") return <Projects db={db} open={open} />;
+  if (name === "Projects") return <ProjectsModule db={db} open={open} live={live} command={command} />;
   if (name === "Staff") return <StaffDirectory db={db} open={open} />;
-  if (name === "Payments") return <Finance db={db} open={open} />;
+  if (name === "Payments") return <PaymentsModule db={db} open={open} live={live} command={command} />;
   if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} live={live} command={command} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
   if (name === "Reports") return <Reports db={db} />;
   if (name === "Project Material Requests")
-    return <Inventory key={name} db={db} open={open} initialTab="Material requests" />;
+    return (
+      <Inventory
+        key={name}
+        db={db}
+        open={open}
+        initialTab="Material requests"
+        requestAction={live ? (request) => <RequestDecision request={request} command={command} /> : null}
+      />
+    );
 
   let headers, rows;
   switch (name) {
@@ -235,7 +420,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
     }
     case "Materials":
       headers = ["Material", "Code", "Unit"];
-      rows = materials.map((m) => [
+      rows = (db.materials ?? materials).map((m) => [
         <OpenLink onClick={() => open("material", m.code)}>{m.name}</OpenLink>,
         m.code,
         m.unit,
@@ -243,7 +428,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
       break;
     case "Warehouses": {
       const warRows = db.warehouses ?? defaultWarehouses;
-      const stockRows = db.stocks.filter((s) => s.site === warehouse);
+      const stockRows = db.stocks.filter(isWarehouseStock);
       return (
         <>
           <Panel title="Warehouses">
@@ -268,7 +453,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
     case "Project Stock":
       headers = ["Project", "Material", "Allocated", "Consumed", "Remaining"];
       rows = db.stocks
-        .filter((s) => s.site !== warehouse)
+        .filter((s) => !isWarehouseStock(s))
         .map((s) => [
           siteName(db, s.site),
           <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
@@ -279,31 +464,10 @@ export function Module({ name, db, open, profile, command, live = false }) {
       break;
     case "Site Inspections":
       return <SiteInspections db={db} live={live} command={command} />;
-    case "Tasks & Assignments": {
-      const taskList = db.tasks ?? defaultTasks;
-      headers = ["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"];
-      rows = taskList.map((t) => [
-        `${t.id} · ${t.name}`,
-        siteName(db, t.project),
-        t.supervisor,
-        t.worker ?? "Unassigned",
-        <Badge>{t.status}</Badge>,
-        t.assigned ? dateText(t.assigned) : "—",
-        dateText(t.due),
-      ]);
-      break;
-    }
+    case "Tasks & Assignments":
+      return <TasksAndAssignments db={db} live={live} command={command} />;
     case "Quotations":
-      headers = ["Quotation", "Summary / Brief", "Client", "Valid until", "Status", "Project"];
-      rows = db.quotations.map((q) => [
-        <OpenLink onClick={() => open("quotation", q.id)}>{q.id}</OpenLink>,
-        q.name,
-        q.client,
-        dateText(q.end),
-        <Badge>{q.status}</Badge>,
-        q.project ?? "Awaiting creation",
-      ]);
-      break;
+      return <Quotations db={db} open={open} live={live} command={command} />;
     case "User Accounts & Permissions":
       return <UserAccountsDirectory users={db.users ?? []} profile={profile} command={command} />;
     default:

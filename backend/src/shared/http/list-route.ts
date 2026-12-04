@@ -10,7 +10,11 @@ export interface ListRouterOptions<S extends ZodType> {
   /** Schema for the query string; its output is what `load` receives. */
   query: S;
   load: (db: Database, query: z.output<S>, auth: AuthState) => Promise<unknown>;
-  /** Roles allowed to list. Omit to allow any signed-in Active user (`load` must scope the rows). */
+  /**
+   * Roles allowed to list; `load` gets the viewer and must narrow the rows to what that role may
+   * see. Omit to allow any signed-in Active user. This guards the list only: writes added to the
+   * router check their own roles.
+   */
   roles?: UserRole[];
 }
 
@@ -21,8 +25,8 @@ export interface ListRouterOptions<S extends ZodType> {
 export function createListRouter<S extends ZodType>({ getDb, query, load, roles }: ListRouterOptions<S>): Router {
   const router = Router();
   router.use(requireAuth(getDb));
-  if (roles) router.use(requireRole(...roles));
-  router.get("/", validateRequest({ query }), async (_req, res, next) => {
+  const guards = roles ? [requireRole(...roles)] : [];
+  router.get("/", ...guards, validateRequest({ query }), async (_req, res, next) => {
     try {
       const parsed = res.locals.validated!.query as z.output<S>;
       res.status(200).json(await load(getDb(), parsed, res.locals.auth!));

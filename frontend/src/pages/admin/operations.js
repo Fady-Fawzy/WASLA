@@ -7,7 +7,8 @@ export const profiles = {
   finance: { name: "Dina Amin", role: "Finance administrator", initials: "DA", groups: ["Finance"] },
 };
 export const can = (profile, group) => profile.groups === null || profile.groups.includes(group);
-export const pending = (item) => ["Pending", "Open"].includes(item.status);
+// Waiting for this admin's decision. A supplier payment waits for its supplier, not for an admin.
+export const pending = (item) => ["Pending", "Open"].includes(item.status) && item.decider !== "supplier";
 export const reviewOrder = (a, b) =>
   Number(b.priority === "High") - Number(a.priority === "High") || a.date.localeCompare(b.date);
 
@@ -17,7 +18,21 @@ export const available = (s) => {
   return Number((Number(s.allocated ?? 0) - Number(s.consumed ?? 0)).toFixed(3));
 };
 
-export const material = (code) => materials.find((m) => m.code === code);
+// The live admin page registers the server's catalog here (see buildAdminWorkspace), so every panel
+// that looks a code up by name or unit sees real materials; preview mode keeps the demo catalog.
+let liveCatalog = null;
+export function setMaterialCatalog(list) {
+  liveCatalog = list ?? null;
+}
+export const material = (code) => (liveCatalog ?? materials).find((m) => m.code === code);
+/** The materials the page knows: the server's catalog when live, else the demo one. */
+export const materialCatalog = () => liveCatalog ?? materials;
+/** Stock rows are warehouse balances (warehouseId) or project allocations (projectId). */
+export const isWarehouseStock = (s) => s.warehouseId != null;
+
+export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
+export const dateText = (d, fallback = "—") => formatDate(d, fallback);
+export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
 
 /**
  * A company request's materials as table lines: [name, "code · target / unit"]. Requests from the
@@ -31,9 +46,6 @@ export function requestMaterialLines(db, request) {
     return [known?.name ?? code, `${code} · Target ${money(target)} / ${known?.unit ?? "unit"}`];
   });
 }
-export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
-export const dateText = (d, fallback = "—") => formatDate(d, fallback);
-export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
 
 export function workerAvailabilityLabel(user) {
   if (!user || user.role !== "Worker") return "—";
@@ -82,7 +94,8 @@ export function stockAt(db, site, code) {
 }
 
 export function actions(item) {
-  if (item.kind === "transfer" && item.status === "Approved") return ["Dispatch"];
+  // Server transfers (they carry `mtId`) move their stock in one step; demo ones dispatch, then receive.
+  if (item.kind === "transfer" && item.status === "Approved") return [item.mtId != null ? "Complete transfer" : "Dispatch"];
   if (item.kind === "transfer" && item.status === "Dispatched") return ["Confirm receipt"];
   if (!pending(item)) return [];
   if (item.kind === "complaint") return ["Resolve"];

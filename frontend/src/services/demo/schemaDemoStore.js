@@ -12,6 +12,7 @@ import {
   validateComplaintInput,
   validateMaterialTransferInput,
   validateMessageInput,
+  validateClientPaymentInput,
   validatePaymentInput,
   validateProjectInput,
   validateProjectMaterialRequestInput,
@@ -180,7 +181,6 @@ export function createSchemaDemoStore({ environment } = {}) {
   }
 
   let state = createSchemaSeed({ environment });
-  const jobApplications = [];
 
   function update(mutator) {
     const next = mutator(structuredClone(state));
@@ -194,14 +194,6 @@ export function createSchemaDemoStore({ environment } = {}) {
 
   return {
     meta: Object.freeze({ mode: "dev-preview", persisted: false }),
-    addJobApplication(application) {
-      const id = jobApplications.length + 1;
-      jobApplications.unshift({ ...application, id, submittedAt: new Date().toISOString() });
-      return { id };
-    },
-    listJobApplications() {
-      return structuredClone(jobApplications);
-    },
     snapshot() {
       return deepFreeze(structuredClone(state));
     },
@@ -225,6 +217,43 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
       return { snapshot: snap, userId: createdUserId, accStatus: "Pending", role: "Client" };
+    },
+    registerApplicant(position, clean) {
+      let createdUserId = null;
+      const snap = update((draft) => {
+        if (draft.userAccounts.some((u) => u.Uemail.toLowerCase() === clean.email.toLowerCase())) {
+          throw Error("An account with this email already exists.");
+        }
+        createdUserId = nextId(draft.userAccounts, "User_ID");
+        draft.userAccounts.push({
+          User_ID: createdUserId,
+          Uname: clean.name,
+          Uphone_number: clean.phone,
+          Uemail: clean.email,
+          Ucreation_date: new Date().toISOString().slice(0, 19) + "Z",
+          Uacc_status: "Pending",
+        });
+        if (position === "Worker") {
+          draft.workers.push({ User_ID: createdUserId, Wsalary: 0, Wskills: clean.skills, Wavailability: true, Task_ID: null, Assignment_date: null });
+        } else {
+          draft.engineers.push({ User_ID: createdUserId, ENGspecialization: clean.specialization, ENGyear_of_exp: clean.yearsOfExp, ENGsalary: 0 });
+        }
+        return draft;
+      });
+      return { snapshot: snap, userId: createdUserId, accStatus: "Pending", role: position };
+    },
+    /** Rejects a job applicant: deletes a Pending Worker or Engineer account. */
+    deleteApplicant(userId) {
+      return update((draft) => {
+        const user = draft.userAccounts.find((row) => row.User_ID === userId);
+        if (!user) throw Error("User account not found.");
+        const applicant = draft.workers.some((w) => w.User_ID === userId) || draft.engineers.some((e) => e.User_ID === userId);
+        if (user.Uacc_status !== "Pending" || !applicant) throw Error("Only a Pending Worker or Engineer applicant can be rejected.");
+        draft.userAccounts = draft.userAccounts.filter((row) => row.User_ID !== userId);
+        draft.workers = draft.workers.filter((row) => row.User_ID !== userId);
+        draft.engineers = draft.engineers.filter((row) => row.User_ID !== userId);
+        return draft;
+      });
     },
     registerSupplier(input) {
       const clean = validateSupplierSignUp(input);
@@ -501,6 +530,18 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
     },
+    /** Pending → Approved or Rejected, then Approved → Fulfilled (as the server allows). */
+    setProjectMaterialRequestStatus(pmrId, status) {
+      const from = { Approved: "Pending", Rejected: "Pending", Fulfilled: "Approved" }[status];
+      if (!from) throw Error("Choose Approved, Rejected or Fulfilled.");
+      return update((draft) => {
+        const request = draft.projectMaterialRequests.find((r) => r.PMR_ID === pmrId);
+        if (!request) throw Error("Project material request not found.");
+        if (request.PMRstatus !== from) throw Error(`Only a ${from} request can become ${status}.`);
+        request.PMRstatus = status;
+        return draft;
+      });
+    },
     createCompanyMaterialRequest(input) {
       const clean = validateCompanyMaterialRequestInput(input);
       return update((draft) => {
@@ -648,16 +689,45 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
     },
-    verifyPayment(payRef, adminId, nextStatus) {
+    createClientPayment(input, clientId) {
+      const clean = validateClientPaymentInput(input);
+      return update((draft) => {
+        if (draft.payments.some((p) => p.PAY_ref === clean.payRef)) {
+          throw Error("A payment with this PAY_ref already exists.");
+        }
+        if (clientId != null) {
+          const own = draft.projects.find((p) => p.P_ID === clean.projectId);
+          const quote = own && draft.clientQuotations.find((q) => q.CQ_ID === own.Client_quotation_id);
+          const request = quote && draft.workRequests.find((w) => w.WR_ID === quote.Work_request_id);
+          if (request?.Client_id !== clientId) throw Error("You have no project with that ID.");
+        }
+        // No offer, and no administrator until one verifies or rejects it.
+        draft.payments.unshift({
+          PAY_ref: clean.payRef,
+          PAYamount: clean.amount,
+          PAYdate: clean.date,
+          PAYstatus: "Pending",
+          PAYvalidation_link: clean.validationLink,
+          Supplier_offer_id: null,
+          Admin_id: null,
+          Verification_date: null,
+        });
+        draft.paymentProjects.push({ PAY_ref: clean.payRef, Project_ID: clean.projectId });
+        return draft;
+      });
+    },
+    verifyPayment(payRef, deciderId, nextStatus) {
       if (!["Verified", "Rejected"].includes(nextStatus)) {
         throw Error("Payment decision must be Verified or Rejected.");
       }
-      requirePositiveId(adminId, "Administrator");
+      requirePositiveId(deciderId, "Deciding account");
       return update((draft) => {
         const payment = draft.payments.find((p) => p.PAY_ref === payRef);
         if (!payment) throw Error("Payment record not found.");
+        if (payment.PAYstatus !== "Pending") throw Error(`This payment is already ${payment.PAYstatus}.`);
         payment.PAYstatus = nextStatus;
-        payment.Admin_id = adminId;
+        // A client payment records the deciding admin; a supplier payment keeps its recording admin.
+        if (payment.Supplier_offer_id == null) payment.Admin_id = deciderId;
         payment.Verification_date = new Date().toISOString().slice(0, 19) + "Z";
         return draft;
       });

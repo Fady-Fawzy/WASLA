@@ -2,7 +2,7 @@ import { count, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
-import { companyMaterialRequest, siteInspection, userAccount } from "../../src/db/index.js";
+import { companyMaterialRequest, payment, paymentProject, siteInspection, userAccount } from "../../src/db/index.js";
 import { ORIGIN, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
 describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)", () => {
@@ -216,34 +216,45 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
   });
 
   describe("PATCH /payments/:payRef/verify", () => {
-    it("verifies a Pending payment as the session admin, now", async () => {
+    // Administrators decide client payments: one the client recorded, with no admin yet.
+    beforeEach(async () => {
+      await db.insert(payment).values({ PAY_ref: "PAY-C1", PAYamount: "5000.00", PAYdate: new Date("2026-01-28T10:00:00Z"), PAYstatus: "Pending", Supplier_offer_id: null, Admin_id: null });
+      await db.insert(paymentProject).values({ PAY_ref: "PAY-C1", Project_ID: ids.projects[0] });
+    });
+
+    it("verifies a Pending client payment as the session admin, now", async () => {
       const finance = await as("finance@wasla.test");
       const before = Date.now() - 1000;
-      const res = await finance.patch("/api/v1/payments/PAY-1/verify", { status: "Verified" });
+      const res = await finance.patch("/api/v1/payments/PAY-C1/verify", { status: "Verified" });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ payRef: "PAY-1", status: "Verified", adminId: ids.finance, projectId: ids.projects[0] });
+      expect(res.body).toMatchObject({ payRef: "PAY-C1", kind: "client", status: "Verified", adminId: ids.finance, projectId: ids.projects[0] });
       expect(Date.parse(res.body.verificationDate)).toBeGreaterThanOrEqual(before);
     });
 
     it("answers 409 once decided, even when two admins verify at the same time", async () => {
       const [admin, finance] = [await as("admin@wasla.test"), await as("finance@wasla.test")];
       const results = await Promise.all([
-        admin.patch("/api/v1/payments/PAY-1/verify", { status: "Verified" }),
-        finance.patch("/api/v1/payments/PAY-1/verify", { status: "Verified" }),
+        admin.patch("/api/v1/payments/PAY-C1/verify", { status: "Verified" }),
+        finance.patch("/api/v1/payments/PAY-C1/verify", { status: "Verified" }),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-      const again = await admin.patch("/api/v1/payments/PAY-2/verify", { status: "Verified" });
+      const again = await admin.patch("/api/v1/payments/PAY-C1/verify", { status: "Rejected" });
       expect(again.status).toBe(409);
       expect(again.body.code).toBe("PAYMENT_ALREADY_DECIDED");
     });
 
-    it("answers 404 for an unknown reference and 501 for rejection (BD-01)", async () => {
+    it("leaves supplier payments to the supplier", async () => {
+      const admin = await as("admin@wasla.test");
+      const res = await admin.patch("/api/v1/payments/PAY-1/verify", { status: "Verified" });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("SUPPLIER_VERIFIES");
+      expect((await db.select().from(payment).where(eq(payment.PAY_ref, "PAY-1")))[0]!.PAYstatus).toBe("Pending");
+    });
+
+    it("answers 404 for an unknown reference and 422 for an unknown decision", async () => {
       const admin = await as("admin@wasla.test");
       expect((await admin.patch("/api/v1/payments/PAY-404/verify", { status: "Verified" })).status).toBe(404);
-      const rejected = await admin.patch("/api/v1/payments/PAY-1/verify", { status: "Rejected" });
-      expect(rejected.status).toBe(501);
-      const unchanged = await admin.get("/api/v1/payments?status=Pending");
-      expect(unchanged.body.items.map((p: { payRef: string }) => p.payRef)).toEqual(["PAY-1"]);
+      expect((await admin.patch("/api/v1/payments/PAY-1/verify", { status: "Paid" })).status).toBe(422);
     });
   });
 });

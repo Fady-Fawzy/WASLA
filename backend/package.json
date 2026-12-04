@@ -19,6 +19,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed:bulk": "tsx scripts/seed-bulk.ts",
+    "db:counts": "tsx scripts/db-counts.ts",
     "verify:schema": "tsx scripts/verify-schema.ts",
     "admin:create": "tsx scripts/create-admin.ts"
   },

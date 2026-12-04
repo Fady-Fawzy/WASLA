@@ -1,6 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
-import { companyMaterialRequest, companyRequestContainsMaterial, material, warehouse } from "../../db/index.js";
+import type { AuthState } from "../../middleware/authenticate.js";
+import { companyMaterialRequest, companyRequestContainsMaterial, material, supplierOffer, warehouse } from "../../db/index.js";
 import { NotFoundError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toNumber } from "../../shared/utils/dto.js";
@@ -25,8 +26,36 @@ function toCompanyRequestDto(row: typeof companyMaterialRequest.$inferSelect, li
   };
 }
 
-export async function listCompanyMaterialRequests(db: Database, filter: CompanyRequestListFilter) {
+/**
+ * Which requests the viewer may see: Administrators all; Suppliers Open requests to bid on, plus any
+ * request they already made an offer on. Any other role sees none (fail closed).
+ */
+function requestScope(db: Database, viewer: AuthState): SQL | undefined {
+  switch (viewer.role) {
+    case "Administrator":
+      return undefined;
+    case "Supplier": {
+      const offeredOn = exists(
+        db
+          .select({ one: sql`1` })
+          .from(supplierOffer)
+          .where(
+            and(
+              eq(supplierOffer.Company_material_request_id, companyMaterialRequest.CMR_ID),
+              eq(supplierOffer.Supplier_id, viewer.userId),
+            ),
+          ),
+      );
+      return or(eq(companyMaterialRequest.CMR_status, "Open"), offeredOn);
+    }
+    default:
+      return sql`false`;
+  }
+}
+
+export async function listCompanyMaterialRequests(db: Database, filter: CompanyRequestListFilter, viewer: AuthState) {
   const where = and(
+    requestScope(db, viewer),
     filter.status ? eq(companyMaterialRequest.CMR_status, filter.status) : undefined,
     filter.warehouseId ? eq(companyMaterialRequest.Warehouse_id, filter.warehouseId) : undefined,
   );

@@ -99,7 +99,7 @@ export function supplierView(state, supplierId, today = day()) {
         id: mapped.payRef,
         offerRef: offerById[mapped.supplierOfferId]?.displayRef ?? `SO-${mapped.supplierOfferId}`,
         projectRef: mapped.projectId != null ? `PR-${mapped.projectId}` : null,
-        verifierName: directory.get(mapped.adminId)?.name ?? "Finance Admin",
+        recorderName: directory.get(mapped.adminId)?.name ?? "WASLA Administration",
       };
     });
 
@@ -139,7 +139,7 @@ function resolveRecipientId(id, values, conversations) {
   return found ? found.counterpartyId : Number(id);
 }
 
-export function updateSupplierDemo(state, supplierId, { action, id, values = {} }) {
+export function updateSupplierDemo(state, supplierId, { action, id, status, values = {} }) {
   const supplier = requireActiveSupplier(supplierId);
   const directory = buildDirectoryMap();
 
@@ -217,13 +217,23 @@ export function updateSupplierDemo(state, supplierId, { action, id, values = {} 
       return { ...state, complaints: [created, ...state.complaints] };
     }
 
+    // The supplier confirms (or rejects) a payment an administrator recorded for one of their offers.
+    case "verifyPayment": {
+      if (!["Verified", "Rejected"].includes(status)) throw Error("Payment decision must be Verified or Rejected.");
+      const ownOffers = new Set(state.supplierOffers.filter((o) => o.supplierId === supplier.userId).map((o) => o.id));
+      const target = state.payments.find((p) => p.payRef === id && ownOffers.has(p.supplierOfferId));
+      if (!target) throw Error("No payment for your offers has that reference.");
+      if (target.status !== "Pending") throw Error(`This payment is already ${target.status}.`);
+      const decided = { ...target, status, verificationDate: new Date().toISOString().slice(0, 19) + "Z" };
+      return { ...state, payments: state.payments.map((p) => (p === target ? decided : p)) };
+    }
+
     case "decideOffer":
     case "acceptOffer":
     case "rejectOffer":
     case "updateCompanyRequest":
     case "createCompanyRequest":
     case "createPayment":
-    case "verifyPayment":
     case "resolveComplaint":
       throw Error("This operation requires WASLA Administrator authorization.");
 

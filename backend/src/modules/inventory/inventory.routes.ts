@@ -7,12 +7,12 @@ import { listMaterials, listWarehouses } from "./inventory.repository.js";
 // Reference lists: the frontend loads them whole (no query), so they default to the 100-row maximum.
 const referenceQuery = z.object(pageQueryFields(100));
 
-/** ADM-008 for Administrators. */
+/** ADM-008: the whole catalog, for Administrators, Engineers and Suppliers. */
 export function createMaterialsRouter({ getDb }: { getDb: () => Database }) {
-  return createListRouter({ getDb, roles: ["Administrator"], query: referenceQuery, load: listMaterials });
+  return createListRouter({ getDb, roles: ["Administrator", "Engineer", "Supplier"], query: referenceQuery, load: listMaterials });
 }
 
-/** ADM-007 for Administrators. */
+/** ADM-007: every warehouse, for Administrators and Suppliers (Engineer access is not confirmed). */
 export function createWarehousesRouter({ getDb }: { getDb: () => Database }) {
-  return createListRouter({ getDb, roles: ["Administrator"], query: referenceQuery, load: listWarehouses });
+  return createListRouter({ getDb, roles: ["Administrator", "Supplier"], query: referenceQuery, load: listWarehouses });
 }

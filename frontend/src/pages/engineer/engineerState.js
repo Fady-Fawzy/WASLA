@@ -17,11 +17,12 @@ import {
   validateProjectMaterialRequestInput,
   validateProjectStockConsumption,
   validateProjectTaskInput,
+  TASK_STATUSES,
   validateWorkerTaskAssignment,
 } from "../../services/schema/waslaSchema.js";
 import { engineerAccounts, materialsCatalog, staffDirectory } from "./demoData.js";
 
-export const taskStatuses = ["Pending", "In progress", "Completed"];
+export const taskStatuses = TASK_STATUSES;
 export const pmrPriorities = ["Normal", "High", "Urgent"];
 
 function nextIntId(rows) {
@@ -254,7 +255,7 @@ export function updateEngineerDemo(state, engineerId, { action, id, values = {} 
         startDate: values.startDate ?? day(),
         deadlineDate: values.deadlineDate ?? values.due,
         supervisorEngId: supervisorId,
-        taskStatus: "Pending",
+        taskStatus: "In progress",
       });
       const newTaskId = nextIntId(state.tasks);
       const newTask = {

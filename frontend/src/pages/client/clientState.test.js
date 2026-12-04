@@ -52,9 +52,24 @@ test("accepting a quotation disables competing quotations for the same request w
   assert.throws(() => updateDemo(state, NORTHLINE, { action: "quote", id: 5, decision: "Changes requested", note: "Lower price" }));
 });
 
-test("unsupported client payment, pre-project inspection creation and invalid message subject reject explicitly", () => {
+test("a client records Pending payments only for their own projects", () => {
   const state = createClientDemo();
-  assert.throws(() => updateDemo(state, NORTHLINE, { action: "payment", values: { amount: 100 } }), /not supported/);
+  const own = clientView(state, NORTHLINE).projects[0];
+  const other = clientView(state, DELTA).projects.find((p) => p.id !== own.id);
+  const payment = { payRef: "PAY-DEMO-1", amount: "2500", date: "2026-01-15", projectId: String(own.id), validationLink: "" };
+  const paid = updateDemo(state, NORTHLINE, { action: "payment", values: payment });
+  assert.deepEqual(
+    clientView(paid, NORTHLINE).payments.map((p) => [p.payRef, p.status, p.amount, p.projectId, p.adminId]),
+    [["PAY-DEMO-1", "Pending", 2500, own.id, null]],
+  );
+  assert.deepEqual(clientView(paid, DELTA).payments, []);
+  assert.throws(() => updateDemo(paid, NORTHLINE, { action: "payment", values: payment }), /already exists/);
+  assert.throws(() => updateDemo(state, NORTHLINE, { action: "payment", values: { ...payment, projectId: "" } }), /Choose the project/);
+  if (other) assert.throws(() => updateDemo(state, NORTHLINE, { action: "payment", values: { ...payment, projectId: String(other.id) } }), /no project/);
+});
+
+test("pre-project inspection creation and invalid message subject reject explicitly", () => {
+  const state = createClientDemo();
   assert.throws(() => updateDemo(state, NORTHLINE, { action: "inspection", values: { desiredDate: "2026-12-10" } }), /existing projects only/);
   assert.throws(() => updateDemo(state, NORTHLINE, { action: "confirmInspection", id: 14 }), /existing projects only/);
 

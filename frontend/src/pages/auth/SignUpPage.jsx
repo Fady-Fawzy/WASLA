@@ -1,7 +1,6 @@
-// Routes public sign-up to account registration or recruitment intake.
+// Routes public sign-up to Client, Supplier or job-applicant (Worker/Engineer) registration.
 import { useAuth } from "../../context/AuthContext";
 import SignUpForm from "../../components/auth/SignUpForm";
-import { submitJobApplication } from "../../services/domains/jobApplicationService";
 import "./SignUpPage.css";
 
 export default function SignUpPage({ onSignUp, selectedAccountType, onSelectAccountType, onFormProgress }) {
@@ -12,10 +11,10 @@ export default function SignUpPage({ onSignUp, selectedAccountType, onSelectAcco
       return await onSignUp(details);
     }
     if (details.type === "Applicant") {
-      const receipt = await submitJobApplication(details, { mode: auth.mode });
-      return { message: auth.isDevPreview
-        ? `Preview application #${receipt.id} is ready for admin review in this session. Refreshing clears preview applications.`
-        : `Your ${details.position.toLowerCase()} application was received. Reference #${receipt.id}.` };
+      await auth.registerApplicant(details);
+      return {
+        message: `Your ${details.position.toLowerCase()} application was received. Your account is pending administrator approval.`,
+      };
     }
     if (details.type === "Client") {
       await auth.registerClient(details);

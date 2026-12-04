@@ -17,11 +17,12 @@ import {
   Table2,
 } from "lucide-react";
 import { formatCalendarParts } from "../../utils/dateFormat";
-import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks, warehouse } from "./demoData";
+import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks } from "./demoData";
 import {
   available,
   can,
   dateText,
+  isWarehouseStock,
   material,
   money,
   overdue,
@@ -42,7 +43,7 @@ export function Metrics({ db, records, profile }) {
       "Projects",
     ],
     ["Pending work requests", count("work"), ClipboardList, "Operations", "Work Requests"],
-    ["Supplier payments to verify", count("payment"), CircleDollarSign, "Finance", "Payments"],
+    ["Payments to verify", count("payment"), CircleDollarSign, "Finance", "Payments"],
     ["Pending transfers", count("transfer"), ArrowLeftRight, "Inventory", "Material Transfers"],
   ];
   return (
@@ -94,7 +95,7 @@ function ProjectBoard({ rows, open, sort }) {
   );
 }
 
-export function Projects({ db, open }) {
+export function Projects({ db, open, action = null }) {
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
@@ -127,6 +128,8 @@ export function Projects({ db, open }) {
       id="projects"
       className="ad-projects"
       extra={
+        <div className="ad-panel-tools">
+        {action}
         <div className="ad-view-switch" role="group" aria-label="Project display">
           {[
             ["Cards", PanelsTopLeft],
@@ -143,6 +146,7 @@ export function Projects({ db, open }) {
               {name}
             </TabButton>
           ))}
+        </div>
         </div>
       }
     >
@@ -217,7 +221,8 @@ export function Projects({ db, open }) {
 
 const inventoryTabs = ["Stock balances", "Material requests", "Transfers"];
 
-export function Inventory({ db, open, initialTab = "Stock balances" }) {
+/** `requestAction(request)`, when given, adds a Decision cell to each material request row. */
+export function Inventory({ db, open, initialTab = "Stock balances", requestAction = null }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState(inventoryTabs.includes(initialTab) ? initialTab : "Stock balances");
   // A dispatch or receipt confirmed in the drawer is counted here once the drawer closes, so the move is seen.
@@ -249,7 +254,7 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
           rowKeys={db.stocks.map((s) => s.site + ":" + s.code)}
           rows={db.stocks.map((s) => {
             const mat = material(s.code);
-            const isWarehouse = s.site === warehouse;
+            const isWarehouse = isWarehouseStock(s);
             return [
               siteName(db, s.site),
               (mat?.name ?? s.code) + " / " + s.code,
@@ -263,7 +268,8 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
       )}
       {tab === "Material requests" && (
         <DataTable
-          headers={["Request", "Project", "Priority", "Material lines", "Needed by", "Status"]}
+          headers={["Request", "Project", "Priority", "Material lines", "Needed by", "Status", ...(requestAction ? ["Decision"] : [])]}
+          rowKeys={db.requests.map((r) => r.id)}
           rows={db.requests.map((r) => [
             r.id,
             siteName(db, r.project),
@@ -271,6 +277,7 @@ export function Inventory({ db, open, initialTab = "Stock balances" }) {
             <CellLines lines={(r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => [material(i.code)?.name ?? i.code, `${i.code} · ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()])} />,
             r.neededBy ? <DueDate value={r.neededBy} /> : "—",
             <Badge>{r.status ?? "Pending"}</Badge>,
+            ...(requestAction ? [requestAction(r)] : []),
           ])}
         />
       )}
@@ -425,36 +432,55 @@ export function Procurement({ db, open }) {
   );
 }
 
-export function Finance({ db, open }) {
-  const rows = db.records.filter((r) => r.kind === "payment");
+const financeTabs = ["Supplier payments", "Client payments"];
+
+/**
+ * Payments out to suppliers (recorded by an admin, verified by the supplier) and in from clients
+ * (recorded by the client, verified by an admin), on separate tabs.
+ */
+export function Finance({ db, open, action = null }) {
+  const tabGroupId = useId();
+  const [tab, setTab] = useState(financeTabs[0]);
+  const payments = db.records.filter((r) => r.kind === "payment");
+  const clientTab = tab === "Client payments";
+  const rows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
+  const reference = (r) => <OpenLink onClick={() => open("record", r.id)}>{r.fields?.["Transaction reference"] ?? r.id}</OpenLink>;
+  const common = (r) => [money(r.amount), dateText(r.fields?.["Payment date"] ?? r.date), <Badge>{r.status}</Badge>, r.status === "Verified" ? r.reviewer : "—"];
   return (
-    <Panel title="Supplier finance overview" icon={CircleDollarSign} id="finance">
+    <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={action}>
+      <div className="ad-tabs" role="group" aria-label="Payment kinds">
+        {financeTabs.map((t) => (
+          <TabButton key={t} active={tab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
+            {t}
+          </TabButton>
+        ))}
+      </div>
       <p className="ad-note">
-        {rows.filter((p) => pending(p)).length} awaiting verification ·{" "}
+        {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
         {rows.filter((p) => p.status === "Verified").length} verified
       </p>
-      <DataTable
-        headers={[
-          "Payment ref.",
-          "Supplier",
-          "Supplier offer",
-          "Linked project",
-          "Amount",
-          "Payment date",
-          "Status",
-          "Verified by",
-        ]}
-        rows={rows.map((r) => [
-          <OpenLink onClick={() => open("record", r.id)}>{r.fields?.["Transaction reference"] ?? r.id}</OpenLink>,
-          r.who,
-          r.supplierOfferId ?? r.fields?.["Supplier offer"] ?? "—",
-          r.project ? siteName(db, r.project) : "Not linked",
-          money(r.amount),
-          dateText(r.fields?.["Payment date"] ?? r.date),
-          <Badge>{r.status}</Badge>,
-          r.status === "Verified" ? r.reviewer : "—",
-        ])}
-      />
+      {clientTab ? (
+        <DataTable
+          headers={["Payment ref.", "Client", "Project", "Amount", "Payment date", "Status", "Verified by"]}
+          rowKeys={rows.map((r) => r.id)}
+          rows={rows.map((r) => [reference(r), r.who, r.project ? siteName(db, r.project) : "—", ...common(r)])}
+          empty="No client payments recorded yet."
+        />
+      ) : (
+        <DataTable
+          headers={["Payment ref.", "Supplier", "Supplier offer", "Linked project", "Recorded by", "Amount", "Payment date", "Status", "Verified by"]}
+          rowKeys={rows.map((r) => r.id)}
+          rows={rows.map((r) => [
+            reference(r),
+            r.who,
+            r.supplierOfferId ?? r.fields?.["Supplier offer"] ?? "—",
+            r.project ? siteName(db, r.project) : "Not linked",
+            r.fields?.["Recorded by"] ?? "—",
+            ...common(r),
+          ])}
+          empty="No supplier payments recorded yet."
+        />
+      )}
     </Panel>
   );
 }

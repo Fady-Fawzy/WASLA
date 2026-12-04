@@ -45,6 +45,28 @@ export const registerClientBody = z
   })
   .strict();
 
+/** Job applicants sign up as Workers or Engineers; the account stays Pending until an admin activates it. */
+export const registerWorkerBody = z
+  .object({
+    name: requiredText("Full name", 150),
+    email: emailField,
+    password: newPasswordField,
+    phone: optionalPhone,
+    skills: z.string().trim().max(4000, "Skills must be at most 4000 characters.").nullish().transform((v) => (v ? v : null)),
+  })
+  .strict();
+
+export const registerEngineerBody = z
+  .object({
+    name: requiredText("Full name", 150),
+    email: emailField,
+    password: newPasswordField,
+    phone: optionalPhone,
+    specialization: requiredText("Specialization", 150),
+    yearsOfExp: z.number().int("Use whole years.").min(0, "Years of experience must be 0 or greater.").max(80, "Years of experience must be at most 80."),
+  })
+  .strict();
+
 export const registerSupplierBody = z
   .object({
     name: requiredText("Supplier name", 150),

@@ -20,6 +20,7 @@ const recordSections = {
   inspections: { intro: "Review project-linked site inspections scheduled by WASLA Administration.", key: "inspections" },
   quotes: { intro: "Compare total quotation amounts, validity dates and scope summaries before deciding.", key: "quotations" },
   projects: { intro: "Follow construction progress, assigned project tasks and allocated materials.", key: "projects" },
+  payments: { intro: "Record the payments you make for your projects. WASLA Administration verifies each one.", key: "payments", action: "Record payment", form: "paymentForm" },
   complaints: { intro: "Raise a complaint with WASLA Administration and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
 };
 
@@ -214,6 +215,14 @@ function RecordRows({ section, open, rows, data, empty }) {
       ["Compare", (r) => data.quotations.filter((item) => item.workRequestId === r.workRequestId).length > 1
         ? <OpenLink onClick={() => open("compare", r.workRequestId)}>Compare options</OpenLink>
         : "—"],
+    ],
+    payments: [
+      ["Payment", (r) => <OpenLink onClick={() => open("payments", r.id)}>{r.payRef}</OpenLink>],
+      ["Project", (r) => projectLabel(r.projectId)],
+      ["Amount", (r) => money(r.amount)],
+      ["Payment date", (r) => dateOf(r.date)],
+      ["Verified on", (r) => (r.verificationDate ? dateOf(r.verificationDate) : "Awaiting WASLA verification")],
+      ["Status", badge],
     ],
     complaints: [
       ["Complaint", (r) => <><OpenLink onClick={() => open("complaints", r.id)}>{r.subject}</OpenLink><small>{r.displayRef}</small></>],

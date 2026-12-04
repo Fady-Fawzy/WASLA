@@ -7,12 +7,19 @@ import { SignInLimiter } from "../modules/auth/rate-limit.js";
 import { createComplaintsRouter } from "../modules/complaints/complaints.routes.js";
 import { createInspectionsRouter } from "../modules/inspections/inspections.routes.js";
 import { createMaterialsRouter, createWarehousesRouter } from "../modules/inventory/inventory.routes.js";
+import { createProjectStockRouter, createWarehouseStockRouter } from "../modules/inventory/stock.routes.js";
+import { createProjectMaterialRequestsRouter } from "../modules/material-requests/project-material-requests.routes.js";
+import { createMaterialTransfersRouter } from "../modules/material-transfers/material-transfers.routes.js";
 import { createMessagesRouter } from "../modules/messages/messages.routes.js";
 import { createPaymentsRouter } from "../modules/payments/payments.routes.js";
 import { createProjectsRouter } from "../modules/projects/projects.routes.js";
+import { createQuotationsRouter } from "../modules/quotations/quotations.routes.js";
 import { createCompanyMaterialRequestsRouter } from "../modules/supplier-offers/company-material-requests.routes.js";
+import { createSupplierOffersRouter } from "../modules/supplier-offers/supplier-offers.routes.js";
+import { createTasksRouter } from "../modules/tasks/tasks.routes.js";
 import { createAccountsRouter } from "../modules/users/accounts.routes.js";
 import { createWorkRequestsRouter } from "../modules/work-requests/work-requests.routes.js";
+import { createWorkersRouter } from "../modules/workers/workers.routes.js";
 import { NotImplementedError } from "../shared/errors/app-error.js";
 
 export interface RootRouterDeps {
@@ -45,6 +52,14 @@ export function createRootRouter({ env, getDb, signInLimiter }: RootRouterDeps):
   api.use("/payments", createPaymentsRouter({ getDb }));
   api.use("/complaints", createComplaintsRouter({ getDb }));
   api.use("/messages", createMessagesRouter({ getDb }));
+  api.use("/quotations", createQuotationsRouter({ getDb }));
+  api.use("/tasks", createTasksRouter({ getDb }));
+  api.use("/supplier-offers", createSupplierOffersRouter({ getDb }));
+  api.use("/inventory/warehouse-stock", createWarehouseStockRouter({ getDb }));
+  api.use("/inventory/project-stock", createProjectStockRouter({ getDb }));
+  api.use("/project-material-requests", createProjectMaterialRequestsRouter({ getDb }));
+  api.use("/material-transfers", createMaterialTransfersRouter({ getDb }));
+  api.use("/workers", createWorkersRouter({ getDb }));
   // Domain endpoints that aren't built yet answer 501, which the frontend renders as an honest
   // "not available yet" notice instead of a hard connection error (API-DATA-CONTRACTS §0.3).
   // Writes the routers above do not define also fall through to here.

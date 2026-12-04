@@ -1,5 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
+import type { AuthState } from "../../middleware/authenticate.js";
 import { complaint } from "../../db/index.js";
 import { NotFoundError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
@@ -20,9 +21,12 @@ function toComplaintDto(row: typeof complaint.$inferSelect) {
   };
 }
 
-/** Every complaint, newest first, for Administrators. */
-export async function listComplaints(db: Database, filter: PageFilter & { status?: string }) {
-  const where = filter.status ? eq(complaint.COMstatus, filter.status) : undefined;
+/** Complaints newest first: all of them for Administrators, otherwise only the viewer's own. */
+export async function listComplaints(db: Database, filter: PageFilter & { status?: string }, viewer: AuthState) {
+  const where = and(
+    viewer.role === "Administrator" ? undefined : eq(complaint.Comp_User_ID, viewer.userId),
+    filter.status ? eq(complaint.COMstatus, filter.status) : undefined,
+  );
   const [total, rows] = await Promise.all([
     countRows(db, complaint, where),
     db

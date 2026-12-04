@@ -1,7 +1,9 @@
-import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { engineer, project, siteInspection, userAccount, workRequest, workRequestSiteInspection } from "../../db/index.js";
+import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
+import { clientProjectIds, ledProjectIds } from "../projects/projects.repository.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toIso, toNumber } from "../../shared/utils/dto.js";
 
@@ -28,7 +30,34 @@ function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds
   };
 }
 
-export async function listInspections(db: Database, filter: InspectionListFilter) {
+/**
+ * Which inspections the viewer may see (ENG-006): Administrators all; Engineers those they conduct
+ * or that are on a project they lead; Clients those on their projects or linked to one of their
+ * work requests. Any other role sees none (fail closed).
+ */
+function inspectionScope(db: Database, viewer: AuthState): SQL | undefined {
+  const me = viewer.userId;
+  switch (viewer.role) {
+    case "Administrator":
+      return undefined;
+    case "Engineer":
+      return or(eq(siteInspection.Cond_Engineer_ID, me), inArray(siteInspection.P_ID, ledProjectIds(db, me)));
+    case "Client": {
+      const linkedToOwnRequest = exists(
+        db
+          .select({ one: sql`1` })
+          .from(workRequestSiteInspection)
+          .innerJoin(workRequest, eq(workRequest.WR_ID, workRequestSiteInspection.WR_ID))
+          .where(and(eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID), eq(workRequest.Client_id, me))),
+      );
+      return or(inArray(siteInspection.P_ID, clientProjectIds(db, me)), linkedToOwnRequest);
+    }
+    default:
+      return sql`false`;
+  }
+}
+
+export async function listInspections(db: Database, filter: InspectionListFilter, viewer: AuthState) {
   const linkedTo = (workRequestId: number) =>
     exists(
       db
@@ -37,6 +66,7 @@ export async function listInspections(db: Database, filter: InspectionListFilter
         .where(and(eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID), eq(workRequestSiteInspection.WR_ID, workRequestId))),
     );
   const where = and(
+    inspectionScope(db, viewer),
     filter.projectId ? eq(siteInspection.P_ID, filter.projectId) : undefined,
     filter.condEngineerId ? eq(siteInspection.Cond_Engineer_ID, filter.condEngineerId) : undefined,
     filter.status ? eq(siteInspection.SIstatus, filter.status) : undefined,

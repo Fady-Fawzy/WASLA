@@ -87,6 +87,31 @@ export async function createQuotation(adminId, input, options = {}) {
   });
 }
 
+/**
+ * Changes a quotation while it is still Pending. Only the fields given are sent; the server checks
+ * the dates against what is stored. The preview store has no edit, so this is API-only.
+ */
+export async function updateQuotation(cqId, patch, options = {}) {
+  const clean = {};
+  for (const key of ["issueDate", "validUntilDate", "proposedTotalAmount", "summary"]) {
+    if (patch?.[key] !== undefined) clean[key] = patch[key];
+  }
+  if (clean.issueDate && clean.validUntilDate && clean.validUntilDate < clean.issueDate) {
+    throw Error("Quotation validity date cannot precede the issue date.");
+  }
+  if (clean.proposedTotalAmount !== undefined && !(Number(clean.proposedTotalAmount) >= 0)) {
+    throw Error("Proposed total amount must be zero or more.");
+  }
+  if (!Object.keys(clean).length) throw Error("Change at least one field.");
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapClientQuotationDto(await http.request(`/api/v1/quotations/${cqId}`, { method: "PATCH", body: clean, signal: options.signal })),
+    devCall: () => {
+      throw Error("Editing a quotation needs the server.");
+    },
+  });
+}
+
 export async function decideQuotation(cqId, clientId, decision, options = {}) {
   return runDomainOperation({
     ...options,
@@ -130,7 +155,12 @@ export async function createProject(input, options = {}) {
   const clean = validateProjectInput(input);
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => mapProjectDto(await http.request("/api/v1/projects", { method: "POST", body: clean, signal: options.signal })),
+    apiCall: async (http) => {
+      // The server sets the status (In progress), completion (0) and actual end itself.
+      const { clientQuotationId, name, location, approvedBudget, startDate, targetDate, leaderEngId, assignmentDate } = clean;
+      const body = { clientQuotationId, name, location, approvedBudget, startDate, targetDate, leaderEngId, assignmentDate };
+      return mapProjectDto(await http.request("/api/v1/projects", { method: "POST", body, signal: options.signal }));
+    },
     devCall: (store) => {
       const snap = store.createProject(clean);
       return mapProjectDto(snap.projects[0]);
