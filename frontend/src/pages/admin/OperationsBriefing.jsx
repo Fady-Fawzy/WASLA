@@ -1,7 +1,7 @@
 // The morning briefing connects the review queue with a selected site's progress.
 import { useState } from "react";
 import { Link } from "react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { DURATION, enter, leave } from "../../utils/motion";
 import {
   ArrowRight,
@@ -83,7 +83,7 @@ function ProjectBrief({ projects, taskList, open }) {
         </div>
         <div aria-live="polite" aria-atomic="true">
           <AnimatePresence mode="wait" initial={false} custom={direction}>
-            <motion.div
+            <m.div
               key={project.id}
               className="ad-brief-record"
               custom={direction}
@@ -118,7 +118,7 @@ function ProjectBrief({ projects, taskList, open }) {
                   <dd>{dateText(project.end)}</dd>
                 </div>
               </dl>
-            </motion.div>
+            </m.div>
           </AnimatePresence>
         </div>
       </div>

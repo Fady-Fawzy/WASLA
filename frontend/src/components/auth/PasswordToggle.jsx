@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { EASE_OUT } from "../../utils/motion";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -15,7 +15,7 @@ export default function PasswordToggle({ visible, onToggle, disabled, label = "p
       disabled={disabled}
     >
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span
+        <m.span
           key={visible ? "visible" : "hidden"}
           className="password-toggle-wrap"
           initial={{ opacity: 0, scale: 0.72, rotate: -18 }}
@@ -24,7 +24,7 @@ export default function PasswordToggle({ visible, onToggle, disabled, label = "p
           transition={{ duration: 0.14, ease: EASE_OUT }}
         >
           <Icon size={18} className="password-toggle-icon" aria-hidden="true" />
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </button>
   );

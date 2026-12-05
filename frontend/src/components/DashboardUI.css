@@ -372,7 +372,6 @@
   }
   :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open]:not([data-closing="true"]) {
     animation: ws-sheet-enter var(--dur-slow) var(--ease-out);
-    will-change: transform, opacity;
   }
   :is(.ad-app, .ws-app) dialog:is(.ad-drawer, .ad-modal)[open]:not([data-closing="true"])::backdrop {
     animation: ws-backdrop-enter var(--dur-base) ease;

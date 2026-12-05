@@ -2,13 +2,27 @@
 import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { Check, CheckCircle2, ChevronDown, ChevronRight, X } from "lucide-react";
 import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
 import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
 import { daysBetweenIsoDates, formatDate, formatDateTime, localIsoDate, upcomingDayText } from "../utils/dateFormat";
 import { contactHref, contactKindOf } from "../utils/contact";
 import "./DashboardUI.css";
+
+/** A reload failed while the workspace was already on screen: the page stays, this says so and offers a retry. */
+export function ReloadErrorBanner({ message, retry, busy = false }) {
+  return (
+    <div className="ws-reload-error" role="alert">
+      <span>
+        <b>Couldn’t refresh the latest data.</b> {message ? <small>{message}</small> : null}
+      </span>
+      <button type="button" className="ad-secondary" onClick={() => retry()} disabled={busy}>
+        {busy ? "Retrying…" : "Retry"}
+      </button>
+    </div>
+  );
+}
 
 export function PortalNotice({ message, onDismiss }) {
   const reduced = useReducedMotion();
@@ -23,14 +37,14 @@ export function PortalNotice({ message, onDismiss }) {
       <AnimatePresence initial={false}>
         {message && (
           // The outer layer opens and closes the space, so the page below glides instead of jumping.
-          <motion.div
+          <m.div
             key={message}
             className="ws-notice-slot"
             initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto", transition: enter(DURATION.slow) }}
             exit={reduced ? { opacity: 0, transition: leave() } : { opacity: 0, height: 0, transition: leave(DURATION.base) }}
           >
-            <motion.div
+            <m.div
               className="ws-notice-banner"
               initial={reduced ? false : { y: 8, scale: 0.985 }}
               animate={{ y: 0, scale: 1, transition: enter(DURATION.slow) }}
@@ -45,8 +59,8 @@ export function PortalNotice({ message, onDismiss }) {
                   <X size={15} aria-hidden="true" />
                 </button>
               )}
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>
@@ -100,7 +114,7 @@ export function TabButton({ active, layoutId, variant = "underline", onClick, ch
       onClick={onClick}
     >
       {active && (
-        <motion.span
+        <m.span
           layout="position"
           layoutId={layoutId}
           aria-hidden="true"
@@ -132,24 +146,28 @@ export function Badge({ children, stamp = false }) {
   // `stamp` does the same for a badge that appears because something was just decided.
   const firstValue = useRef(children);
   const changed = stamp || firstValue.current !== children;
-  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent"].includes(children)
+  // Work under way is blue, so it never looks the same as work that is finished (green).
+  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock"].includes(children)
     ? "red"
-    : ["High", "On hold", "Open", "Pending", "Scheduled", "Submitted", "Dispatched"].includes(children)
+    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low"].includes(children)
       ? "amber"
-      : [
-          "Verified",
-          "Resolved",
-          "Approved",
-          "Accepted",
-          "Received",
-          "Completed",
-          "In progress",
-          "Selected",
-          "Active",
-          "Available",
-        ].includes(children)
-        ? "green"
-        : "gray";
+      : ["In progress", "Assigned"].includes(children)
+        ? "info"
+        : [
+            "Verified",
+            "Resolved",
+            "Approved",
+            "Accepted",
+            "Received",
+            "Completed",
+            "Selected",
+            "Active",
+            "Available",
+            "Healthy",
+            "In stock",
+          ].includes(children)
+          ? "green"
+          : "gray";
   return (
     <span key={changed ? String(children) : "initial"} className={"ad-badge " + tone} data-changed={changed || undefined}>
       {children}
@@ -536,6 +554,11 @@ export function readFormSummary(form) {
     let value = select ? select.textContent : control ? control.value : "";
     if (control?.type === "date" && value) value = formatDate(value);
     if (control?.type === "datetime-local" && value) value = formatDateTime(value);
+    // Amounts are read back the way the rest of the app shows them ("EGP 15,000", not "15000").
+    if (control?.type === "number" && value !== "" && Number.isFinite(Number(value))) {
+      const grouped = Number(value).toLocaleString("en-GB", { maximumFractionDigits: 2 });
+      value = control.dataset.currency ? `${control.dataset.currency} ${grouped}` : grouped;
+    }
     value = String(value ?? "").trim();
     if (!value) continue;
     const name = [...label.childNodes]
@@ -638,6 +661,12 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
     setWatchDialogs(holding);
   }, [holding]);
 
+  // Rows measure their position only when the order or membership changes (or a removed row finishes
+  // leaving), not on every parent render; long tables skip the slide, where it costs more than it shows.
+  const [exits, setExits] = useState(0);
+  const animateLayout = keyed && !reduced && visible.length <= 40;
+  const order = animateLayout ? visible.map((item) => item.row.key).join("|") + "#" + exits : undefined;
+
   if (!visible.length) return <p className="ad-empty">{empty}</p>;
   return (
     <div className="ad-table-wrap" role="region" aria-label={headers.join(", ")} tabIndex={0}>
@@ -652,18 +681,21 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
           </tr>
         </thead>
         <tbody role="rowgroup">
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} onExitComplete={animateLayout ? () => setExits((n) => n + 1) : undefined}>
             {visible.map(({ row: item, settled }) => (
-              <motion.tr
+              <m.tr
                 key={item.key}
                 role="row"
-                layout={keyed && !reduced ? "position" : false}
+                layout={animateLayout ? "position" : false}
+                layoutDependency={order}
                 data-settled={settled || undefined}
                 data-fresh={fresh.has(item.key) || undefined}
                 inert={settled || undefined}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: reduced ? INSTANT : enter(DURATION.base) }}
-                exit={{ opacity: 0, transition: reduced || !keyed ? INSTANT : leave(settled ? DURATION.slow : DURATION.fast) }}
+                // A row a filter hides leaves at once, so the rest glide up without a fade-then-jump; only a
+                // row that settled after an action fades out, as the acknowledgement it was handled.
+                exit={{ opacity: 0, transition: settled && keyed && !reduced ? leave(DURATION.slow) : INSTANT }}
                 transition={reduced ? INSTANT : enter(DURATION.slow)}
               >
                 {item.cells.map((value, j) => (
@@ -680,7 +712,7 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
                     </div>
                   </td>
                 ))}
-              </motion.tr>
+              </m.tr>
             ))}
           </AnimatePresence>
         </tbody>
@@ -692,7 +724,8 @@ export function OpenLink({ children, onClick }) {
   return (
     <button type="button" className="ad-link" onClick={onClick}>
       {children}
-      <ArrowUpRight size={14} aria-hidden="true" />
+      {/* Opens a drawer in the page, not a new tab: a chevron, not the external-link arrow. */}
+      <ChevronRight size={14} aria-hidden="true" />
     </button>
   );
 }
@@ -862,11 +895,13 @@ export function Progress({ value, label = "Project completion", instant = false 
         aria-valuemax={100}
         aria-valuenow={clamped}
       >
-        <motion.div
+        <m.div
           className="ws-progress-fill"
           data-complete={clamped >= 100}
+          // The fill is full width and slides in from the start edge: a transform the compositor runs
+          // alone, where animating width re-lays out the row every frame. The track clips and rounds it.
           initial={false}
-          animate={{ width: `${clamped}%` }}
+          animate={{ x: `${(document.documentElement.dir === "rtl" ? 100 - clamped : clamped - 100)}%` }}
           transition={
             reduced
               ? INSTANT
@@ -877,7 +912,7 @@ export function Progress({ value, label = "Project completion", instant = false 
         />
         <AnimatePresence>
           {gain && (
-            <motion.span
+            <m.span
               key="gain"
               className="ws-progress-gain"
               aria-hidden="true"
@@ -1044,7 +1079,7 @@ export function nudgeInvalidField(field) {
 export function NavMarker({ id }) {
   const reduced = useReducedMotion();
   return (
-    <motion.span
+    <m.span
       layoutId={id}
       className="ws-nav-marker"
       aria-hidden="true"
@@ -1069,7 +1104,7 @@ export function StepTransition({ stepKey, index, children, className }) {
   const distance = (rtl ? -1 : 1) * 28;
   return (
     <AnimatePresence mode="wait" initial={false} custom={direction}>
-      <motion.div
+      <m.div
         key={stepKey}
         className={className}
         custom={direction}
@@ -1084,9 +1119,31 @@ export function StepTransition({ stepKey, index, children, className }) {
         transition={reduced ? INSTANT : { duration: DURATION.base, ease: EASE_OUT }}
       >
         {children}
-      </motion.div>
+      </m.div>
     </AnimatePresence>
   );
+}
+
+/**
+ * Closes the dialog that holds `from` (an event, or an element inside it) the same way its own X does:
+ * the exit plays first, then the dialog's `close` runs. Cancel buttons, links in a navigation drawer and
+ * a successful submit use it, so every way out of a dialog looks the same. Outside a dialog, or when the
+ * dialog is already on its way out, it calls `fallback` instead (if there is one).
+ */
+export function dismissDialog(from, fallback) {
+  const node = from?.currentTarget ?? from?.target ?? from;
+  const el = node instanceof Element ? node.closest("dialog") : null;
+  const entry = el ? dialogStack.findLast((item) => item.el === el) : dialogStack.at(-1);
+  if (entry && !entry.closingRef.current) {
+    entry.requestCloseRef.current(0, { discard: true });
+    return;
+  }
+  if (!entry) fallback?.();
+}
+
+/** True while a dialog is playing its exit, so a route change does not unmount it halfway through. */
+export function dialogIsClosing() {
+  return dialogStack.some((item) => item.closingRef.current);
 }
 
 export function Dialog({ title, close, children, drawer = false, compact = false, customHeader = false }) {
@@ -1329,6 +1386,12 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       if (closingFromEffect || closingRef.current || el.open) return;
       if (cancelHandled) {
         cancelHandled = false;
+      } else if (draftRef.current) {
+        // The browser closed it on its own (a repeated Escape can no longer be refused): what was typed
+        // stays, the dialog comes straight back and asks before anything is thrown away.
+        el.showModal();
+        setConfirmingDiscard(true);
+        return;
       } else {
         closeRef.current?.();
       }

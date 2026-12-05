@@ -1,6 +1,6 @@
 // This conversation view renders counterparty message threads with a Messenger-style layout and required SQL message subjects.
-import { useEffect, useId, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { m, useReducedMotion } from "motion/react";
 import { EASE_OUT, staggerDelay } from "../utils/motion";
 import { Mail, SendHorizontal, Sparkles } from "lucide-react";
 import { Panel, Select, TabButton, nudgeInvalidField } from "./DashboardUI";
@@ -112,7 +112,10 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
   useEffect(() => {
     for (const item of thread.messages ?? []) knownIds.current.ids.add(item.id);
   });
-  const messages = (thread.messages ?? []).filter((item) => view === "All" || item.receive === (view === "Received"));
+  const messages = useMemo(
+    () => (thread.messages ?? []).filter((item) => view === "All" || item.receive === (view === "Received")),
+    [thread.messages, view],
+  );
 
   // Opening a thread jumps to the latest message; a new message in the open thread is followed smoothly.
   const scrolledThread = useRef(null);
@@ -123,6 +126,50 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
     scrolledThread.current = thread.id;
     el.scrollTo({ top: el.scrollHeight, behavior: sameThread && !reduced ? "smooth" : "auto" });
   }, [thread.id, messages.length, reduced]);
+
+  // The list is rebuilt only when the messages or the filter change, not on every key typed below it.
+  // On opening, only the latest few messages rise in; older ones are already in place above the fold.
+  const messageList = useMemo(() => (
+    <ul className="cl-message-list" aria-label="Conversation messages">
+      {messages.map((item, idx) => (
+        <m.li
+          key={item.id}
+          data-sent={!item.receive}
+          // Your messages rise from the compose bar; replies come in from the other person's side.
+          initial={
+            reduced
+              ? false
+              : staggerRef.current && idx < messages.length - 8
+                ? false
+                : staggerRef.current || knownIds.current.ids.has(item.id)
+                ? { opacity: 0, y: 6, x: 0, scale: 1 }
+                : item.receive
+                  ? { opacity: 0, y: 0, x: inboundOffset, scale: 1 }
+                  : { opacity: 0, y: 28, x: 0, scale: 0.94 }
+          }
+          animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : { duration: 0.22, delay: staggerRef.current ? staggerDelay(Math.max(0, idx - (messages.length - 8)), 0.03) : 0, ease: EASE_OUT }
+          }
+        >
+          {item.receive && (
+            <span className="ws-msg-avatar" aria-hidden="true">{initialsOf(item.author)}</span>
+          )}
+          <div className="ws-msg-bubble">
+            {item.subject && <span className="ws-msg-subject">{item.subject}</span>}
+            <p>{item.text}</p>
+            <small className="ws-msg-meta">
+              {item.author} · <time dateTime={item.date}>{formatMessageTime(item.date)}</time>
+            </small>
+          </div>
+        </m.li>
+
+      ))}
+    </ul>
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- staggerRef/knownIds only shape a row's first frame.
+  ), [messages, reduced, inboundOffset]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -175,41 +222,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
       </header>
 
       <div className="ws-chat-stage" ref={stageRef}>
-        <ul className="cl-message-list" aria-label="Conversation messages">
-          {messages.map((item, idx) => (
-            <motion.li
-              key={item.id}
-              data-sent={!item.receive}
-              // Your messages rise from the compose bar; replies come in from the other person's side.
-              initial={
-                reduced
-                  ? false
-                  : staggerRef.current || knownIds.current.ids.has(item.id)
-                    ? { opacity: 0, y: 6, x: 0, scale: 1 }
-                    : item.receive
-                      ? { opacity: 0, y: 0, x: inboundOffset, scale: 1 }
-                      : { opacity: 0, y: 28, x: 0, scale: 0.94 }
-              }
-              animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
-              transition={
-                reduced
-                  ? { duration: 0 }
-                  : { duration: 0.22, delay: staggerRef.current ? staggerDelay(idx, 0.03) : 0, ease: EASE_OUT }
-              }
-            >
-              {item.receive && (
-                <span className="ws-msg-avatar" aria-hidden="true">{initialsOf(item.author)}</span>
-              )}
-              <div className="ws-msg-bubble">
-                {item.subject && <span className="ws-msg-subject">{item.subject}</span>}
-                <p>{item.text}</p>
-                <small className="ws-msg-meta">
-                  {item.author} · <time dateTime={item.date}>{formatMessageTime(item.date)}</time>
-                </small>
-              </div>
-            </motion.li>
-          ))}
-        </ul>
+        {messageList}
         {!messages.length && <p className="ad-empty ws-chat-empty">No messages in this view.</p>}
       </div>
 

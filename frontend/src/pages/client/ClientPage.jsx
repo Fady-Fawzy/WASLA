@@ -10,7 +10,7 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice, ReloadErrorBanner, dialogIsClosing, dismissDialog } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
@@ -26,6 +26,7 @@ import {
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewClientWorkspace } from "../../services/demoWorkspace";
 import { clientAccounts } from "./demoData";
+import { clientActivity, clientPolicy } from "./clientState";
 import { Messages, Overview, Records } from "./ClientSections";
 import ClientDetails from "./ClientDetails";
 import "../../styles/dashboardTokens.css";
@@ -34,19 +35,23 @@ import "./client.css";
 
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
-  ["My work", [
-    ["requests", "My Requests", "/requests", ClipboardList],
-    ["inspections", "Site Inspections", "/inspections", CalendarDays],
-    ["quotes", "Quotations", "/quotations", FileCheck2],
-    ["projects", "My Projects", "/projects", Building2],
+  // Projects first: once building starts they are what a client opens most. Requests and quotations come
+  // before a project exists, so they sit together after it.
+  ["My projects", [
+    ["projects", "My projects", "/projects", Building2],
     ["payments", "Payments", "/payments", Coins],
+    ["inspections", "Site inspections", "/inspections", CalendarDays],
+  ]],
+  ["Before construction", [
+    ["requests", "Work requests", "/requests", ClipboardList],
+    ["quotes", "Quotations", "/quotations", FileCheck2],
   ]],
   ["Communication", [
     ["messages", "Messages", "/messages", Mail],
     ["complaints", "Complaints", "/complaints", MessageSquareWarning],
   ]],
   ["Account", [
-    ["profile", "My Profile", "/profile", UserRound],
+    ["profile", "My profile", "/profile", UserRound],
     ["settings", "Settings", "/settings", Settings],
   ]],
 ];
@@ -64,7 +69,7 @@ function Navigation({ close, collapsed, toggle }) {
           <div key={group} className="cl-nav-group">
             <span>{group}</span>
             {links.map(([section, label, , Icon]) => (
-              <NavLink key={section} to={pathFor(section)} end onClick={close} title={collapsed ? label : undefined}>
+              <NavLink key={section} to={pathFor(section)} end onClick={close ? (event) => dismissDialog(event, close) : undefined} title={collapsed ? label : undefined}>
                 {({ isActive }) => (
                   <>
                     {isActive && <NavMarker id={markerId} />}
@@ -141,7 +146,7 @@ function ClientApiShell({ auth }) {
     const acceptedWrIds = new Set(
       quotePage.items.filter((q) => q.decisionStatus === "Accepted").map((q) => q.workRequestId),
     );
-    return {
+    const workspace = {
       account: {
         ...auth.user,
         id: auth.user.userId,
@@ -163,12 +168,15 @@ function ClientApiShell({ auth }) {
       conversations: threads,
       complaints: cmpPage.items,
       recipients: contactPage.items,
-      activityItems: [],
     };
+    // Built from the loaded records the same way the demo builds it, so the Overview's activity panel
+    // and the header bell show real changes instead of always being empty.
+    return { ...workspace, activityItems: clientActivity(workspace) };
   }, [auth.user.userId]);
 
   if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
-  if (resource.error) {
+  // The full-page gate is only for a first load that failed; a failed reload keeps the page and shows a banner.
+  if (resource.error && !resource.data) {
     return (
       <WorkspaceGate
         kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
@@ -209,7 +217,8 @@ function ClientApiShell({ auth }) {
     } else {
       throw new PendingBackendError("This action is not available yet.");
     }
-    resource.reload();
+    // Wait for the fresh data, so the drawer's buttons stay disabled until the saved record is on screen.
+    await resource.reload();
   }
 
   return (
@@ -217,6 +226,9 @@ function ClientApiShell({ auth }) {
       account={resource.data.account}
       data={resource.data}
       apply={applyApi}
+      reloadError={resource.error}
+      reloading={resource.loading}
+      reload={resource.reload}
       isDevPreview={false}
       onSignOut={auth.signOut}
     />
@@ -247,7 +259,7 @@ function ClientPreviewShell({ auth }) {
   );
 }
 
-function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, clientId, onSwitchAccount, onSignOut }) {
+function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, clientId, onSwitchAccount, onSignOut, reloadError, reloading, reload }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
@@ -266,7 +278,8 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setOverlay(null);
+    // A link in the phone menu has already started the menu's exit; let it finish rather than cut it off.
+    if (!dialogIsClosing()) setOverlay(null);
   }, [pathname]);
 
   // `preset` fills a form's starting values (for example the recipient of a new message).
@@ -312,6 +325,7 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
           />
         </DashboardHeader>
         <main className="cl-main" id="cl-main" tabIndex={-1}>
+          {reloadError && <ReloadErrorBanner message={reloadError.message} retry={reload} busy={reloading} />}
           <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="cl-content">
             {section === "overview" ? <Overview {...props} /> :
@@ -329,8 +343,15 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
       <PhoneNavigation
         items={[
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
-          { label: "Requests", icon: ClipboardList, to: pathFor("requests") },
           { label: "Projects", icon: Building2, to: pathFor("projects") },
+          {
+            label: "Quotations",
+            icon: FileCheck2,
+            to: pathFor("quotes"),
+            count: data.quotations.filter(clientPolicy.quoteDecision).length,
+            countLabel: "awaiting your decision",
+          },
+          { label: "Payments", icon: Coins, to: pathFor("payments") },
         ]}
         onMenu={() => open("navigation")}
         menuOpen={overlay?.kind === "navigation"}

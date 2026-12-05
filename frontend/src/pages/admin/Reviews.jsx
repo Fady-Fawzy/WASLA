@@ -1,7 +1,7 @@
 // This panel brings the schema-aligned admin approval queues into one review list.
 import { useSearchParams } from "react-router";
-import { useId, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useState } from "react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -71,7 +71,9 @@ export function ReviewQueue({ records, open, compact = false }) {
   const current = Math.min(page, last);
   const start = current * limit;
   const reduced = useReducedMotion();
-  const dialogOpen = useAnyDialogOpen();
+  // Dialogs are only watched while a decided request is being held in place for one.
+  const [watchDialogs, setWatchDialogs] = useState(false);
+  const dialogOpen = useAnyDialogOpen(watchDialogs);
   // A request decided in the drawer stays in its row, stamped with the decision, until the drawer closes.
   const visible = useSettlingRows(rows.slice(start, start + limit), {
     keyOf: (r) => r.id,
@@ -82,6 +84,12 @@ export function ReviewQueue({ records, open, compact = false }) {
     hold: dialogOpen,
   });
   const queueCleared = useJustCleared(activeFilters ? 1 : visible.length);
+  const holding = visible.some((item) => item.settled);
+  useEffect(() => {
+    setWatchDialogs(holding);
+  }, [holding]);
+  // Rows measure their position only when the page of requests itself changes.
+  const order = reduced ? undefined : visible.map((item) => item.row.id).join("|");
 
   return (
     <section className="ad-panel ad-queue" id="decisions" tabIndex={-1}>
@@ -147,9 +155,10 @@ export function ReviewQueue({ records, open, compact = false }) {
         const Icon = icons[r.kind] ?? ClipboardCheck;
         const days = daysBetweenIsoDates(r.date, day());
         return (
-          <motion.div
+          <m.div
             key={r.id}
             layout={reduced ? false : "position"}
+            layoutDependency={order}
             className="ad-review-row"
             data-urgent={pending(r) && r.priority === "High"}
             data-settled={settled || undefined}
@@ -198,7 +207,7 @@ export function ReviewQueue({ records, open, compact = false }) {
                 {actionLabel} <ArrowRight size={14} aria-hidden="true" />
               </button>
             )}
-          </motion.div>
+          </m.div>
         );
       })}
       </AnimatePresence>

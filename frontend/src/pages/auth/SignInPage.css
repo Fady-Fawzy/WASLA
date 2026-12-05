@@ -591,7 +591,8 @@ html:has(.signin-page) {
   border-radius: 6px;
 }
 
-.construction-scene[data-paused="true"] * {
+.construction-scene[data-paused="true"] *,
+.construction-scene[data-offscreen="true"] * {
   animation-play-state: paused !important;
 }
 
@@ -931,24 +932,20 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 }
 
 .crane-trolley-rig {
-  will-change: transform;
 }
 
 .crane-pendulum-rig {
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 .crane-cable-rig {
   stroke: #6e655a;
   stroke-width: 1.6;
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 .crane-hook-rig {
   cursor: pointer;
-  will-change: transform;
 }
 
 .sky-drop-guide {
@@ -1106,7 +1103,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 
 .sky-truck-rig {
   opacity: 0;
-  will-change: transform, opacity;
 }
 
 .sky-truck-dir {
@@ -1166,7 +1162,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 .sky-birds {
   opacity: 0.55;
   transition: opacity 420ms ease;
-  will-change: transform;
 }
 
 .sky-bird {
@@ -1214,7 +1209,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 }
 
 .sky-hoist-cage-rig {
-  will-change: transform;
 }
 
 .sky-hoist-cage {
@@ -1257,7 +1251,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 
 /* Animated minimalist construction crew silhouettes */
 .sky-worker-rig {
-  will-change: transform;
   pointer-events: none;
 }
 
@@ -1340,7 +1333,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 
 /* Ambient city inspection van */
 .sky-car-rig {
-  will-change: transform;
 }
 
 .sky-car-dir {
@@ -1447,7 +1439,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
   filter: saturate(0.76);
   opacity: 0;
   transform: scale(1.06) translateX(12px);
-  will-change: opacity, transform;
   transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1), transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1521,7 +1512,6 @@ html[data-theme="dark"] .sky-material-rack { stroke: #687782; }
 
   .signin-panel,
   .branding-panel {
-    will-change: transform;
     transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 

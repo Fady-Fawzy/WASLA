@@ -3,7 +3,7 @@
 // its rows, a summary strip of headline numbers, and usage bars. Kept in one place so their markup stays
 // valid (a button holds only phrasing content, the heading wraps the button) and behaves the same everywhere.
 import { useId } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { DURATION, enter, leave } from "../utils/motion";
 
@@ -168,7 +168,7 @@ export function GroupCard({
       </Heading>
       <AnimatePresence initial={false}>
         {expanded && (
-          <motion.div
+          <m.div
             id={bodyId}
             className={`${prefix}-body-motion`}
             initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
@@ -176,7 +176,7 @@ export function GroupCard({
             exit={reduced ? { opacity: 0, transition: leave() } : { height: 0, opacity: 0, transition: leave(DURATION.fast) }}
           >
             <div className={`${prefix}-body`}>{children}</div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </article>

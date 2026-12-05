@@ -5,7 +5,7 @@
 // resolves once the server has saved the record and rejects with the reason it didn't.
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
-import { Dialog, Select } from "../../components/DashboardUI";
+import { Dialog, Select, dismissDialog } from "../../components/DashboardUI";
 import { day } from "./demoData";
 import { formatDateTime, localIsoDate } from "../../utils/dateFormat";
 import {
@@ -31,7 +31,8 @@ function useSubmit(close) {
     setError("");
     try {
       await save();
-      close();
+      // The form's own dialog is the top one: it leaves the same way its X would.
+      dismissDialog(null, close);
     } catch (problem) {
       setError(problem?.message || "The server could not save this.");
       setBusy(false);
@@ -118,7 +119,7 @@ export function ScheduleInspectionDialog({ db, command, close }) {
         </fieldset>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Scheduling…" : "Schedule inspection"}
           </button>
@@ -205,7 +206,7 @@ export function AssignInspectionEngineerDialog({ db, inspection, command, close 
         </label>
         {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || !engineers.length}>
             {busy ? "Assigning…" : "Assign and schedule"}
           </button>
@@ -313,7 +314,7 @@ export function IssueMaterialRequestDialog({ db, command, close }) {
         </fieldset>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Issuing…" : "Issue request"}
           </button>
@@ -390,7 +391,7 @@ export function QuotationDialog({ db, command, close, quotation = null }) {
         </label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : quotation ? "Save changes" : "Issue quotation"}
           </button>
@@ -451,7 +452,7 @@ export function AssignWorkerDialog({ db, command, close }) {
         </label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Save assignment"}
           </button>
@@ -525,7 +526,7 @@ export function AdminAccountDialog({ db, command, close }) {
         </label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy}>
             {busy ? "Saving…" : "Add administrator"}
           </button>
@@ -607,7 +608,7 @@ export function CreateProjectDialog({ db, command, close, quotation = null }) {
         </div>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Creating…" : "Create project"}
           </button>
@@ -674,7 +675,7 @@ export function UpdateProjectDialog({ db, command, close }) {
         <p className="ad-note">Completing a project records today as its actual end date.</p>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || !project}>
             {busy ? "Saving…" : "Save changes"}
           </button>
@@ -801,7 +802,7 @@ export function TransferDialog({ db, command, close }) {
         <p className="ad-note">The transfer starts Pending. Stock moves only when it is completed.</p>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Creating…" : "Create transfer"}
           </button>
@@ -868,7 +869,7 @@ export function PaymentDialog({ db, command, close }) {
         </label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
-          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Record payment"}
           </button>

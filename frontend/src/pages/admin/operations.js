@@ -58,7 +58,19 @@ let liveCatalog = null;
 export function setMaterialCatalog(list) {
   liveCatalog = list ?? null;
 }
-export const material = (code) => (liveCatalog ?? materials).find((m) => m.code === code);
+// Lookups by id run inside table cells, often several per row: index each list once (per array, so a
+// new catalog or project list is indexed again) instead of scanning it every time.
+const indexes = new WeakMap();
+function indexBy(list, key) {
+  let index = indexes.get(list);
+  if (!index) {
+    index = new Map();
+    for (const item of list) if (!index.has(item[key])) index.set(item[key], item);
+    indexes.set(list, index);
+  }
+  return index;
+}
+export const material = (code) => indexBy(liveCatalog ?? materials, "code").get(code);
 /** The materials the page knows: the server's catalog when live, else the demo one. */
 export const materialCatalog = () => liveCatalog ?? materials;
 /** Stock rows are warehouse balances (warehouseId) or project allocations (projectId). */
@@ -81,9 +93,10 @@ export const defaultPaymentFilter = (rows) => (rows.some((r) => r.status === "Pe
 export const paymentsWithStatus = (rows, filter) => (filter === "All" ? rows : rows.filter((r) => r.status === filter));
 
 // A missing amount (an inspection nobody has costed yet) shows a dash, not "EGP 0".
-export const money = (n) => (n == null ? "—" : "EGP " + Number(n).toLocaleString("en-GB"));
+const groupedNumber = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
+export const money = (n) => (n == null ? "—" : "EGP " + groupedNumber.format(Number(n)));
 export const dateText = (d, fallback = "—") => formatDate(d, fallback);
-export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
+export const siteName = (db, id) => indexBy(db.projects, "id").get(id)?.name ?? id;
 
 /**
  * A company request's materials as table lines: [name, "code · target / unit"]. Requests from the

@@ -15,7 +15,7 @@ import ProjectStock from "./ProjectStock";
 import Warehouses from "./Warehouses";
 import TasksAssignments from "./TasksAssignments";
 import SiteInspections from "./SiteInspections";
-import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, ContactLink, DataTable, Dialog, dismissDialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
 import {
   CreateProjectDialog,
@@ -160,11 +160,11 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
                 : `Activating ${pendingChange.user.name} will allow this ${pendingChange.user.role} account to sign in to WASLA.`}
             </p>
             <div className="ad-actions">
-              <button type="button" className="ad-secondary" onClick={() => setPendingChange(null)}>
+              <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setPendingChange(null))}>
                 Cancel
               </button>
-              <button type="button" className="ad-primary" onClick={confirmStatusChange}>
-                Confirm
+              <button type="button" className={pendingChange.nextStatus === "Inactive" ? "ad-danger" : "ad-primary"} onClick={confirmStatusChange}>
+                {pendingChange.nextStatus === "Inactive" ? "Deactivate account" : "Activate account"}
               </button>
             </div>
           </div>
@@ -318,11 +318,11 @@ function RequestDecision({ request, command }) {
           <div className="ad-detail-body">
             <p>{REQUEST_CONFIRM[confirming[1]]}</p>
             <div className="ad-actions">
-              <button type="button" className="ad-secondary" onClick={() => setConfirming(null)}>
+              <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setConfirming(null))}>
                 Cancel
               </button>
-              <button type="button" className="ad-primary" onClick={() => decide(confirming[1])}>
-                Confirm
+              <button type="button" className={confirming[1] === "Rejected" ? "ad-danger" : "ad-primary"} onClick={() => decide(confirming[1])}>
+                {confirming[0]}
               </button>
             </div>
           </div>

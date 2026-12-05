@@ -103,6 +103,7 @@ html.ws-theme-collapse::view-transition-old(root) {
 
 :is(.ad-app, .ws-app) .ws-progress-fill {
   position: relative;
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(
@@ -350,6 +351,7 @@ html.ws-theme-collapse::view-transition-old(root) {
 }
 
 :is(.ad-app, .ws-app) .ad-report-fill {
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(
@@ -715,6 +717,11 @@ html[data-theme="dark"] .ad-brand img {
   }
   :is(.ad-app, .ws-app) :is(.ad-metrics > a, .cl-kpis > a, .ws-portal-kpis > a, .ad-site-board > li, .cl-project-grid > *, .en-project-grid > *):nth-child(n + 4) {
     animation-delay: calc(var(--stagger) * 5);
+  }
+  /* Past the first screenful the cards are simply there: a long board would otherwise run dozens of
+   * entrance animations at once, mostly below the fold where nobody sees them. */
+  :is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project-grid > *, .en-project-grid > *):nth-child(n + 9) {
+    animation: none;
   }
 
   /* Buttons and chips: colour answers hover, a short press answers the click.

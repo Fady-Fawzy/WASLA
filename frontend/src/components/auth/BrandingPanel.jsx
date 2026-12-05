@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { EASE_IN, EASE_OUT } from "../../utils/motion";
 import constructionSite from "../../assets/construction-sunset.webp";
 import planningDesk from "../../assets/construction-planning.webp";
@@ -52,7 +52,7 @@ function BrandingPanel({ mode }) {
       </div>
       <figcaption className="branding-caption">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div
+          <m.div
             key={mode}
             className="branding-caption-inner"
             variants={captionContainer}
@@ -60,14 +60,14 @@ function BrandingPanel({ mode }) {
             animate="show"
             exit="exit"
           >
-            <motion.span className="branding-eyebrow" variants={captionLine}>{eyebrow}</motion.span>
-            <motion.h2 variants={captionLine}>{title}</motion.h2>
-            <motion.p variants={captionLine}>{description}</motion.p>
-            <motion.div className="branding-meta-pill" variants={captionLine} aria-hidden="true">
+            <m.span className="branding-eyebrow" variants={captionLine}>{eyebrow}</m.span>
+            <m.h2 variants={captionLine}>{title}</m.h2>
+            <m.p variants={captionLine}>{description}</m.p>
+            <m.div className="branding-meta-pill" variants={captionLine} aria-hidden="true">
               <span className="branding-meta-dot" />
               <span>{tag}</span>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         </AnimatePresence>
       </figcaption>
     </figure>
