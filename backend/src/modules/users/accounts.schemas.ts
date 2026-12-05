@@ -3,50 +3,28 @@ import { emailField, newPasswordField, optionalPhone, requiredText } from "../au
 
 const salary = z.number().finite().min(0, "Salary must be 0 or greater.").max(9_999_999_999_999_999.99);
 
-/** Fields every staff account shares; each role adds its own subtype object. */
-const staffBase = {
-  name: requiredText("Full name", 150),
-  email: emailField,
-  password: newPasswordField,
-  phone: optionalPhone,
-  accStatus: z.enum(["Active", "Pending"]).default("Active"),
-};
-
-export const createStaffBody = z.discriminatedUnion("role", [
-  z
-    .object({
-      ...staffBase,
-      role: z.literal("Administrator"),
-      administrator: z.object({ title: requiredText("Title", 100), department: requiredText("Department", 100), salary }).strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...staffBase,
-      role: z.literal("Engineer"),
-      engineer: z
-        .object({
-          specialization: requiredText("Specialization", 150),
-          yearsOfExp: z.number().int().min(0, "Years of experience must be 0 or greater.").max(80),
-          salary,
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...staffBase,
-      role: z.literal("Worker"),
-      worker: z
-        .object({
-          salary,
-          skills: z.string().trim().max(4000).nullish().transform((v) => (v ? v : null)),
-          availability: z.boolean().default(true),
-        })
-        .strict(),
-    })
-    .strict(),
-]);
+/**
+ * ADM-018: the Super Admin creates General or Material admins (stored in Atitle). There is only one
+ * Super Admin (made with `npm run admin:create`). Engineers and Workers join through the job
+ * application sign-up and are activated by an administrator.
+ */
+export const createStaffBody = z
+  .object({
+    name: requiredText("Full name", 150),
+    email: emailField,
+    password: newPasswordField,
+    phone: optionalPhone,
+    accStatus: z.enum(["Active", "Pending"]).default("Active"),
+    role: z.literal("Administrator", { message: "Only Administrator accounts can be created here; engineers and workers apply through sign-up." }),
+    administrator: z
+      .object({
+        title: z.enum(["General Admin", "Material Admin"], { message: "Choose General Admin or Material Admin." }),
+        department: requiredText("Department", 100),
+        salary,
+      })
+      .strict(),
+  })
+  .strict();
 
 export const accountListQuery = z.object({
   role: z.enum(["Administrator", "Engineer", "Client", "Supplier", "Worker"]).optional(),

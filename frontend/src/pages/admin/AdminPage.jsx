@@ -30,8 +30,8 @@ import DashboardHeader, { WorkspaceBrand } from "../../components/DashboardHeade
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
 import { adminProfileFor, buildAdminWorkspace, dispatchAdminCommand } from "./apiWorkspace";
-import { day, kinds } from "./demoData";
-import { buildAdminSearchRows, can, dateText, pending, profiles } from "./operations";
+import { day } from "./demoData";
+import { adminTypeForTitle, buildAdminSearchRows, can, canSeeRecord, dateText, pending, profiles } from "./operations";
 import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
 import { ReviewQueue } from "./Reviews";
 import {
@@ -152,7 +152,7 @@ export default function AdminPage() {
       {auth.mode !== "api" ? <AdminWorkspace auth={auth} />
         : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
         : !applications ? <AdminApiShell auth={auth} />
-        : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
+        : !can(adminProfileFor(auth.user), "People") ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
         : <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><h1>Job Applications</h1><JobApplications /></main>}
     </ProtectedRoute>
   );
@@ -164,28 +164,36 @@ function AdminApiShell({ auth }) {
     // Names, projects and the lists the forms pick from come from these, so load the most a page
     // allows (100), not the default 20. The lists without a pageSize default to 100 on the server.
     const most = { ...api, pageSize: 100 };
+    // Each admin type loads only the lists of its own pages (the server refuses the others); the
+    // lookups every page needs (accounts, projects, materials, warehouses) load for everyone.
+    const access = adminProfileFor(auth.user);
+    const none = Promise.resolve({ items: [], total: 0 });
+    const ifCan = (group, load) => (can(access, group) ? load() : none);
     const loads = {
       users: accountService.listAccounts(most),
       projects: projectService.listProjects(most),
-      inspections: inspectionService.listInspections(most),
+      inspections: ifCan("Operations", () => inspectionService.listInspections(most)),
       materials: inventoryService.listMaterials(api),
       warehouses: inventoryService.listWarehouses(api),
-      companyRequests: procurementService.listCompanyMaterialRequests(api),
+      companyRequests: ifCan("Procurement", () => procurementService.listCompanyMaterialRequests(api)),
       payments: paymentService.listPayments(api),
       complaints: complaintService.listComplaints(api),
       conversations: messageService.listThreadsForUser(auth.user.userId, api),
-      workRequests: projectService.listWorkRequests(most),
-      quotations: projectService.listQuotations(most),
-      tasks: taskService.listTasks(most),
-      supplierOffers: procurementService.listSupplierOffers(api),
-      warehouseStock: inventoryService.listWarehouseStock(api),
-      projectStock: inventoryService.listProjectStock(api),
-      projectRequests: inventoryService.listProjectMaterialRequests(api),
-      transfers: inventoryService.listMaterialTransfers(api),
+      workRequests: ifCan("Operations", () => projectService.listWorkRequests(most)),
+      quotations: ifCan("Operations", () => projectService.listQuotations(most)),
+      tasks: ifCan("Projects", () => taskService.listTasks(most)),
+      supplierOffers: ifCan("Procurement", () => procurementService.listSupplierOffers(api)),
+      warehouseStock: ifCan("Inventory", () => inventoryService.listWarehouseStock(api)),
+      projectStock: ifCan("Inventory", () => inventoryService.listProjectStock(api)),
+      projectRequests: ifCan("Inventory", () => inventoryService.listProjectMaterialRequests(api)),
+      transfers: ifCan("Inventory", () => inventoryService.listMaterialTransfers(api)),
     };
     const results = await Promise.all(Object.values(loads));
-    // Every load is a page except the conversations, which arrive as a plain list.
-    return Object.fromEntries(Object.keys(loads).map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items]));
+    // Every load is a page except the conversations, which arrive as a plain list. A page holds at
+    // most 100 rows; the lists that have more are named in `truncated`, so reports can say so.
+    const keys = Object.keys(loads);
+    const truncated = keys.filter((key, i) => !Array.isArray(results[i]) && results[i].total > results[i].items.length);
+    return { ...Object.fromEntries(keys.map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items])), truncated };
   }, [auth.user.userId]);
 
   const profile = useMemo(() => adminProfileFor(auth.user), [auth.user]);
@@ -226,6 +234,7 @@ function liveAdminApi(userId) {
   const options = { mode: "api" };
   return {
     updateAccountStatus: (id, status) => accountService.updateAccountStatus(id, status, options),
+    createStaff: (input) => accountService.createStaffAccount(input, options),
     updateComplaintStatus: (comId, status) => complaintService.updateComplaintStatus(comId, status, options),
     decidePayment: (payRef, status) => paymentService.verifyPayment(payRef, userId, status, options),
     recordPayment: (input) => paymentService.createPayment({ ...input, adminId: userId }, options),
@@ -331,7 +340,7 @@ function AdminWorkspace({ auth, live }) {
     reduced = useReducedMotion();
   const requestExit = useAccountExit();
   const compact = useSyncExternalStore(subscribeScreen, () => compactScreen.matches);
-  const initialProfileKey = auth.user?.role === "Administrator" && auth.user?.administrator?.department === "Finance" ? "finance" : "ceo";
+  const initialProfileKey = (auth.user?.role === "Administrator" && adminTypeForTitle(auth.user?.administrator?.title)) || "super";
   // Live mode renders the server's workspace as-is; only preview mode keeps (and edits) its own copy.
   const [demoDb, setDemoDb] = useState(() => (live ? null : createDemoWorkspace("admin"))),
     [profileKey, setProfileKey] = useState(initialProfileKey),
@@ -359,7 +368,7 @@ function AdminWorkspace({ auth, live }) {
     overview ||
     Boolean(legacyNotice) ||
     (!isUnknownPage && groups.some(([g, , labels]) => labels.includes(current) && can(profile, g)));
-  const records = db.records.filter((r) => kinds[r.kind] && can(profile, kinds[r.kind][1]));
+  const records = db.records.filter((r) => canSeeRecord(profile, r));
 
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1));
@@ -533,9 +542,9 @@ function AdminWorkspace({ auth, live }) {
                 {can(profile, "Projects") && <Projects db={db} open={open} />}
                 {can(profile, "Inventory") && <Inventory db={db} open={open} />}
                 {can(profile, "Procurement") && <Procurement db={db} open={open} />}
-                {can(profile, "Finance") && <Finance db={db} open={open} />}
+                {can(profile, "Finance") && <Finance db={db} open={open} profile={profile} />}
                 {can(profile, "Communication") && <Communication db={db} open={open} />}
-                {can(profile, "Management") && <Reports db={db} />}
+                {can(profile, "Management") && <Reports db={db} profile={profile} />}
               </div>
             </>
           ) : legacyNotice ? (

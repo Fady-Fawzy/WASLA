@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { positiveId } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -18,6 +18,7 @@ export function createWorkRequestsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
     roles: ["Administrator", "Client"],
+    adminTypes: ["general"],
     query: z.object({
       clientId: idFilter,
       status: statusFilter,
@@ -27,7 +28,7 @@ export function createWorkRequestsRouter({ getDb }: { getDb: () => Database }) {
     load: listWorkRequests,
   });
 
-  router.post("/:wrId/decision", requireRole("Administrator"), validateRequest({ params: wrParams, body: decisionBody }), async (req, res) => {
+  router.post("/:wrId/decision", requireRole("Administrator"), requireAdminType("general"), validateRequest({ params: wrParams, body: decisionBody }), async (req, res) => {
     const { wrId } = res.locals.validated!.params as z.output<typeof wrParams>;
     const { status } = req.body as z.output<typeof decisionBody>;
     res.status(200).json(await decideWorkRequest(getDb(), wrId, status));

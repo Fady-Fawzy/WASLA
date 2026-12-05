@@ -98,6 +98,29 @@ export function requireAuth(getDb: () => Database): RequestHandler {
   };
 }
 
+/**
+ * Administrator types, stored in Administrator.Atitle:
+ * - super: the one Super Admin; may do everything, and is the only one who creates admins.
+ * - general: everything except creating admins and material handling.
+ * - material: material handling (stock, material requests, transfers, supplier offers and paying
+ *   for them), plus messages and complaints.
+ */
+export const ADMIN_TITLES = { super: "Super Admin", general: "General Admin", material: "Material Admin" } as const;
+export type AdminType = keyof typeof ADMIN_TITLES;
+
+/** The signed-in administrator's type, or null for other roles and for an unrecognised title. */
+export function adminTypeOf(auth: AuthState): AdminType | null {
+  if (auth.role !== "Administrator") return null;
+  const title = auth.account.administrator?.title;
+  const found = (Object.keys(ADMIN_TITLES) as AdminType[]).find((type) => ADMIN_TITLES[type] === title);
+  return found ?? null;
+}
+
+/** An Administrator whose title is not one of the three types may do nothing (fail closed). */
+function unknownAdminType(auth: AuthState) {
+  return auth.role === "Administrator" && adminTypeOf(auth) === null;
+}
+
 /** Authorization: allows only the listed roles. Must run after requireAuth. */
 export function requireRole(...roles: UserRole[]): RequestHandler {
   const allowed = new Set(roles);
@@ -109,6 +132,35 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
     }
     if (!allowed.has(auth.role)) {
       next(new ForbiddenError("Your role does not have access to this resource.", "ROLE_FORBIDDEN"));
+      return;
+    }
+    if (unknownAdminType(auth)) {
+      next(new ForbiddenError("Your administrator account has no admin type. Ask the Super Admin to fix it.", "ADMIN_TYPE_UNKNOWN"));
+      return;
+    }
+    next();
+  };
+}
+
+/**
+ * Authorization by admin type: an Administrator must be one of the listed types; the Super Admin
+ * always passes. Other roles pass through, so pair it with requireRole. Must run after requireAuth.
+ */
+export function requireAdminType(...types: AdminType[]): RequestHandler {
+  const allowed = new Set<AdminType>(["super", ...types]);
+  return (_req, res, next) => {
+    const auth = res.locals.auth;
+    if (!auth) {
+      next(new UnauthorizedError("Sign in to continue.", "UNAUTHENTICATED"));
+      return;
+    }
+    if (auth.role !== "Administrator") {
+      next();
+      return;
+    }
+    const type = adminTypeOf(auth);
+    if (!type || !allowed.has(type)) {
+      next(new ForbiddenError("Your admin type does not have access to this area.", "ADMIN_AREA_FORBIDDEN"));
       return;
     }
     next();

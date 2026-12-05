@@ -14,6 +14,7 @@ import {
   validateMaterialTransferInput,
   validateMessageInput,
   validateClientPaymentInput,
+  validateStaffInput,
   validatePaymentInput,
   validateProjectInput,
   validateProjectMaterialRequestInput,
@@ -215,4 +216,26 @@ test("Messages derive presentation threads and enforce required Msubject; Compla
   assert.equal(threads[0].contact, "Lina Ali");
   assert.equal(threads[0].messages.length, 2);
   assert.equal(threads[0].messages[0].subject, "Slab reinforcement inspection alignment");
+});
+
+test("the Super Admin creates General or Material admin accounts only", () => {
+  const base = { name: " Laila ", email: "Laila@Wasla.test", password: "Secret12345", phone: "", salary: "9000", title: "Material Admin", department: "Procurement" };
+  assert.deepEqual(validateStaffInput({ ...base, role: "Administrator" }), {
+    role: "Administrator",
+    name: "Laila",
+    email: "Laila@Wasla.test",
+    password: "Secret12345",
+    phone: null,
+    administrator: { title: "Material Admin", department: "Procurement", salary: 9000 },
+  });
+  assert.equal(validateStaffInput({ ...base, title: "General Admin" }).administrator.title, "General Admin");
+  for (const title of ["Super Admin", "Accountant", ""]) {
+    assert.throws(() => validateStaffInput({ ...base, title }), /General Admin or Material Admin/);
+  }
+  for (const role of ["Engineer", "Worker", "Client"]) {
+    assert.throws(() => validateStaffInput({ ...base, role }), /Only administrator accounts/);
+  }
+  assert.throws(() => validateStaffInput({ ...base, salary: "" }), /salary/);
+  assert.throws(() => validateStaffInput({ ...base, department: " " }), /Department/);
+  assert.throws(() => validateStaffInput({ ...base, password: "short" }), /Initial password/);
 });

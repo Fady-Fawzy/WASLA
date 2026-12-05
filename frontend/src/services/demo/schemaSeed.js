@@ -33,8 +33,8 @@ export function createSchemaSeed({ environment } = {}) {
       { User_ID: 14, Uname: "Hany Samir", Uphone_number: null, Uemail: "hany.samir@wasla.example", Ucreation_date: isoDateTime(-200), Uacc_status: "Inactive" },
     ],
     administrators: [
-      { User_ID: 1, Atitle: "CEO / Super Admin", Adepartment: "Executive", Asalary: 45000 },
-      { User_ID: 2, Atitle: "Finance administrator", Adepartment: "Finance", Asalary: 28000 },
+      { User_ID: 1, Atitle: "Super Admin", Adepartment: "Executive", Asalary: 45000 },
+      { User_ID: 2, Atitle: "General Admin", Adepartment: "Finance", Asalary: 28000 },
     ],
     engineers: [
       { User_ID: 3, ENGspecialization: "Structural", ENGyear_of_exp: 9, ENGsalary: 32000 },

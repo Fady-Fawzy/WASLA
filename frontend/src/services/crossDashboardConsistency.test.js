@@ -118,7 +118,7 @@ test("Pending/Inactive gates and Worker termination preserve historical records 
   assert.equal(inactivatedSqlWorker.Wavailability, false);
 
   const admin = createDemoWorkspace("admin");
-  const updatedAdmin = executeDemoCommand("admin", admin, profiles.ceo, { action: "setAccountStatus", id: 11, status: "Inactive" });
+  const updatedAdmin = executeDemoCommand("admin", admin, profiles.super, { action: "setAccountStatus", id: 11, status: "Inactive" });
   const tarekAdmin = updatedAdmin.users.find((u) => u.userId === 11);
   assert.equal(tarekAdmin.accStatus, "Inactive");
   assert.equal(tarekAdmin.taskId, null);

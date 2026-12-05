@@ -35,9 +35,9 @@ import {
   transferInputFrom,
   workerAssignmentInputFrom,
 } from "./apiWorkspace.js";
-import { actions, pending } from "./operations.js";
+import { actions, canSeeRecord, pending, profiles } from "./operations.js";
 
-const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "CEO", department: "Executive", salary: 1 } });
+const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "Super Admin", department: "Executive", salary: 1 } });
 const engineer = mapUserAccountDto({ userId: 2, name: "Omar Sami", email: "o@w.test", accStatus: "Active", role: "Engineer", engineer: { specialization: "Structural", yearsOfExp: 9, salary: 5 } });
 const supplier = mapUserAccountDto({ userId: 3, name: "Cairo Stoneworks", email: "s@w.test", accStatus: "Pending", createdAt: "2026-01-04T10:00:00.000Z", role: "Supplier", supplier: { taxRegNo: "TAX-9", rating: null, address: "Tora" } });
 
@@ -244,10 +244,34 @@ test("shows each conversation once, addressed between the admin and the other pe
   ]);
 });
 
-test("derives the admin profile from the signed-in account", () => {
-  assert.deepEqual(adminProfileFor(me), { name: "Nour Hassan", role: "CEO", initials: "NH", groups: null });
-  const finance = mapUserAccountDto({ userId: 9, name: "Dina Amin", role: "Administrator", administrator: { title: "Finance", department: "Finance", salary: 1 } });
-  assert.deepEqual(adminProfileFor(finance).groups, ["Finance"]);
+test("derives the admin profile from the signed-in account's admin type", () => {
+  assert.deepEqual(adminProfileFor(me), {
+    name: "Nour Hassan",
+    role: "Super Admin",
+    initials: "NH",
+    type: "super",
+    groups: null,
+    paymentKinds: ["supplier", "client"],
+    createsAdmins: true,
+  });
+  const admin = (title) => adminProfileFor(mapUserAccountDto({ userId: 9, name: "Dina Amin", role: "Administrator", administrator: { title, department: "Finance", salary: 1 } }));
+  const general = admin("General Admin");
+  assert.deepEqual([general.type, general.paymentKinds, general.createsAdmins], ["general", ["client"], false]);
+  assert.equal(general.groups.includes("Inventory") || general.groups.includes("Procurement"), false);
+  const material = admin("Material Admin");
+  assert.deepEqual([material.type, material.groups, material.paymentKinds], ["material", ["Inventory", "Procurement", "Finance", "Communication"], ["supplier"]]);
+  // An admin without a recognised type sees nothing.
+  assert.deepEqual([admin("Manager").type, admin("Manager").groups], [null, []]);
+});
+
+test("each admin type sees only its own payment kind", () => {
+  const data = sampleData();
+  data.payments.push(mapPaymentDto(clientPaymentDto));
+  const db = buildAdminWorkspace(data, adminProfileFor(me));
+  const seen = (profile) => db.records.filter((r) => r.kind === "payment" && canSeeRecord(profile, r)).map((r) => r.id);
+  assert.deepEqual(seen(profiles.super), ["PAY-1", "PAY-C1"]);
+  assert.deepEqual(seen(profiles.general), ["PAY-C1"]);
+  assert.deepEqual(seen(profiles.material), ["PAY-1"]);
 });
 
 function fakeApi() {
@@ -370,6 +394,20 @@ test("builds quotation and worker-assignment bodies from form values", () => {
   assert.equal("workRequestId" in quotationInputFrom({ issueDate: "2026-03-01", validUntilDate: "2026-03-31", proposedTotalAmount: "1", summary: "Base" }), false);
   assert.deepEqual(workerAssignmentInputFrom({ taskId: "21", assignmentDate: "2026-03-02" }), { taskId: 21, assignmentDate: "2026-03-02" });
   assert.deepEqual(workerAssignmentInputFrom({ taskId: "release", assignmentDate: "2026-03-02" }), { taskId: null, assignmentDate: null });
+});
+
+test("adds an administrator account and names it in the confirmation", async () => {
+  const db = buildAdminWorkspace(sampleData(), adminProfileFor(me));
+  const calls = [];
+  const api = { createStaff: async (input) => (calls.push(input), { name: input.name, role: input.role }) };
+  const input = { role: "Administrator", name: "Laila Fouad" };
+  assert.equal(await dispatchAdminCommand({ action: "createStaff", input }, db, api), "Laila Fouad added as an Active administrator.");
+  assert.deepEqual(calls, [input]);
+});
+
+test("passes on which lists were cut at one page, for the reports", () => {
+  assert.deepEqual(buildAdminWorkspace(sampleData(), adminProfileFor(me)).truncated, []);
+  assert.deepEqual(buildAdminWorkspace({ ...sampleData(), truncated: ["payments"] }, adminProfileFor(me)).truncated, ["payments"]);
 });
 
 test("saves nothing for read receipts and refuses actions the server cannot do yet", async () => {

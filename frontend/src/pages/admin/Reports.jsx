@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EASE_OUT, staggerDelay } from "../../utils/motion";
 import { tasks as defaultTasks } from "./demoData";
-import { activeStaffList, available, isWarehouseStock, materialCatalog, overdue, siteName } from "./operations";
+import { activeStaffList, available, can, canSeeRecord, isWarehouseStock, materialCatalog, overdue, siteName } from "./operations";
 import { Panel, TabButton } from "../../components/DashboardUI";
 
 function counts(values) {
@@ -13,6 +13,26 @@ function counts(values) {
   }
   return [...totals];
 }
+
+// Names for the loaded lists, used when a report is built from only the first page of one.
+const LIST_NAMES = {
+  users: "accounts",
+  projects: "projects",
+  inspections: "site inspections",
+  payments: "payments",
+  tasks: "tasks",
+  projectStock: "project stock",
+  warehouseStock: "warehouse stock",
+  transfers: "material transfers",
+  workRequests: "work requests",
+  quotations: "quotations",
+  supplierOffers: "supplier offers",
+  companyRequests: "company material requests",
+  projectRequests: "project material requests",
+  complaints: "complaints",
+  materials: "materials",
+  warehouses: "warehouses",
+};
 
 function ReportChart({ name, rows }) {
   const reduced = useReducedMotion();
@@ -60,7 +80,7 @@ function ReportChart({ name, rows }) {
   );
 }
 
-export default function Reports({ db }) {
+export default function Reports({ db, profile = null }) {
   const tabGroupId = useId();
   const reduced = useReducedMotion();
   const [topic, setTopic] = useState("Projects & staff");
@@ -73,7 +93,7 @@ export default function Reports({ db }) {
         .filter((s) => s.code === m.code)
         .map((s) => [siteName(db, s.site), key === "available" ? available(s) : s[key]]),
     ]);
-  const series = {
+  const allSeries = {
     "Projects & staff": [
       ["Projects by status", counts(db.projects.map((p) => p.status))],
       ["Project completion (%)", db.projects.map((p) => [p.id, p.completion])],
@@ -100,9 +120,16 @@ export default function Reports({ db }) {
       ["Material transfers", counts(db.records.filter((r) => r.kind === "transfer").map((r) => r.status))],
     ],
     Finance: [
-      ["Payment verification", counts(db.records.filter((r) => r.kind === "payment").map((r) => r.status))],
+      [
+        "Payment verification",
+        counts(db.records.filter((r) => r.kind === "payment" && (!profile || canSeeRecord(profile, r))).map((r) => r.status)),
+      ],
     ],
   };
+  // Material reports only for the admin types that handle materials.
+  const series = Object.fromEntries(
+    Object.entries(allSeries).filter(([label]) => label !== "Materials" || !profile || can(profile, "Inventory")),
+  );
   return (
     <Panel title="Management reports" id="reports">
       <div className="ad-tabs" role="group" aria-label="Report topics">
@@ -117,6 +144,12 @@ export default function Reports({ db }) {
           </TabButton>
         ))}
       </div>
+      {db.truncated?.length > 0 && (
+        <p className="ad-note" role="status">
+          These reports count only the first 100{" "}
+          {db.truncated.map((key) => LIST_NAMES[key] ?? key).join(", ")}; there are more on the server.
+        </p>
+      )}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={topic}

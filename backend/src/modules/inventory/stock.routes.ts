@@ -12,6 +12,7 @@ export function createWarehouseStockRouter({ getDb }: { getDb: () => Database })
   return createListRouter({
     getDb,
     roles: ["Administrator"],
+    adminTypes: ["material"],
     query: z.object({ warehouseId: idFilter, materialCode: materialCodeFilter, ...pageQueryFields(100) }),
     load: listWarehouseStock,
   });
@@ -22,6 +23,7 @@ export function createProjectStockRouter({ getDb }: { getDb: () => Database }) {
   return createListRouter({
     getDb,
     roles: ["Administrator", "Engineer", "Client"],
+    adminTypes: ["material"],
     query: z.object({ projectId: idFilter, materialCode: materialCodeFilter, ...pageQueryFields(100) }),
     load: listProjectStock,
   });

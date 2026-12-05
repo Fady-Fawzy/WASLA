@@ -12,6 +12,7 @@ export function createTasksRouter({ getDb }: { getDb: () => Database }) {
   return createListRouter({
     getDb,
     roles: ["Administrator", "Engineer", "Client"],
+    adminTypes: ["general"],
     query: z.object({ projectId: idFilter, supervisorEngId: idFilter, status: z.enum(TASK_STATUSES).optional(), ...pageQueryFields() }),
     load: listTasks,
   });

@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { ForbiddenError } from "../../shared/errors/app-error.js";
 import { actorId, assertActorIsSession, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
@@ -80,7 +80,8 @@ export function createPaymentsRouter({ getDb }: { getDb: () => Database }) {
     load: listPayments,
   });
 
-  router.post("/", requireRole("Administrator", "Client"), validatePaymentBody, async (req, res) => {
+  // Admins: the Material Admin records supplier payments (clients pass through to their own rules).
+  router.post("/", requireRole("Administrator", "Client"), requireAdminType("material"), validatePaymentBody, async (req, res) => {
     const auth = res.locals.auth!;
     if (auth.role === "Client") {
       const { kind: _kind, ...input } = req.body as z.output<typeof clientPaymentBody>;
@@ -95,6 +96,8 @@ export function createPaymentsRouter({ getDb }: { getDb: () => Database }) {
   router.patch(
     "/:payRef/verify",
     requireRole("Administrator", "Supplier"),
+    // Admins: the General Admin verifies client payments (suppliers pass through to their own rules).
+    requireAdminType("general"),
     validateRequest({ params: paymentParams, body: decisionBody }),
     async (req, res) => {
       const { payRef } = res.locals.validated!.params as z.output<typeof paymentParams>;

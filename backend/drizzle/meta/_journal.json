@@ -29,6 +29,13 @@
       "when": 1796420394209,
       "tag": "0003_payment_admin_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796426274822,
+      "tag": "0004_admin_types",
+      "breakpoints": true
     }
   ]
 }

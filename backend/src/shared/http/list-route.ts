@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { z, ZodType } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireAuth, requireRole, type AuthState } from "../../middleware/authenticate.js";
+import { requireAdminType, requireAuth, requireRole, type AdminType, type AuthState } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import type { UserRole } from "../constants/domain.js";
 
@@ -16,16 +16,18 @@ export interface ListRouterOptions<S extends ZodType> {
    * router check their own roles.
    */
   roles?: UserRole[];
+  /** Admin types that may list (the Super Admin always may). Omit to allow every admin type. */
+  adminTypes?: AdminType[];
 }
 
 /**
  * A router answering `GET /` with a validated, authenticated list. Other methods fall through to
  * the API's 501 handler, so writes that aren't built yet stay honestly unavailable.
  */
-export function createListRouter<S extends ZodType>({ getDb, query, load, roles }: ListRouterOptions<S>): Router {
+export function createListRouter<S extends ZodType>({ getDb, query, load, roles, adminTypes }: ListRouterOptions<S>): Router {
   const router = Router();
   router.use(requireAuth(getDb));
-  const guards = roles ? [requireRole(...roles)] : [];
+  const guards = [...(roles ? [requireRole(...roles)] : []), ...(adminTypes ? [requireAdminType(...adminTypes)] : [])];
   router.get("/", ...guards, validateRequest({ query }), async (_req, res, next) => {
     try {
       const parsed = res.locals.validated!.query as z.output<S>;

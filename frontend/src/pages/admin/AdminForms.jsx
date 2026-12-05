@@ -1,7 +1,7 @@
 // Forms for the admin actions that create or change records: scheduling a site inspection
 // (ADM-006), issuing a company material request (ADM-012), issuing or editing a quotation (ADM-004),
 // assigning a worker to a task (ENG-005), creating and updating projects (ADM-005, ENG-001), new
-// material transfers (ADM-010) and recording supplier payments (ADM-014). They all submit through the page's `command`, which
+// material transfers (ADM-010), recording supplier payments (ADM-014) and adding administrator accounts (ADM-018). They all submit through the page's `command`, which
 // resolves once the server has saved the record and rejects with the reason it didn't.
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -365,6 +365,80 @@ export function AssignWorkerDialog({ db, command, close }) {
           <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Save assignment"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * ADM-018: the Super Admin adds a General or Material admin. It starts Active, with the initial
+ * password set here, which the Super Admin passes on. Engineers and workers apply through sign-up.
+ */
+const NEW_ADMIN_TYPES = [
+  { value: "General Admin", label: "General Admin · everything except material handling" },
+  { value: "Material Admin", label: "Material Admin · materials, procurement and supplier payments" },
+];
+
+export function AdminAccountDialog({ db, command, close }) {
+  const { busy, error, run } = useSubmit(close);
+  const [title, setTitle] = useState(NEW_ADMIN_TYPES[0].value);
+  const departments = [...new Set((db.users ?? []).map((u) => u.department).filter(Boolean))].sort();
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    run(() => command({ action: "createStaff", input: { ...values, title, role: "Administrator" } }));
+  }
+
+  return (
+    <Dialog drawer title="Add administrator" close={close}>
+      <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
+        <p className="ad-note">
+          The account is Active right away; give the new administrator their initial password. Engineers and workers apply
+          through sign-up and are activated from Job Applications.
+        </p>
+        <label>
+          Admin type
+          <Select label="Admin type" value={title} onChange={setTitle} options={NEW_ADMIN_TYPES} />
+        </label>
+        <div className="ad-form-grid">
+          <label>
+            Full name
+            <input name="name" required maxLength={150} autoComplete="off" />
+          </label>
+          <label>
+            Phone (optional)
+            <input name="phone" type="tel" maxLength={20} autoComplete="off" />
+          </label>
+        </div>
+        <div className="ad-form-grid">
+          <label>
+            Email address
+            <input name="email" type="email" required maxLength={254} autoComplete="off" />
+          </label>
+          <label>
+            Initial password
+            <input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password" />
+          </label>
+        </div>
+        <label>
+          Department
+          <input name="department" required maxLength={100} list="admin-departments" />
+          <datalist id="admin-departments">
+            {departments.map((d) => <option key={d} value={d} />)}
+          </datalist>
+        </label>
+        <label>
+          Monthly salary (EGP)
+          <input name="salary" type="number" required min="0" step="0.01" inputMode="decimal" />
+        </label>
+        {error && <p className="cl-error" role="alert">{error}</p>}
+        <div className="ad-actions">
+          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={busy}>
+            {busy ? "Saving…" : "Add administrator"}
           </button>
         </div>
       </form>

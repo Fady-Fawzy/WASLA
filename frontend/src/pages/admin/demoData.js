@@ -338,8 +338,9 @@ function record(id, kind, title, who, days, priority, fields, extra = {}) {
 
 function initialUsers() {
   return [
-    { userId: 1, displayRef: "ADM-01", name: "Nour Hassan", email: "nour.hassan@wasla.example", phone: "+201001110001", role: "Administrator", accStatus: "Active", title: "CEO / Super Admin", department: "Executive", salary: 45000, createdAt: day(-180) },
-    { userId: 2, displayRef: "ADM-02", name: "Dina Amin", email: "dina.amin@wasla.example", phone: "+201001110002", role: "Administrator", accStatus: "Active", title: "Finance administrator", department: "Finance", salary: 28000, createdAt: day(-150) },
+    { userId: 1, displayRef: "ADM-01", name: "Nour Hassan", email: "nour.hassan@wasla.example", phone: "+201001110001", role: "Administrator", accStatus: "Active", title: "Super Admin", department: "Executive", salary: 45000, createdAt: day(-180) },
+    { userId: 2, displayRef: "ADM-02", name: "Dina Amin", email: "dina.amin@wasla.example", phone: "+201001110002", role: "Administrator", accStatus: "Active", title: "General Admin", department: "Finance", salary: 28000, createdAt: day(-150) },
+    { userId: 15, displayRef: "ADM-15", name: "Karim Nabil", email: "karim.nabil@wasla.example", phone: "+201001110015", role: "Administrator", accStatus: "Active", title: "Material Admin", department: "Procurement", salary: 26000, createdAt: day(-120) },
     ...staff.map((s) => ({
       userId: s.userId,
       displayRef: s.id,

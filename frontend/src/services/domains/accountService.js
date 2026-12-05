@@ -1,5 +1,5 @@
 // This service manages UserAccount listings and Active/Inactive/Pending lifecycle transitions.
-import { assertAccountStatus } from "../schema/waslaSchema.js";
+import { assertAccountStatus, validateStaffInput } from "../schema/waslaSchema.js";
 import { mapUserAccountDto } from "../api/mappers.js";
 import { buildDirectoryMap, normalizePage, runDomainOperation } from "./serviceRuntime.js";
 
@@ -47,6 +47,18 @@ export async function updateAccountStatus(userId, status, options = {}) {
     devCall: (store) => {
       const snap = store.setAccountStatus(userId, status);
       return buildDirectoryMap(snap).get(userId);
+    },
+  });
+}
+
+/** ADM-018: creates an Active Administrator account. Server only. */
+export async function createStaffAccount(input, options = {}) {
+  const body = validateStaffInput(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapUserAccountDto(await http.request("/api/v1/accounts/staff", { method: "POST", body, signal: options.signal })),
+    devCall: () => {
+      throw Error("Administrator accounts can be created only when connected to the WASLA server.");
     },
   });
 }

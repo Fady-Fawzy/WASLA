@@ -3,20 +3,20 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { Database } from "../../config/database.js";
 import { engineer, userAccount, worker } from "../../db/index.js";
-import { requireAuth, requireRole } from "../../middleware/authenticate.js";
+import { ADMIN_TITLES, adminTypeOf, requireAdminType, requireAuth, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { accountListQuery, createStaffBody, updateStatusBody, userIdParams } from "./accounts.schemas.js";
 import { hashPassword } from "../auth/password.js";
 import { deleteUserSessions } from "../auth/session-store.js";
-import { createAccount, deleteApplicantAccount, findAccountById, listAccounts, toAccountDto, type NewSubtype } from "./account-repository.js";
+import { createAccount, deleteApplicantAccount, findAccountById, listAccounts, toAccountDto } from "./account-repository.js";
 
 /**
  * Administrator account management: ADM-001 (directory), ADM-002 (status, and the salary when
- * activating a job applicant), ADM-018 (staff provisioning), and rejecting a job applicant.
- * Every route requires an authenticated Active Administrator.
- * Not yet enforced: department-level limits for admins (BD-10 permission matrix is still undecided),
- * and the restricted Engineer/Supplier lookups described for ADM-001.
+ * activating a job applicant), ADM-018 (creating Administrator accounts), and rejecting a job applicant.
+ * Every route requires an authenticated Active Administrator. Every admin type may read the
+ * directory (pages need the names); the General Admin manages accounts; only the Super Admin
+ * creates admins or changes another admin's status, and nobody changes the Super Admin's.
  */
 export function createAccountsRouter({ getDb }: { getDb: () => Database }): Router {
   const router = Router();
@@ -35,6 +35,7 @@ export function createAccountsRouter({ getDb }: { getDb: () => Database }): Rout
   // ADM-002
   router.patch(
     "/:userId/status",
+    requireAdminType("general"),
     validateRequest({ params: userIdParams, body: updateStatusBody }),
     async (req, res, next) => {
       try {
@@ -48,6 +49,14 @@ export function createAccountsRouter({ getDb }: { getDb: () => Database }): Rout
         const updated = await db.transaction(async (tx) => {
           const current = await findAccountById(tx, userId);
           if (!current) throw new NotFoundError("No account exists with that ID.", "ACCOUNT_NOT_FOUND");
+          if (current.administrator) {
+            if (current.administrator.Atitle === ADMIN_TITLES.super) {
+              throw new ForbiddenError("The Super Admin's account status cannot be changed.", "SUPER_ADMIN_PROTECTED");
+            }
+            if (adminTypeOf(res.locals.auth!) !== "super") {
+              throw new ForbiddenError("Only the Super Admin changes another administrator's status.", "SUPER_ADMIN_ONLY");
+            }
+          }
           if (salary !== undefined) {
             if (current.worker) await tx.update(worker).set({ Wsalary: salary.toFixed(2) }).where(eq(worker.User_ID, userId));
             else if (current.engineer) await tx.update(engineer).set({ ENGsalary: salary.toFixed(2) }).where(eq(engineer.User_ID, userId));
@@ -77,33 +86,22 @@ export function createAccountsRouter({ getDb }: { getDb: () => Database }): Rout
   );
 
   // Rejecting a job applicant (a Pending Worker or Engineer who signed up) deletes the account.
-  router.delete("/:userId", validateRequest({ params: userIdParams }), async (_req, res) => {
+  router.delete("/:userId", requireAdminType("general"), validateRequest({ params: userIdParams }), async (_req, res) => {
     const { userId } = res.locals.validated!.params as z.output<typeof userIdParams>;
     await deleteApplicantAccount(getDb(), userId, deleteUserSessions);
     res.status(204).end();
   });
 
-  // ADM-018 — staff accounts default to Active because an administrator is creating them deliberately.
-  router.post("/staff", validateRequest({ body: createStaffBody }), async (req, res, next) => {
+  // ADM-018 — administrators create Administrator accounts only (engineers and workers apply through
+  // sign-up). They default to Active because an administrator is creating them deliberately.
+  router.post("/staff", requireAdminType(), validateRequest({ body: createStaffBody }), async (req, res, next) => {
     try {
       const body = req.body as z.output<typeof createStaffBody>;
-      let subtype: NewSubtype;
-      switch (body.role) {
-        case "Administrator":
-          subtype = { role: "Administrator", ...body.administrator };
-          break;
-        case "Engineer":
-          subtype = { role: "Engineer", ...body.engineer };
-          break;
-        case "Worker":
-          subtype = { role: "Worker", ...body.worker };
-          break;
-      }
       const db = getDb();
       const userId = await createAccount(
         db,
         { name: body.name, email: body.email, phone: body.phone, passwordHash: await hashPassword(body.password), status: body.accStatus },
-        subtype,
+        { role: "Administrator", ...body.administrator },
       );
       res.status(201).json(toAccountDto((await findAccountById(db, userId))!));
     } catch (error) {

@@ -49,7 +49,8 @@ export function Metrics({ db, records, profile }) {
   return (
     <section aria-label="Operational indicators" className="ad-metrics">
       {items
-        .filter((i) => can(profile, i[3]))
+        // Only client payments are verified by an admin; suppliers verify their own.
+        .filter((i) => can(profile, i[3]) && (i[4] !== "Payments" || (profile?.paymentKinds ?? ["client"]).includes("client")))
         .map(([label, num, Icon, , target]) => (
           <Link key={label} to={adminPath(target)}>
             <span className="ad-metric-icon">
@@ -432,15 +433,20 @@ export function Procurement({ db, open }) {
   );
 }
 
-const financeTabs = ["Supplier payments", "Client payments"];
+const financeTabs = [
+  ["Supplier payments", "supplier"],
+  ["Client payments", "client"],
+];
 
 /**
  * Payments out to suppliers (recorded by an admin, verified by the supplier) and in from clients
  * (recorded by the client, verified by an admin), on separate tabs.
  */
-export function Finance({ db, open, action = null }) {
+export function Finance({ db, open, profile = null, action = null }) {
   const tabGroupId = useId();
-  const [tab, setTab] = useState(financeTabs[0]);
+  // The General Admin sees client payments, the Material Admin supplier payments, the Super Admin both.
+  const tabs = financeTabs.filter(([, kind]) => (profile?.paymentKinds ?? ["supplier", "client"]).includes(kind)).map(([label]) => label);
+  const [tab, setTab] = useState(tabs[0]);
   const payments = db.records.filter((r) => r.kind === "payment");
   const clientTab = tab === "Client payments";
   const rows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
@@ -449,7 +455,7 @@ export function Finance({ db, open, action = null }) {
   return (
     <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={action}>
       <div className="ad-tabs" role="group" aria-label="Payment kinds">
-        {financeTabs.map((t) => (
+        {tabs.map((t) => (
           <TabButton key={t} active={tab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
             {t}
           </TabButton>
@@ -525,7 +531,7 @@ export function Communication({ db, open }) {
   );
 }
 
-export function StaffDirectory({ db, open }) {
+export function StaffDirectory({ db, open, action = null }) {
   const [role, setRole] = useState("All roles"),
     [spec, setSpec] = useState(""),
     [years, setYears] = useState(""),
@@ -542,7 +548,7 @@ export function StaffDirectory({ db, open }) {
   );
 
   return (
-    <Panel title="Staff assignments" icon={HardHat}>
+    <Panel title="Staff assignments" icon={HardHat} extra={action}>
       <div className="ad-filters">
         <Select
           label="Staff role"

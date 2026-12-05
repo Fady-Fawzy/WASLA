@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { positiveId } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -23,11 +23,12 @@ export function createProjectMaterialRequestsRouter({ getDb }: { getDb: () => Da
   const router = createListRouter({
     getDb,
     roles: ["Administrator", "Engineer"],
+    adminTypes: ["material"],
     query: z.object({ projectId: idFilter, status: statusFilter, ...pageQueryFields(100) }),
     load: listProjectMaterialRequests,
   });
 
-  router.patch("/:pmrId/status", requireRole("Administrator"), validateRequest({ params: requestParams, body: statusBody }), async (req, res) => {
+  router.patch("/:pmrId/status", requireRole("Administrator"), requireAdminType("material"), validateRequest({ params: requestParams, body: statusBody }), async (req, res) => {
     const { pmrId } = res.locals.validated!.params as z.output<typeof requestParams>;
     const { status } = req.body as z.output<typeof statusBody>;
     res.status(200).json(await changeProjectMaterialRequestStatus(getDb(), pmrId, status));

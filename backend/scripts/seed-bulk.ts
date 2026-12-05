@@ -98,7 +98,8 @@ type Role = NewSubtype["role"];
 function subtypeFor(role: Role, i: number): NewSubtype {
   switch (role) {
     case "Administrator":
-      return { role, title: pick(["Operations Manager", "Procurement Officer", "Finance Officer", "Project Controller"], i), department: pick(["Operations", "Procurement", "Finance", "Projects"], i), salary: 28000 + i * 1500 };
+      // Atitle holds the admin type; seeded admins are General or Material admins, never the Super Admin.
+      return { role, title: pick(["General Admin", "Material Admin"], i), department: pick(["Operations", "Procurement", "Finance", "Projects"], i), salary: 28000 + i * 1500 };
     case "Engineer":
       return { role, specialization: pick(["Structural", "Civil", "MEP", "Architecture", "Geotechnical"], i), yearsOfExp: 3 + (i % 12), salary: 22000 + i * 1200 };
     case "Worker":

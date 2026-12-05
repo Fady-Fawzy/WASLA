@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { actorId, assertActorIsSession, isoDate, nonNegativeMoney, positiveId } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -48,18 +48,19 @@ export function createQuotationsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
     roles: ["Administrator", "Client"],
+    adminTypes: ["general"],
     query: z.object({ workRequestId: idFilter, status: statusFilter, ...pageQueryFields() }),
     load: listQuotations,
   });
 
-  router.post("/", requireRole("Administrator"), validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator"), requireAdminType("general"), validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
     const { adminId, ...input } = req.body as z.output<typeof createBody>;
     assertActorIsSession(adminId, auth, "adminId");
     res.status(201).json(await createQuotation(getDb(), { ...input, adminId: auth.userId }));
   });
 
-  router.patch("/:cqId", requireRole("Administrator"), validateRequest({ params: cqParams, body: patchBody }), async (req, res) => {
+  router.patch("/:cqId", requireRole("Administrator"), requireAdminType("general"), validateRequest({ params: cqParams, body: patchBody }), async (req, res) => {
     const { cqId } = res.locals.validated!.params as z.output<typeof cqParams>;
     res.status(200).json(await updateQuotation(getDb(), cqId, req.body as z.output<typeof patchBody>));
   });

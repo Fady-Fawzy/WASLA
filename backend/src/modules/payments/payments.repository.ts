@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
-import type { AuthState } from "../../middleware/authenticate.js";
+import { adminTypeOf, type AuthState } from "../../middleware/authenticate.js";
 import { payment, paymentProject, project, supplierOffer } from "../../db/index.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/app-error.js";
 import { offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
@@ -51,13 +51,19 @@ const ownClientPaymentRefs = (db: Database, clientId: number) =>
   db.select({ ref: paymentProject.PAY_ref }).from(paymentProject).where(inArray(paymentProject.Project_ID, clientProjectIds(db, clientId)));
 
 /**
- * Which payments the viewer may see: Administrators all, Suppliers the payments for their own
- * offers, Clients the client payments for their own projects, anyone else none.
+ * Which payments the viewer may see: the Super Admin all, the General Admin client payments, the
+ * Material Admin supplier payments, Suppliers the payments for their own offers, Clients the client
+ * payments for their own projects, anyone else none.
  */
 function paymentScope(db: Database, viewer: AuthState): SQL | undefined {
   switch (viewer.role) {
-    case "Administrator":
-      return undefined;
+    case "Administrator": {
+      const type = adminTypeOf(viewer);
+      if (type === "super") return undefined;
+      if (type === "general") return isNull(payment.Supplier_offer_id);
+      if (type === "material") return isNotNull(payment.Supplier_offer_id);
+      return sql`false`;
+    }
     case "Supplier":
       return inArray(payment.Supplier_offer_id, ownOffers(db, viewer.userId));
     case "Client":

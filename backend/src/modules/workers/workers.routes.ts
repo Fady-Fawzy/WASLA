@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireAuth, requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireAuth, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { isoDate, positiveId } from "../../shared/http/fields.js";
 import { setWorkerAssignment } from "./workers.repository.js";
@@ -24,7 +24,7 @@ const assignmentBody = z
  */
 export function createWorkersRouter({ getDb }: { getDb: () => Database }) {
   const router = Router();
-  router.use(requireAuth(getDb), requireRole("Administrator"));
+  router.use(requireAuth(getDb), requireRole("Administrator"), requireAdminType("general"));
 
   router.patch("/:workerUserId/assignment", validateRequest({ params: workerParams, body: assignmentBody }), async (req, res) => {
     const { workerUserId } = res.locals.validated!.params as z.output<typeof workerParams>;

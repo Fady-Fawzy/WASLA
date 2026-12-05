@@ -249,6 +249,41 @@ export function validateApplicantSignUp(input) {
   };
 }
 
+function requireNewAdminType(title) {
+  if (!["General Admin", "Material Admin"].includes(title)) throw Error("Choose General Admin or Material Admin.");
+  return title;
+}
+
+function requireSalary(value) {
+  const salary = value === "" || value == null ? NaN : Number(value);
+  if (!Number.isFinite(salary) || salary < 0) throw Error("Enter a salary of 0 or more.");
+  return salary;
+}
+
+/**
+ * ADM-018: the Super Admin creates a General or Material admin (the type is stored as the title).
+ * It starts Active, with the initial password given here. Engineers and workers apply through
+ * sign-up. Returns the request body.
+ */
+export function validateStaffInput(input) {
+  if (input?.role != null && input.role !== "Administrator") {
+    throw Error("Only administrator accounts can be created here; engineers and workers apply through sign-up.");
+  }
+  const salary = requireSalary(input?.salary);
+  return {
+    role: "Administrator",
+    name: requireNonEmptyString(input?.name, "Full name", FIELD_LIMITS.Uname),
+    email: requireEmail(input?.email),
+    password: requirePassword(input?.password, "Initial password"),
+    phone: optionalString(input?.phone, "Phone number", FIELD_LIMITS.Uphone_number),
+    administrator: {
+      title: requireNewAdminType(input?.title),
+      department: requireNonEmptyString(input?.department, "Department", FIELD_LIMITS.Adepartment),
+      salary,
+    },
+  };
+}
+
 export function validateSupplierSignUp(input) {
   rejectUnsupportedApplicant(input);
   const name = requireNonEmptyString(input?.name, "Supplier name", FIELD_LIMITS.Uname);

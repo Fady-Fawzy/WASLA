@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { disconnectDatabase, getDatabase } from "../src/config/database.js";
 import { parseEnv } from "../src/config/env.js";
 import { administrator } from "../src/db/index.js";
@@ -10,30 +10,30 @@ import { hashPassword } from "../src/modules/auth/password.js";
 import { createAccount } from "../src/modules/users/account-repository.js";
 
 /**
- * Provisions an Active Administrator account (BD-10: initial admin via an explicit procedure,
- * never public registration or seeded credentials).
+ * Provisions the one Active Super Admin (BD-10: the first admin via an explicit procedure, never
+ * public registration or seeded credentials). The Super Admin then creates General and Material
+ * admins in the app.
  *
- *   npm run admin:create -- --name "Mona Ali" --email mona@wasla.example --title "Operations Manager" --department Operations --salary 30000
+ *   npm run admin:create -- --name "Super Admin" --email superadmin@wasla.com --department Management --salary 0
  *
  * The password is read from WASLA_ADMIN_PASSWORD if set, otherwise prompted for.
- * Refuses to run when an Administrator already exists unless --additional is passed
- * (later admins should normally be created in the app by an existing admin).
+ * Refuses to run when a Super Admin already exists.
  */
+const SUPER_ADMIN_TITLE = "Super Admin";
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       name: { type: "string" },
       email: { type: "string" },
       phone: { type: "string" },
-      title: { type: "string", default: "Administrator" },
       department: { type: "string", default: "Management" },
       salary: { type: "string", default: "0" },
-      additional: { type: "boolean", default: false },
     },
   });
 
   if (!values.name || !values.email) {
-    throw new Error('Usage: npm run admin:create -- --name "Full Name" --email you@example.com [--title ...] [--department ...] [--salary 0] [--phone ...]');
+    throw new Error('Usage: npm run admin:create -- --name "Full Name" --email you@example.com [--department ...] [--salary 0] [--phone ...]');
   }
   const email = emailField.parse(values.email);
   const salary = Number(values.salary);
@@ -42,9 +42,9 @@ async function main(): Promise<void> {
   const env = parseEnv();
   const db = getDatabase(env);
 
-  const [existing] = await db.select({ n: count() }).from(administrator);
-  if ((existing?.n ?? 0) > 0 && !values.additional) {
-    throw new Error("An Administrator already exists. Create further admins in the app, or pass --additional.");
+  const [existing] = await db.select({ n: count() }).from(administrator).where(eq(administrator.Atitle, SUPER_ADMIN_TITLE));
+  if ((existing?.n ?? 0) > 0) {
+    throw new Error("A Super Admin already exists. There is only one; it creates the other admins in the app.");
   }
 
   let password = process.env.WASLA_ADMIN_PASSWORD ?? "";
@@ -59,9 +59,9 @@ async function main(): Promise<void> {
   const userId = await createAccount(
     db,
     { name: values.name.trim(), email, phone: values.phone?.trim() || null, passwordHash: await hashPassword(password), status: "Active" },
-    { role: "Administrator", title: values.title, department: values.department, salary },
+    { role: "Administrator", title: SUPER_ADMIN_TITLE, department: values.department, salary },
   );
-  console.info(`Administrator created: User_ID ${userId}, ${email}, status Active.`);
+  console.info(`Super Admin created: User_ID ${userId}, ${email}, status Active.`);
 }
 
 main()

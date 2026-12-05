@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
     return createAccount(
       db,
       { name: "Root Admin", email, phone: null, passwordHash: await hashPassword(PASSWORD), status: "Active" },
-      { role: "Administrator", title: "Manager", department: "Management", salary: 1000 },
+      { role: "Administrator", title: "Super Admin", department: "Management", salary: 1000 },
     );
   }
 
@@ -154,20 +154,27 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
     const created = await admin
       .post("/api/v1/accounts/staff")
       .set("Origin", ORIGIN)
-      .send({ role: "Worker", name: "Karim", email: "karim@wasla.test", password: PASSWORD, worker: { salary: 5000, skills: "Masonry" } });
+      .send({ role: "Administrator", name: "Mona", email: "mona@wasla.test", password: PASSWORD, administrator: { title: "General Admin", department: "Finance", salary: 5000 } });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ role: "Worker", accStatus: "Active", worker: { salary: 5000, availability: true, taskId: null } });
+    expect(created.body).toMatchObject({ role: "Administrator", accStatus: "Active" });
 
+    // Engineers and workers are not created here; they apply through sign-up.
     const badStaff = await admin
       .post("/api/v1/accounts/staff")
       .set("Origin", ORIGIN)
-      .send({ role: "Engineer", name: "E", email: "e@wasla.test", password: PASSWORD, engineer: { specialization: "MEP", yearsOfExp: -1, salary: 1 } });
+      .send({ role: "Worker", name: "K", email: "k@wasla.test", password: PASSWORD, worker: { salary: 5000 } });
     expect(badStaff.status).toBe(422);
+
+    const workerId = await createAccount(
+      db,
+      { name: "Karim", email: "karim@wasla.test", phone: null, passwordHash: await hashPassword(PASSWORD), status: "Active" },
+      { role: "Worker", salary: 5000, skills: "Masonry", availability: true },
+    );
 
     const workerAgent = await signedIn("karim@wasla.test");
     expect((await workerAgent.get("/api/v1/auth/me")).status).toBe(200);
 
-    const deactivate = await admin.patch(`/api/v1/accounts/${created.body.userId}/status`).set("Origin", ORIGIN).send({ status: "Inactive" });
+    const deactivate = await admin.patch(`/api/v1/accounts/${workerId}/status`).set("Origin", ORIGIN).send({ status: "Inactive" });
     expect(deactivate.status).toBe(200);
     expect(deactivate.body.worker).toMatchObject({ availability: false, taskId: null, assignmentDate: null });
 

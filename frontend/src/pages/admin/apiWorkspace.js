@@ -4,7 +4,7 @@
 // review records.
 import { deriveDisplayRef } from "../../services/api/mappers.js";
 import { localIsoDate } from "../../utils/dateFormat.js";
-import { setMaterialCatalog } from "./operations.js";
+import { adminAccess, adminTypeForTitle, setMaterialCatalog } from "./operations.js";
 
 /** Local calendar day (YYYY-MM-DD) of an ISO timestamp; DATE strings pass through unchanged. */
 export function localDay(value) {
@@ -405,6 +405,8 @@ export function buildAdminWorkspace(data, me) {
     messages,
     projects,
     nextProject: 0,
+    // Lists the server had more rows for than one page holds (see AdminApiShell).
+    truncated: data.truncated ?? [],
     quotations,
     stocks,
     requests,
@@ -416,12 +418,9 @@ export function buildAdminWorkspace(data, me) {
 export function adminProfileFor(user) {
   const name = user?.name || "Administrator";
   const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  return {
-    name,
-    role: user?.administrator?.title || "Administrator",
-    initials,
-    groups: user?.administrator?.department === "Finance" ? ["Finance"] : null,
-  };
+  // Atitle holds the admin type (Super / General / Material Admin); see ADMIN_TYPES.
+  const title = user?.administrator?.title;
+  return { name, role: title || "Administrator", initials, ...adminAccess(adminTypeForTitle(title)) };
 }
 
 const ACCOUNT_DECISIONS = { Activate: "Active", Reject: "Inactive" };
@@ -476,6 +475,9 @@ export function dispatchAdminCommand(command, db, api) {
   }
   if (action === "setRequestStatus") {
     return api.setRequestStatus(command.pmrId, command.status).then((r) => `${r.displayRef} ${command.status.toLowerCase()}.`);
+  }
+  if (action === "createStaff") {
+    return api.createStaff(command.input).then((u) => `${u.name} added as an Active administrator.`);
   }
   if (action === "recordPayment") {
     return api.recordPayment(command.input).then((p) => `Payment ${p.payRef} recorded and waiting for verification.`);

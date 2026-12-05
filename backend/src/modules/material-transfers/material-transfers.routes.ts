@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { actorId, assertActorIsSession, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
@@ -41,18 +41,19 @@ export function createMaterialTransfersRouter({ getDb }: { getDb: () => Database
   const router = createListRouter({
     getDb,
     roles: ["Administrator", "Engineer"],
+    adminTypes: ["material"],
     query: z.object({ projectId: idFilter, warehouseId: idFilter, status: statusFilter, ...pageQueryFields(100) }),
     load: listMaterialTransfers,
   });
 
-  router.post("/", requireRole("Administrator"), validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator"), requireAdminType("material"), validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
     const { adminId, ...input } = req.body as z.output<typeof createBody>;
     assertActorIsSession(adminId, auth, "adminId");
     res.status(201).json(await createMaterialTransfer(getDb(), { ...input, adminId: auth.userId }));
   });
 
-  router.patch("/:mtId/status", requireRole("Administrator"), validateRequest({ params: transferParams, body: statusBody }), async (req, res) => {
+  router.patch("/:mtId/status", requireRole("Administrator"), requireAdminType("material"), validateRequest({ params: transferParams, body: statusBody }), async (req, res) => {
     const { mtId } = res.locals.validated!.params as z.output<typeof transferParams>;
     const { status } = req.body as z.output<typeof statusBody>;
     res.status(200).json(await changeTransferStatus(getDb(), mtId, status));

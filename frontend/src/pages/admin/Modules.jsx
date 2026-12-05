@@ -1,7 +1,7 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { useState } from "react";
 import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouses as defaultWarehouses } from "./demoData";
-import { available, dateText, isWarehouseStock, profiles, siteName } from "./operations";
+import { ADMIN_TYPES, available, dateText, isWarehouseStock, siteName } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -17,13 +17,22 @@ import {
   AssignWorkerDialog,
   CreateProjectDialog,
   PaymentDialog,
+  AdminAccountDialog,
   QuotationDialog,
   ScheduleInspectionDialog,
   TransferDialog,
   UpdateProjectDialog,
 } from "./AdminForms";
 
-function UserAccountsDirectory({ users, profile, command }) {
+// What each admin type may see, for the access table on the accounts page.
+const ADMIN_TYPE_SCOPES = [
+  [ADMIN_TYPES.super.title, "Everything, and the only one who creates administrators"],
+  [ADMIN_TYPES.general.title, "Everything except material handling and creating administrators; verifies client payments"],
+  [ADMIN_TYPES.material.title, "Materials, warehouses, stock, material requests, transfers, supplier offers and supplier payments; messages and complaints"],
+];
+
+function UserAccountsDirectory({ db, users, profile, live, command }) {
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("All roles");
   const [statusFilter, setStatusFilter] = useState("All statuses");
@@ -56,10 +65,18 @@ function UserAccountsDirectory({ users, profile, command }) {
     <>
       <Panel
         title="User account directory (Active / Pending / Inactive)"
-        extra={<span className="ad-count">{filtered.length} of {users.length}</span>}
+        extra={
+          <>
+            <span className="ad-count">{filtered.length} of {users.length}</span>
+            {live && profile?.createsAdmins && (
+              <button type="button" className="ad-primary" onClick={() => setAdding(true)}>Add administrator</button>
+            )}
+          </>
+        }
       >
         <p className="ad-note">
-          Roles and workspace access follow each user’s assigned role and administrator department. Deactivating a user preserves historical records and clears active worker task assignments.
+          Workspace access follows each user’s role, and for administrators their admin type. Only the Super Admin changes an
+          administrator’s status. Deactivating a user preserves historical records and clears active worker task assignments.
         </p>
         <div className="ad-filters ad-module-filters">
           <input
@@ -96,14 +113,18 @@ function UserAccountsDirectory({ users, profile, command }) {
           rows={filtered.map((u) => {
             const isSelf = u.name === profile?.name;
             const nextStatus = u.accStatus === "Active" ? "Inactive" : "Active";
+            // Nobody changes the Super Admin's status; only the Super Admin changes another admin's.
+            const locked = u.role === "Administrator" && (u.title === ADMIN_TYPES.super.title || !profile?.createsAdmins);
             return [
               u.displayRef ?? `USR-${u.userId}`,
               u.name,
-              u.role,
+              u.role === "Administrator" && u.title ? `Administrator · ${u.title}` : u.role,
               <ContactLink kind="email" value={u.email} />,
               <Badge>{u.accStatus}</Badge>,
               isSelf ? (
                 <Badge>Current session</Badge>
+              ) : locked ? (
+                "—"
               ) : (
                 <button
                   type="button"
@@ -118,12 +139,10 @@ function UserAccountsDirectory({ users, profile, command }) {
           empty="No user accounts match your search or role filter."
         />
       </Panel>
-      <Panel title="Administrator access scopes">
-        <DataTable
-          headers={["Administrator", "Title", "Visible workspace groups"]}
-          rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
-        />
+      <Panel title="Administrator types">
+        <DataTable headers={["Admin type", "Can see and do"]} rows={ADMIN_TYPE_SCOPES} />
       </Panel>
+      {adding && <AdminAccountDialog db={db} command={command} close={() => setAdding(false)} />}
       {pendingChange && (
         <Dialog
           compact
@@ -292,14 +311,15 @@ function ProjectsModule({ db, open, live, command }) {
   );
 }
 
-function PaymentsModule({ db, open, live, command }) {
+function PaymentsModule({ db, open, profile, live, command }) {
   const [recording, setRecording] = useState(false);
-  const action = live && (
+  // Admins record supplier payments only, so only the types that pay suppliers get the button.
+  const action = live && (profile?.paymentKinds ?? []).includes("supplier") && (
     <button type="button" className="ad-primary" onClick={() => setRecording(true)}>Record payment</button>
   );
   return (
     <>
-      <Finance db={db} open={open} action={action} />
+      <Finance db={db} open={open} profile={profile} action={action} />
       {recording && <PaymentDialog db={db} command={command} close={() => setRecording(false)} />}
     </>
   );
@@ -324,14 +344,21 @@ function TransfersModule({ db, open, live, command }) {
 }
 
 const REQUEST_NEXT = { Pending: [["Approve", "Approved"], ["Reject", "Rejected"]], Approved: [["Mark fulfilled", "Fulfilled"]] };
+const REQUEST_CONFIRM = {
+  Approved: "Approving it accepts the engineer’s request for these materials.",
+  Rejected: "Rejecting it closes the request; the engineer will need to send a new one.",
+  Fulfilled: "Mark it fulfilled only once the project has received all of its materials. This cannot be undone.",
+};
 
-/** The decision buttons for one project material request, with its own busy state and error. */
+/** The decision buttons for one project material request, each confirmed first, with its own busy state and error. */
 function RequestDecision({ request, command }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(null);
   const choices = REQUEST_NEXT[request.status] ?? [];
   if (!choices.length || request.numericId == null) return "—";
   async function decide(status) {
+    setConfirming(null);
     setBusy(true);
     setError("");
     try {
@@ -345,11 +372,26 @@ function RequestDecision({ request, command }) {
   return (
     <span className="ad-actions ad-applicant-actions">
       {choices.map(([label, status]) => (
-        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "ad-primary"} disabled={busy} onClick={() => decide(status)}>
+        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "ad-primary"} disabled={busy} onClick={() => setConfirming([label, status])}>
           {label}
         </button>
       ))}
       {error && <span role="alert" className="cl-error">{error}</span>}
+      {confirming && (
+        <Dialog compact title={`${confirming[0]} ${request.id}?`} close={() => setConfirming(null)}>
+          <div className="ad-detail-body">
+            <p>{REQUEST_CONFIRM[confirming[1]]}</p>
+            <div className="ad-actions">
+              <button type="button" className="ad-secondary" onClick={() => setConfirming(null)}>
+                Cancel
+              </button>
+              <button type="button" className="ad-primary" onClick={() => decide(confirming[1])}>
+                Confirm
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </span>
   );
 }
@@ -365,12 +407,12 @@ export function Module({ name, db, open, profile, command, live = false }) {
     return <ReviewQueue key={name} records={db.records.filter((r) => r.kind === kind[name])} open={open} />;
   if (name === "Projects") return <ProjectsModule db={db} open={open} live={live} command={command} />;
   if (name === "Staff") return <StaffDirectory db={db} open={open} />;
-  if (name === "Payments") return <PaymentsModule db={db} open={open} live={live} command={command} />;
+  if (name === "Payments") return <PaymentsModule db={db} open={open} profile={profile} live={live} command={command} />;
   if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} live={live} command={command} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
-  if (name === "Reports") return <Reports db={db} />;
+  if (name === "Reports") return <Reports db={db} profile={profile} />;
   if (name === "Project Material Requests")
     return (
       <Inventory
@@ -469,7 +511,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
     case "Quotations":
       return <Quotations db={db} open={open} live={live} command={command} />;
     case "User Accounts & Permissions":
-      return <UserAccountsDirectory users={db.users ?? []} profile={profile} command={command} />;
+      return <UserAccountsDirectory db={db} users={db.users ?? []} profile={profile} live={live} command={command} />;
     default:
       return (
         <Panel title="Page unavailable">
