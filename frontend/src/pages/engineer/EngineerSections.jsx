@@ -10,6 +10,7 @@ import ActionList from "../../components/ActionList";
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
 import { formatDate } from "../../utils/dateFormat";
+import EngineerSiteStock from "./EngineerSiteStock";
 import { money } from "../admin/operations";
 import { engineerPolicy } from "./engineerState";
 
@@ -520,28 +521,13 @@ export function Materials({ data, open }) {
         </div>
 
         {tab === "Site stock" && (
-          <DataTable
-            headers={["Project", "Material / Code", "Unit", "Allocated", "Consumed", "Remaining", "Action"]}
-            rowKeys={stocks.map((s) => `${s.projectId}:${s.materialCode}`)}
-            rows={stocks.map((stock) => {
-              const project = projectMap[stock.projectId];
-              const active = engineerPolicy.isProjectActive(project);
-              const mat = materialMeta(data.materials, stock.materialCode);
-              return [
-                <>{project?.name ?? `PR-${stock.projectId}`}<small>PR-{stock.projectId} · {project?.status}</small></>,
-                `${stock.materialName ?? mat?.name ?? stock.materialCode} / ${stock.materialCode}`,
-                stock.unit || mat?.unitOfMeasure || "",
-                stock.allocatedQuantity,
-                stock.consumedQuantity,
-                stock.remainingQuantity,
-                active && stock.remainingQuantity > 0 ? (
-                  <OpenLink onClick={() => open("consumptionForm", `${stock.projectId}:${stock.materialCode}`)}>Log consumption</OpenLink>
-                ) : (
-                  <span className="en-muted-cell">{active ? "Depleted" : "Read-only"}</span>
-                ),
-              ];
-            })}
-            empty="No material stock is allocated to your Main Engineer projects."
+          <EngineerSiteStock
+            key={projectFilter}
+            stocks={stocks}
+            assignedProjects={data.assignedProjects}
+            materials={data.materials}
+            open={open}
+            singleProjectSelected={projectFilter !== "All projects"}
           />
         )}
 

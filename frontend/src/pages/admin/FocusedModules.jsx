@@ -4,10 +4,10 @@ import { Mail } from "lucide-react";
 import Conversation, { initialsOf } from "../../components/Conversation";
 import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
-import { dateText, material, money, requestMaterialLines } from "./operations";
-import { OfferComparison } from "./OverviewPanels";
+import { dateText, requestMaterialLines } from "./operations";
 import { Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { IssueMaterialRequestDialog } from "./AdminForms";
+export { default as SupplierOffers } from "./SupplierOffers";
 
 function useFilters(rows, fields) {
   const [{ query, status, sort }, setFilters] = useState({ query: "", status: "All statuses", sort: "Newest first" });
@@ -78,51 +78,6 @@ export function CompanyRequests({ db, open, live = false, command }) {
         />
       </Panel>
       {issuing && <IssueMaterialRequestDialog db={db} command={command} close={() => setIssuing(false)} />}
-    </>
-  );
-}
-
-export function SupplierOffers({ db, open }) {
-  const { requests, offers } = procurementView(db);
-  const [requestId, setRequestId] = useState(requests[0]?.id ?? "");
-  const request = requests.find((r) => r.id === requestId);
-  const rows = offers.map((o) => ({ ...o, materialName: material(o.code)?.name }));
-  const filters = useFilters(rows, ["id", "supplier", "requestId", "code", "materialName"]);
-  const review = db.records.find((r) => r.id === request?.reviewId);
-  return (
-    <>
-      <Panel title="Supplier submissions">
-        <Filters filters={filters} rows={rows} search="Search supplier offers" price />
-        <DataTable
-          headers={["Offer reference", "Supplier", "Company request", "Material", "Offered quantity", "Unit price", "Total price", "Valid until", "Offer status"]}
-          rows={filters.rows.map((o) => [
-            <OpenLink onClick={() => open("supplierOffer", o.id)}>{o.id}</OpenLink>,
-            o.supplier,
-            <OpenLink onClick={() => open("companyRequest", o.requestId)}>{o.requestId}</OpenLink>,
-            o.materialName + " · " + o.code,
-            o.qty + " " + (material(o.code)?.unit ?? ""),
-            money(o.price),
-            money(o.price * o.qty),
-            dateText(o.valid),
-            <Badge>{o.status}</Badge>,
-          ])}
-        />
-      </Panel>
-      <Panel title="Compare supplier offers" extra={review && <OpenLink onClick={() => open("record", review.id)}>Review request offers</OpenLink>}>
-        {requests.length > 1 && (
-          <div className="ad-filters">
-            <Select label="Comparison request" value={requestId} onChange={setRequestId} options={requests.map((r) => r.id)} />
-          </div>
-        )}
-        {request ? (
-          <>
-            <p className="ad-note">{request.id} · Target {money(request.target)} / {material(request.code)?.unit ?? "unit"}. Selection requires a valid offer and confirmation.</p>
-            <OfferComparison request={request} offers={offers.filter((o) => o.requestId === request.id)} selected={review?.offer} />
-          </>
-        ) : (
-          <p className="ad-empty">No requests available for comparison.</p>
-        )}
-      </Panel>
     </>
   );
 }

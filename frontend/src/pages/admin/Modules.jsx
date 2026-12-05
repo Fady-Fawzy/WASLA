@@ -1,7 +1,7 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { useState } from "react";
-import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouses as defaultWarehouses } from "./demoData";
-import { ADMIN_TYPES, available, dateText, isWarehouseStock, siteName } from "./operations";
+import { clients, materials, suppliers as defaultSuppliers } from "./demoData";
+import { ADMIN_TYPES, dateText } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -11,15 +11,17 @@ import {
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
 import JobApplications from "./JobApplications";
+import ProjectStock from "./ProjectStock";
+import Warehouses from "./Warehouses";
+import TasksAssignments from "./TasksAssignments";
+import SiteInspections from "./SiteInspections";
 import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
 import {
-  AssignWorkerDialog,
   CreateProjectDialog,
   PaymentDialog,
   AdminAccountDialog,
   QuotationDialog,
-  ScheduleInspectionDialog,
   TransferDialog,
   UpdateProjectDialog,
 } from "./AdminForms";
@@ -172,72 +174,6 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
   );
 }
 
-/** Site inspections, with a scheduling form when the page is connected to the server. */
-function SiteInspections({ db, live, command }) {
-  const [scheduling, setScheduling] = useState(false);
-  const inspList = db.inspections ?? defaultInspections;
-  return (
-    <>
-      <Panel
-        title="Site Inspections"
-        extra={live && (
-          <button type="button" className="ad-primary" onClick={() => setScheduling(true)}>
-            Schedule inspection
-          </button>
-        )}
-      >
-        <DataTable
-          headers={["Inspection", "Project", "Description", "Work requests", "Conductor", "Scheduled", "Estimated cost", "Status"]}
-          rows={inspList.map((si) => [
-            si.id,
-            siteName(db, si.project),
-            si.description,
-            // Server rows list every link; demo rows carry one `workRequestId`.
-            (si.workRequests ?? (si.workRequestId ? [si.workRequestId] : [])).join(", ") || "—",
-            si.engineer,
-            dateText(si.date),
-            `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
-            <Badge>{si.status}</Badge>,
-          ])}
-        />
-      </Panel>
-      {scheduling && <ScheduleInspectionDialog db={db} command={command} close={() => setScheduling(false)} />}
-    </>
-  );
-}
-
-function TasksAndAssignments({ db, live, command }) {
-  const [assigning, setAssigning] = useState(false);
-  const taskList = db.tasks ?? defaultTasks;
-  return (
-    <>
-      <Panel
-        title="Tasks & Assignments"
-        extra={live && (
-          <button type="button" className="ad-primary" onClick={() => setAssigning(true)}>
-            Assign worker
-          </button>
-        )}
-      >
-        <DataTable
-          headers={["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"]}
-          rows={taskList.map((t) => [
-            `${t.id} · ${t.name}`,
-            siteName(db, t.project),
-            t.supervisor,
-            // Server tasks list every assigned worker; demo tasks carry one.
-            t.workers?.length ? t.workers.join(", ") : t.worker ?? "Unassigned",
-            <Badge>{t.status}</Badge>,
-            t.assigned ? dateText(t.assigned) : "—",
-            dateText(t.due),
-          ])}
-        />
-      </Panel>
-      {assigning && <AssignWorkerDialog db={db} command={command} close={() => setAssigning(false)} />}
-    </>
-  );
-}
-
 /** Quotations; in live mode the admin can issue one and edit those the client has not decided. */
 function Quotations({ db, open, live, command }) {
   // null: closed; "new": issuing; otherwise the quotation being edited.
@@ -319,7 +255,7 @@ function PaymentsModule({ db, open, profile, live, command }) {
   );
   return (
     <>
-      <Finance db={db} open={open} profile={profile} action={action} />
+      <Finance db={db} open={open} profile={profile} action={action} detailed />
       {recording && <PaymentDialog db={db} command={command} close={() => setRecording(false)} />}
     </>
   );
@@ -413,6 +349,8 @@ export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
   if (name === "Reports") return <Reports db={db} profile={profile} />;
+  if (name === "Project Stock") return <ProjectStock db={db} open={open} profile={profile} />;
+  if (name === "Warehouses") return <Warehouses db={db} open={open} />;
   if (name === "Project Material Requests")
     return (
       <Inventory
@@ -468,46 +406,10 @@ export function Module({ name, db, open, profile, command, live = false }) {
         m.unit,
       ]);
       break;
-    case "Warehouses": {
-      const warRows = db.warehouses ?? defaultWarehouses;
-      const stockRows = db.stocks.filter(isWarehouseStock);
-      return (
-        <>
-          <Panel title="Warehouses">
-            <DataTable
-              headers={["Reference", "Name", "Address", "Capacity", "Phone"]}
-              rows={warRows.map((w) => [w.displayRef, w.name, w.address, w.capacity, <ContactLink kind="phone" value={w.phone ?? "—"} />])}
-            />
-          </Panel>
-          <Panel title="Warehouse available stock">
-            <DataTable
-              headers={["Warehouse", "Material", "Available quantity"]}
-              rows={stockRows.map((s) => [
-                siteName(db, s.site),
-                <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
-                available(s),
-              ])}
-            />
-          </Panel>
-        </>
-      );
-    }
-    case "Project Stock":
-      headers = ["Project", "Material", "Allocated", "Consumed", "Remaining"];
-      rows = db.stocks
-        .filter((s) => !isWarehouseStock(s))
-        .map((s) => [
-          siteName(db, s.site),
-          <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
-          s.allocated,
-          s.consumed,
-          available(s),
-        ]);
-      break;
     case "Site Inspections":
-      return <SiteInspections db={db} live={live} command={command} />;
+      return <SiteInspections db={db} open={open} profile={profile} live={live} command={command} />;
     case "Tasks & Assignments":
-      return <TasksAndAssignments db={db} live={live} command={command} />;
+      return <TasksAssignments db={db} open={open} profile={profile} live={live} command={command} />;
     case "Quotations":
       return <Quotations db={db} open={open} live={live} command={command} />;
     case "User Accounts & Permissions":

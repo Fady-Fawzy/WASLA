@@ -19,10 +19,8 @@ import {
 import { formatCalendarParts } from "../../utils/dateFormat";
 import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks } from "./demoData";
 import {
-  available,
   can,
   dateText,
-  isWarehouseStock,
   material,
   money,
   overdue,
@@ -31,6 +29,8 @@ import {
   workerAvailabilityLabel,
 } from "./operations";
 import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
+import StockBalancesGrouped from "./StockBalancesGrouped";
+import PaymentsGrouped from "./PaymentsGrouped";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -243,29 +243,7 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
         ))}
       </div>
       {tab === "Stock balances" && (
-        <DataTable
-          headers={[
-            "Location",
-            "Material / Code",
-            "Unit",
-            "Allocated",
-            "Consumed",
-            "Available / Remaining",
-          ]}
-          rowKeys={db.stocks.map((s) => s.site + ":" + s.code)}
-          rows={db.stocks.map((s) => {
-            const mat = material(s.code);
-            const isWarehouse = isWarehouseStock(s);
-            return [
-              siteName(db, s.site),
-              (mat?.name ?? s.code) + " / " + s.code,
-              mat?.unit ?? "—",
-              isWarehouse ? "—" : s.allocated,
-              isWarehouse ? "—" : s.consumed,
-              <AnimatedNumber value={available(s)} delta unit={mat?.unit ?? ""} hold={dialogOpen} />,
-            ];
-          })}
-        />
+        <StockBalancesGrouped db={db} open={open} dialogOpen={dialogOpen} />
       )}
       {tab === "Material requests" && (
         <DataTable
@@ -442,21 +420,20 @@ const financeTabs = [
  * Payments out to suppliers (recorded by an admin, verified by the supplier) and in from clients
  * (recorded by the client, verified by an admin), on separate tabs.
  */
-export function Finance({ db, open, profile = null, action = null }) {
+export function Finance({ db, open, profile = null, action = null, detailed = false }) {
   const tabGroupId = useId();
   // The General Admin sees client payments, the Material Admin supplier payments, the Super Admin both.
   const tabs = financeTabs.filter(([, kind]) => (profile?.paymentKinds ?? ["supplier", "client"]).includes(kind)).map(([label]) => label);
   const [tab, setTab] = useState(tabs[0]);
+  const activeTab = tabs.includes(tab) ? tab : tabs[0];
   const payments = db.records.filter((r) => r.kind === "payment");
-  const clientTab = tab === "Client payments";
+  const clientTab = activeTab === "Client payments";
   const rows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
-  const reference = (r) => <OpenLink onClick={() => open("record", r.id)}>{r.fields?.["Transaction reference"] ?? r.id}</OpenLink>;
-  const common = (r) => [money(r.amount), dateText(r.fields?.["Payment date"] ?? r.date), <Badge>{r.status}</Badge>, r.status === "Verified" ? r.reviewer : "—"];
   return (
-    <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={action}>
+    <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={!clientTab && action}>
       <div className="ad-tabs" role="group" aria-label="Payment kinds">
         {tabs.map((t) => (
-          <TabButton key={t} active={tab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
+          <TabButton key={t} active={activeTab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
             {t}
           </TabButton>
         ))}
@@ -465,28 +442,15 @@ export function Finance({ db, open, profile = null, action = null }) {
         {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
         {rows.filter((p) => p.status === "Verified").length} verified
       </p>
-      {clientTab ? (
-        <DataTable
-          headers={["Payment ref.", "Client", "Project", "Amount", "Payment date", "Status", "Verified by"]}
-          rowKeys={rows.map((r) => r.id)}
-          rows={rows.map((r) => [reference(r), r.who, r.project ? siteName(db, r.project) : "—", ...common(r)])}
-          empty="No client payments recorded yet."
-        />
-      ) : (
-        <DataTable
-          headers={["Payment ref.", "Supplier", "Supplier offer", "Linked project", "Recorded by", "Amount", "Payment date", "Status", "Verified by"]}
-          rowKeys={rows.map((r) => r.id)}
-          rows={rows.map((r) => [
-            reference(r),
-            r.who,
-            r.supplierOfferId ?? r.fields?.["Supplier offer"] ?? "—",
-            r.project ? siteName(db, r.project) : "Not linked",
-            r.fields?.["Recorded by"] ?? "—",
-            ...common(r),
-          ])}
-          empty="No supplier payments recorded yet."
-        />
-      )}
+      <PaymentsGrouped
+        key={clientTab ? "client" : "supplier"}
+        db={db}
+        rows={rows}
+        kind={clientTab ? "client" : "supplier"}
+        open={open}
+        profile={profile}
+        showSummary={detailed}
+      />
     </Panel>
   );
 }

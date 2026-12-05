@@ -105,6 +105,13 @@
 /* Elevated architectural detail drawer across Admin and all role portals. */
 :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) {
   background: var(--paper);
+  contain: layout style;
+}
+:is(.ad-app, .ws-app) dialog.ad-drawer[data-closing="true"],
+:is(.ad-app, .ws-app) dialog.ad-modal[data-closing="true"] {
+  pointer-events: none;
+  animation: none !important;
+  will-change: transform, opacity;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)::backdrop {
   background: rgb(37 45 48 / 24%);
@@ -363,10 +370,11 @@
   :is(.ad-app, .ws-app):dir(rtl) {
     --ws-sheet-x: -28px;
   }
-  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] {
+  :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open]:not([data-closing="true"]) {
     animation: ws-sheet-enter var(--dur-slow) var(--ease-out);
+    will-change: transform, opacity;
   }
-  :is(.ad-app, .ws-app) dialog:is(.ad-drawer, .ad-modal)[open]::backdrop {
+  :is(.ad-app, .ws-app) dialog:is(.ad-drawer, .ad-modal)[open]:not([data-closing="true"])::backdrop {
     animation: ws-backdrop-enter var(--dur-base) ease;
   }
   :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)[open] > .ad-detail-body > * {

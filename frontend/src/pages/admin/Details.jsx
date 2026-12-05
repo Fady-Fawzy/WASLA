@@ -330,8 +330,19 @@ export function Details({ selection, db, onClose, commit, notice, open, onCreate
     );
   } else if (type === "companyRequest" || type === "supplierOffer") {
     const { offer: offerRow, request, review } = target;
-    const mat = material(request.code);
+    // One offer can price several materials, stored as one row per material under the same reference:
+    // show every line of it, each with its own material, not only the row that was clicked.
+    const offerLines = offerRow
+      ? db.supplierOffers.filter((o) =>
+          o.requestId === offerRow.requestId && (offerRow.offerRef ? o.offerRef === offerRow.offerRef : o.id === offerRow.id),
+        )
+      : [];
+    const lineCode = (row) => row?.code ?? request.code;
+    const lineTarget = (code) => request.items?.find((item) => item.code === code)?.target ?? request.target;
+    const mat = material(lineCode(offerRow));
     const unit = mat?.unit ?? "";
+    const multiLine = offerLines.length > 1;
+    const offerTotal = offerLines.reduce((sum, o) => sum + Number(o.qty ?? 0) * Number(o.price ?? 0), 0);
     const offerStatus = offerRow
       ? procurementView(db).offers.find((o) => o.id === offerRow.id)?.status ?? "Submitted"
       : review?.status ?? request.status ?? "Open";
@@ -344,17 +355,38 @@ export function Details({ selection, db, onClose, commit, notice, open, onCreate
             Request: request.id,
             Warehouse: request.warehouse ?? "Central warehouse",
             // An offer is for one material; a request can list several.
-            ...(offerRow
+            ...(offerRow && !multiLine
               ? {
-                  Material: mat?.name ?? request.code,
-                  Code: request.code,
-                  "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+                  Material: mat?.name ?? lineCode(offerRow),
+                  Code: lineCode(offerRow),
+                  "Target unit price": money(lineTarget(lineCode(offerRow))) + (unit ? ` / ${unit}` : ""),
                 }
-              : { Materials: <CellLines lines={requestMaterialLines(db, request)} /> }),
+              : !offerRow
+                ? { Materials: <CellLines lines={requestMaterialLines(db, request)} /> }
+                : {}),
             "Requested by": request.requestedBy,
             Issued: dateText(request.date),
             Closing: request.closingDate ? dateText(request.closingDate) : "Open",
-            ...(offerRow
+            ...(offerRow && multiLine
+              ? {
+                  Supplier: offerRow.supplier,
+                  "Offered materials": (
+                    <CellLines
+                      lines={offerLines.map((o) => {
+                        const m = material(lineCode(o));
+                        const u = m?.unit ?? "";
+                        return [
+                          `${m?.name ?? lineCode(o)} · ${o.qty}${u ? ` ${u}` : ""}`,
+                          `${money(o.price)}${u ? ` / ${u}` : ""} (target ${money(lineTarget(lineCode(o)))}) = ${money(Number(o.qty ?? 0) * Number(o.price ?? 0))}`,
+                        ];
+                      })}
+                    />
+                  ),
+                  "Total price": money(offerTotal),
+                  "Valid until": dateText(offerRow.valid),
+                  "Selected offer": review?.offer ?? "None",
+                }
+              : offerRow
               ? {
                   Supplier: offerRow.supplier,
                   "Offered quantity": offerRow.qty + " " + unit,

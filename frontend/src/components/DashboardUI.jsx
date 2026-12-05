@@ -1,5 +1,5 @@
 // These small controls keep the dashboard panels and lists consistent.
-import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -613,7 +613,10 @@ export function DueDate({ value }) {
 
 export function DataTable({ headers, rows, rowKeys, empty = "No matching records.", settle }) {
   const reduced = useReducedMotion();
-  const dialogOpen = useAnyDialogOpen();
+  // A table only listens for dialogs opening and closing while it is holding a row back for one;
+  // otherwise every table on the page would re-render (and re-measure each row) on every open and close.
+  const [watchDialogs, setWatchDialogs] = useState(false);
+  const dialogOpen = useAnyDialogOpen(watchDialogs);
   const keyed = Boolean(rowKeys);
   const items = rows.map((cells, i) => ({ key: rowKeys?.[i] ?? i, cells }));
   const visible = useSettlingRows(items, {
@@ -629,6 +632,10 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
     items.map((item) => item.key),
     { enabled: keyed, hold: dialogOpen },
   );
+  const holding = fresh.size > 0 || visible.some((item) => item.settled);
+  useEffect(() => {
+    setWatchDialogs(holding);
+  }, [holding]);
 
   if (!visible.length) return <p className="ad-empty">{empty}</p>;
   return (
@@ -904,8 +911,13 @@ function subscribeDialogs(listener) {
 const sheetHistory = { pushed: false, ignoreNextPop: false, listening: false };
 const SHEET_MARK = "wsSheet";
 
+const isTouchSheetViewport = () =>
+  typeof window !== "undefined" &&
+  Boolean(window.matchMedia?.("(pointer: coarse), (max-width: 760px)").matches);
+
 function holdSheetEntry() {
   if (typeof window === "undefined" || sheetHistory.pushed || !dialogStack.length) return;
+  if (!isTouchSheetViewport()) return;
   window.history.pushState({ ...(window.history.state ?? {}), [SHEET_MARK]: true }, "");
   sheetHistory.pushed = true;
 }
@@ -947,9 +959,13 @@ function listenForSheetBack() {
 }
 
 /** True while any WASLA dialog or drawer covers the page, so lists can hold changes until they are visible. */
-export function useAnyDialogOpen() {
-  return useSyncExternalStore(subscribeDialogs, () => dialogStack.length > 0, () => false);
+export function useAnyDialogOpen(watch = true) {
+  // With `watch` off the value is still current on each render, but opening or closing a dialog does
+  // not re-render the caller.
+  return useSyncExternalStore(watch ? subscribeDialogs : ignoreDialogs, anyDialogOpen, () => false);
 }
+const anyDialogOpen = () => dialogStack.length > 0;
+const ignoreDialogs = () => () => {};
 
 const prefersReducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
@@ -960,24 +976,46 @@ function drawerSide(el) {
   return (isNav ? -1 : 1) * (rtl ? -1 : 1);
 }
 
-// Mirrors the CSS entrance in reverse, quicker and ease-in, so closing reads as the same panel going back.
-// After a swipe, the drawer carries on from where the finger let go and leaves the screen.
+// Exit animation for drawers and modals: transform and opacity only, so it runs on the compositor.
+// A drawer slides all the way out past its own edge in one continuous, accelerating motion (no early
+// fade that leaves an invisible panel sitting on the page); a modal sinks and fades.
 function playDialogExit(el, fromX = 0) {
   if (prefersReducedMotion() || typeof el.animate !== "function") return null;
-  const side = drawerSide(el);
   const isDrawer = el.classList.contains("ad-drawer");
-  const swiped = isDrawer && fromX !== 0;
+  // Read layout before writing anything, so starting the exit forces no extra style/layout pass.
+  const side = isDrawer ? drawerSide(el) : 1;
+  const rect = isDrawer ? el.getBoundingClientRect() : null;
+  // Mark closing so entrance CSS animations never compete or re-trigger and clicks don't queue mid-exit.
+  el.dataset.closing = "true";
+  // Far enough to clear the viewport edge, the panel's margin and its shadow, measured from where the
+  // panel rests (a swipe has already moved it by fromX).
+  const distance = isDrawer
+    ? side > 0
+      ? window.innerWidth - (rect.left - fromX) + 48
+      : rect.right - fromX + 48
+    : 0;
   const frames = isDrawer
     ? [
-        { transform: `translateX(${fromX}px)`, opacity: 1 },
-        { transform: `translateX(${swiped ? side * el.offsetWidth : side * 24}px)`, opacity: swiped ? 1 : 0 },
+        { transform: `translate3d(${fromX}px, 0, 0)` },
+        { transform: `translate3d(${side * distance}px, 0, 0)` },
       ]
-    : [{ transform: "none", opacity: 1 }, { transform: "scale(0.985)", opacity: 0 }];
-  const timing = { duration: DURATION.fast * 1000, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" };
+    : [
+        { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+        { transform: "translate3d(0, 8px, 0) scale(0.98)", opacity: 0 },
+      ];
+  // A swipe already carries the panel part of the way, so it finishes in proportionally less time.
+  const remaining = isDrawer ? Math.max(0.4, 1 - Math.abs(fromX) / distance) : 1;
+  const duration = isDrawer ? 250 * remaining : DURATION.fast * 1000;
+  const timing = {
+    duration,
+    // Accelerate out: leaves from where it is at once, then picks up speed to get out of the way.
+    easing: "cubic-bezier(0.4, 0, 1, 1)",
+    fill: "forwards",
+  };
   try {
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, pseudoElement: "::backdrop" });
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: "linear", fill: "forwards", pseudoElement: "::backdrop" });
   } catch {
-    // Older engines cannot animate ::backdrop; the panel still animates and the backdrop simply disappears.
+    // Older engines cannot animate ::backdrop; the panel still animates cleanly.
   }
   return el.animate(frames, timing);
 }
@@ -1055,6 +1093,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   const closeRef = useRef(close);
   closeRef.current = close;
   const closingRef = useRef(false);
+  const handedOffRef = useRef(false);
+  const [closePending, startCloseTransition] = useTransition();
   // Something typed into a form here that has not been submitted yet. A stray tap outside, Escape or a
   // swipe then asks before throwing it away instead of closing.
   const draftRef = useRef(false);
@@ -1135,20 +1175,33 @@ export function Dialog({ title, close, children, drawer = false, compact = false
     }
     closingRef.current = true;
     // A hidden tab draws no frames, so the exit may never finish; the close must not wait on it.
-    const fallback = new Promise((resolve) => setTimeout(resolve, 700));
+    const fallback = new Promise((resolve) => setTimeout(resolve, 450));
     Promise.race([exit.finished.catch(() => {}), fallback])
       .then(() => {
-        closeRef.current?.();
-        // If the parent kept the dialog open, bring it back instead of leaving it invisible.
-        requestAnimationFrame(() => {
-          closingRef.current = false;
-          if (!el.isConnected) return;
-          el.getAnimations({ subtree: true })
-            .filter((animation) => animation.effect?.target === el)
-            .forEach((animation) => animation.cancel());
+        // Leave the top layer on the frame the panel is out of sight, so the page is usable at once.
+        if (el.isConnected && el.open) el.close();
+        // The parent's re-render after a close can be large (a whole page of tables). As a transition React
+        // renders it in slices between frames instead of freezing the page in one long task.
+        handedOffRef.current = true;
+        startCloseTransition(() => {
+          closeRef.current?.();
         });
       });
   }
+  // Runs once the parent's close has committed and this dialog is still mounted: the parent chose to keep
+  // it (it asked a question first, say), so it comes back exactly as it was.
+  useEffect(() => {
+    if (closePending || !handedOffRef.current) return;
+    handedOffRef.current = false;
+    closingRef.current = false;
+    const el = ref.current;
+    if (!el?.isConnected) return;
+    delete el.dataset.closing;
+    el.getAnimations({ subtree: true })
+      .filter((animation) => animation.effect?.target === el)
+      .forEach((animation) => animation.cancel());
+    if (!el.open && dialogStack.some((item) => item.el === el)) el.showModal();
+  }, [closePending]);
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
 
@@ -1271,8 +1324,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       });
     };
     const handleNativeClose = () => {
-      // Ignore stale async "close" events queued by React StrictMode cleanup before re-opening.
-      if (closingFromEffect || el.open) return;
+      // Ignore stale async "close" events queued by StrictMode cleanup or our own exit close.
+      if (closingFromEffect || closingRef.current || el.open) return;
       if (cancelHandled) {
         cancelHandled = false;
       } else {

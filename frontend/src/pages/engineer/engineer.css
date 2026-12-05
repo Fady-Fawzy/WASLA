@@ -287,3 +287,412 @@
 .en-app:dir(rtl) .en-action-list button > svg:last-child {
   transform: scaleX(-1);
 }
+
+/* Grouped Engineer Site Stock cards */
+.en-stock-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.en-stock-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 4px;
+}
+
+.en-stock-filters > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.en-stock-expand-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.en-stock-list {
+  display: grid;
+  gap: 10px;
+  padding: 0 18px 20px;
+}
+
+.en-stock-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.en-stock-card:hover {
+  border-color: var(--control-border);
+}
+
+.en-stock-card[data-open="true"] {
+  border-color: var(--copper);
+  box-shadow: var(--shadow-panel);
+}
+
+.ws-app .en-stock-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  min-height: 66px;
+  text-align: start;
+  background: transparent;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.ws-app .en-stock-trigger:hover,
+.ws-app .en-stock-card[data-open="true"] .en-stock-trigger {
+  background: var(--surface-subtle);
+}
+
+.ws-app .en-stock-trigger:focus-visible {
+  outline-offset: -3px;
+}
+
+.en-stock-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.en-stock-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid transparent;
+}
+
+.en-stock-emblem[data-tone="low"] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.en-stock-emblem[data-tone="depleted"] {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.en-stock-title-group {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.ws-app .en-stock-card-heading {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+  text-wrap: wrap;
+}
+
+.en-stock-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.en-stock-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.en-stock-ref {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--sand);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.en-stock-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.en-stock-match-hint {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.en-stock-summary-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 10px;
+}
+
+.en-stock-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.en-stock-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.en-stock-alert-pill[data-tone="low"] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.en-stock-alert-pill[data-tone="depleted"] {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.en-stock-header-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.en-stock-mini-track {
+  width: 48px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--sand);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.en-stock-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--progress-fill);
+}
+
+.en-stock-fill[data-health="low"] {
+  background: var(--warning-text);
+}
+
+.en-stock-fill[data-health="depleted"] {
+  background: var(--danger-text);
+}
+
+.en-stock-chevron {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  transition: transform var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.en-stock-card[data-open="true"] .en-stock-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.en-stock-body-motion {
+  overflow: hidden;
+}
+
+.en-stock-body {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.en-stock-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ws-app .en-stock-table-wrap table th {
+  border-top: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.ws-app .en-stock-table-wrap th.en-stock-num,
+.ws-app .en-stock-table-wrap td.en-stock-num {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.ws-app .en-stock-table-wrap tbody tr[data-match="true"] td,
+.ws-app .en-stock-table-wrap tbody tr[data-match="true"]:hover td {
+  background: var(--accent-soft);
+}
+
+.en-stock-remaining {
+  font-weight: 600;
+}
+
+.en-stock-remaining[data-health="low"] {
+  color: var(--warning-text);
+}
+
+.en-stock-remaining[data-health="depleted"] {
+  color: var(--danger-text);
+}
+
+.en-stock-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.en-stock-status[data-health="healthy"] {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.en-stock-status[data-health="low"] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.en-stock-status[data-health="depleted"] {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+@container (max-width: 740px) {
+  .ws-app .en-stock-table-wrap tbody {
+    padding: 12px;
+  }
+  .ws-app .en-stock-table-wrap td.en-stock-num {
+    text-align: start;
+    white-space: normal;
+  }
+  .ws-app .en-stock-table-wrap tbody tr[data-match="true"] {
+    background: var(--accent-soft);
+    border-color: var(--copper);
+  }
+  .ws-app .en-stock-table-wrap tbody tr[data-match="true"] td {
+    background: transparent;
+  }
+}
+
+@media (max-width: 760px) {
+  .en-stock-filters {
+    padding: 0 14px 4px;
+  }
+  .en-stock-list {
+    padding: 0 14px 16px;
+  }
+  .ws-app .en-stock-trigger {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .en-stock-identity {
+    flex: none;
+  }
+  .en-stock-summary-pills {
+    justify-content: flex-start;
+  }
+  .en-stock-chevron {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 650px) {
+  .en-stock-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .en-stock-filters > input {
+    grid-column: 1 / -1;
+    width: 100%;
+    font-size: 16px;
+  }
+  .en-stock-filters > :is(select, .ws-select, .en-stock-expand-all) {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+}
+
+@media (forced-colors: active) {
+  .en-stock-mini-track {
+    border: 1px solid CanvasText;
+  }
+  .en-stock-fill {
+    background: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-stock-card,
+  .en-stock-chevron,
+  .ws-app .en-stock-trigger {
+    transition: none;
+  }
+}

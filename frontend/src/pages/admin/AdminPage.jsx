@@ -44,7 +44,6 @@ import {
 } from "./OverviewPanels";
 import Reports from "./Reports";
 import { Module } from "./Modules";
-import JobApplications from "./JobApplications";
 import { Details } from "./Details";
 import { CreateProjectDialog } from "./AdminForms";
 import OverviewNavigation from "./OverviewNavigation";
@@ -54,6 +53,31 @@ import { DURATION, enter, leave, markLanding } from "../../utils/motion";
 import "../../styles/dashboardTokens.css";
 import adminStyles from "./admin.css?inline";
 import overviewStyles from "./overview.css?inline";
+
+// The record open in the drawer lives outside the page's own state: opening or closing a drawer then
+// re-renders only the drawer layer, never the whole page with its long tables underneath it.
+function createSelectionStore() {
+  let value = null;
+  const listeners = new Set();
+  return {
+    get: () => value,
+    set(next) {
+      if (next === value) return;
+      value = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Renders `children(selection)`, re-rendering only itself when the open record changes. */
+function WithSelection({ store, children }) {
+  const selection = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return children(selection);
+}
 
 function Sidebar({ profile, current, done }) {
   const uid = useId();
@@ -94,7 +118,7 @@ function Sidebar({ profile, current, done }) {
                 type="button"
                 className="ad-group"
                 aria-expanded={isOpen}
-                aria-controls={sectionId}
+                aria-controls={isOpen ? sectionId : undefined}
                 onClick={() => setExpanded(isOpen ? null : group)}
               >
                 <Icon size={18} aria-hidden="true" />
@@ -137,23 +161,11 @@ function Sidebar({ profile, current, done }) {
   );
 }
 
-function AdminAccount({ section, user }) {
-  const model = useAccountProfile("Administrator", { ...user, ...user.administrator });
-  return <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><AccountPage section={section} model={model} /></main>;
-}
-
 export default function AdminPage() {
   const auth = useAuth();
-  const { pathname } = useLocation();
-  const accountSection = pathname.match(/^\/admin\/(profile|settings)\/?$/)?.[1];
-  const applications = pathname.replace(/\/$/, "") === adminPath("Job Applications");
   return (
     <ProtectedRoute expectedRole="Administrator" allowDevUnauthenticated>
-      {auth.mode !== "api" ? <AdminWorkspace auth={auth} />
-        : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
-        : !applications ? <AdminApiShell auth={auth} />
-        : !can(adminProfileFor(auth.user), "People") ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
-        : <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><h1>Job Applications</h1><JobApplications /></main>}
+      {auth.mode === "api" ? <AdminApiShell auth={auth} /> : <AdminWorkspace auth={auth} />}
     </ProtectedRoute>
   );
 }
@@ -344,7 +356,7 @@ function AdminWorkspace({ auth, live }) {
   // Live mode renders the server's workspace as-is; only preview mode keeps (and edits) its own copy.
   const [demoDb, setDemoDb] = useState(() => (live ? null : createDemoWorkspace("admin"))),
     [profileKey, setProfileKey] = useState(initialProfileKey),
-    [selection, setSelection] = useState(null),
+    [selectionStore] = useState(createSelectionStore),
     [mobile, setMobile] = useState(false),
     [notice, setNotice] = useState("");
   // The accepted quotation a "Create project" in its drawer is starting a project from (live only).
@@ -374,7 +386,7 @@ function AdminWorkspace({ auth, live }) {
     const target = document.getElementById(window.location.hash.slice(1));
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
-    setSelection(null);
+    selectionStore.set(null);
     setMobile(false);
     document.title = current + " · WASLA Admin";
     return () => {
@@ -387,9 +399,9 @@ function AdminWorkspace({ auth, live }) {
     return () => clearTimeout(timer);
   }, [notice]);
   function open(type, id, reviewIds) {
-    if (!selection) detailTrigger.current = document.activeElement;
-    setNotice("");
-    setSelection({
+    if (!selectionStore.get()) detailTrigger.current = document.activeElement;
+    if (notice) setNotice("");
+    selectionStore.set({
       type,
       id,
       reviewIds,
@@ -397,8 +409,8 @@ function AdminWorkspace({ auth, live }) {
   }
   function closeDetails() {
     const trigger = detailTrigger.current;
-    setSelection(null);
-    setNotice("");
+    selectionStore.set(null);
+    if (notice) setNotice("");
     requestAnimationFrame(() => {
       const fallback = document.getElementById("decisions") ?? document.getElementById("admin-content");
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
@@ -477,7 +489,7 @@ function AdminWorkspace({ auth, live }) {
                     aria-pressed={key === profileKey}
                     onClick={() => requestExit(() => {
                       setProfileKey(key);
-                      setSelection(null);
+                      selectionStore.set(null);
                       setNotice("");
                       profileMenu.current.open = false;
                       navigate("/admin");
@@ -598,38 +610,50 @@ function AdminWorkspace({ auth, live }) {
           </footer>
         </main>
       </div>
-      <PhoneNavigation
-        items={[
-          { label: "Overview", icon: LayoutDashboard, to: adminPath("Overview") },
-          ...(can(profile, "Projects")
-            ? [{ label: "Projects", icon: Building2, to: adminPath("Projects") }]
-            : can(profile, "Finance")
-              ? [{ label: "Payments", icon: Wallet, to: adminPath("Payments") }]
-              : []),
-          { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox", count: records.filter(pending).length },
-        ]}
-        onMenu={() => setMobile(true)}
-        menuOpen={mobile}
-      />
-      {selection?.type === "inbox" ? (
-        <ReviewInbox records={records} open={open} close={closeDetails} />
-      ) : (
-        selection && (
-          <Details
-            selection={selection}
-            open={open}
-            db={db}
-            onClose={closeDetails}
-            commit={commit}
-            notice={notice}
-            onCreateProject={live ? (quotation) => { setSelection(null); setProjectFrom(quotation); } : undefined}
-          />
-        )
-      )}
+      <WithSelection store={selectionStore}>
+        {(selection) => (
+          <>
+            <PhoneNavigation
+              items={[
+                { label: "Overview", icon: LayoutDashboard, to: adminPath("Overview") },
+                ...(can(profile, "Projects")
+                  ? [{ label: "Projects", icon: Building2, to: adminPath("Projects") }]
+                  : can(profile, "Finance")
+                    ? [{ label: "Payments", icon: Wallet, to: adminPath("Payments") }]
+                    : []),
+                { label: "Review inbox", icon: Inbox, onClick: () => open("inbox", "reviews"), expanded: selection?.type === "inbox", count: records.filter(pending).length },
+              ]}
+              onMenu={() => setMobile(true)}
+              menuOpen={mobile}
+            />
+            {selection?.type === "inbox" ? (
+              <ReviewInbox records={records} open={open} close={closeDetails} />
+            ) : (
+              selection && (
+                <Details
+                  selection={selection}
+                  open={open}
+                  db={db}
+                  onClose={closeDetails}
+                  commit={commit}
+                  notice={notice}
+                  onCreateProject={live ? (quotation) => { selectionStore.set(null); setProjectFrom(quotation); } : undefined}
+                />
+              )
+            )}
+            {!selection && <AdminToast notice={notice} reduced={reduced} />}
+          </>
+        )}
+      </WithSelection>
       {projectFrom && (
         <CreateProjectDialog db={db} quotation={projectFrom} command={(command) => runCommand(command)} close={() => setProjectFrom(null)} />
       )}
-      {!selection && (
+    </div>
+  );
+}
+
+function AdminToast({ notice, reduced }) {
+  return (
         <div role="status" aria-live="polite" className="ad-toast-region">
           <AnimatePresence>
             {notice && (
@@ -646,7 +670,5 @@ function AdminWorkspace({ auth, live }) {
             )}
           </AnimatePresence>
         </div>
-      )}
-    </div>
   );
 }
