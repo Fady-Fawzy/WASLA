@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "../utils/motion";
 import { Bell, ChevronDown, ChevronRight, Mail, Menu, Moon, Search, Sun, X } from "lucide-react";
 import { useAccountExit } from "../hooks/useAccountExit";
@@ -24,7 +24,7 @@ function QuickThemeToggle() {
       onClick={(event) => setTheme(isDark ? "light" : "dark", themeOrigin(event.currentTarget))}
     >
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span
+        <m.span
           key={theme}
           className="ws-theme-toggle-icon"
           initial={reduced ? false : { opacity: 0, rotate: isDark ? -40 : 40, scale: 0.7 }}
@@ -33,7 +33,7 @@ function QuickThemeToggle() {
           transition={{ duration: 0.18, ease: EASE_OUT }}
         >
           {isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </button>
   );
@@ -88,9 +88,19 @@ function WorkspaceSearch({ getRows, open, limit }) {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   const searchTerm = query.trim().toLowerCase();
-  const results = searchTerm ? getRows()
-    .filter((r) => r.slice(1).join(" ").toLowerCase().includes(searchTerm))
-    .slice(0, limit) : [];
+  // The searchable text is built once when a search starts, not again for every row on every key.
+  const getRowsRef = useRef(getRows);
+  getRowsRef.current = getRows;
+  const searching = Boolean(searchTerm);
+  const index = useMemo(
+    () => (searching ? getRowsRef.current().map((row) => [row, row.slice(1).join(" ").toLowerCase()]) : []),
+    [searching],
+  );
+  const results = [];
+  for (const [row, text] of index) {
+    if (results.length >= limit) break;
+    if (text.includes(searchTerm)) results.push(row);
+  }
   function choose(row) {
     // A result button disappears on selection. Give the dialog a stable return target.
     const returnTarget = phoneSearchOpen && window.matchMedia("(max-width: 650px)").matches

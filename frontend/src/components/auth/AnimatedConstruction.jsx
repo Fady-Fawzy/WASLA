@@ -185,6 +185,7 @@ function AnimatedConstruction({
   // Direct SVG refs updated at 60fps inside requestAnimationFrame (zero React re-render overhead)
   const svgRef = useRef(null);
   const sceneRef = useRef(null);
+  const resumeLoopRef = useRef(() => {});
   const siteRef = useRef(null);
   const craneFrameRef = useRef(null);
   const distantCameraRef = useRef(null);
@@ -458,20 +459,28 @@ function AnimatedConstruction({
 
     let rafId = 0;
     let lastTs = performance.now();
+    let running = false;
+    let onScreen = true;
+
+    // The loop runs only while the scene is visible and not paused; it stops itself otherwise, so a
+    // paused or scrolled-away scene costs no frames at all. (Hidden tabs already get no frames.)
+    const start = () => {
+      if (running || sim.paused || !onScreen) return;
+      running = true;
+      lastTs = performance.now();
+      rafId = window.requestAnimationFrame(step);
+    };
+    resumeLoopRef.current = start;
 
     const step = (now) => {
+      if (sim.paused || !onScreen) {
+        running = false;
+        return;
+      }
       const dt = Math.min(0.04, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      if (document.hidden) {
-        rafId = window.requestAnimationFrame(step);
-        return;
-      }
-      if (!reducedMotion && !sim.paused) {
+      if (!reducedMotion) {
         sim.elapsed += dt;
-      }
-      if (sim.paused) {
-        rafId = window.requestAnimationFrame(step);
-        return;
       }
       const cameraX = reducedMotion ? 0 : sim.driftTargetX + Math.sin(sim.elapsed * 0.12) * 1.8;
       const cameraY = reducedMotion ? 0 : sim.driftTargetY + Math.sin(sim.elapsed * 0.16) * 0.7;
@@ -870,9 +879,24 @@ function AnimatedConstruction({
       rafId = window.requestAnimationFrame(step);
     };
 
-    rafId = window.requestAnimationFrame(step);
+    // Off screen (a phone scrolled to the form), the CSS loops pause too: they repaint the SVG each frame.
+    const scene = sceneRef.current;
+    const observer = scene && "IntersectionObserver" in window
+      ? new IntersectionObserver(([entry]) => {
+          onScreen = entry.isIntersecting;
+          if (onScreen) delete scene.dataset.offscreen;
+          else scene.dataset.offscreen = "true";
+          start();
+        })
+      : null;
+    if (observer) observer.observe(scene);
+
+    start();
     return () => {
       window.cancelAnimationFrame(rafId);
+      running = false;
+      resumeLoopRef.current = () => {};
+      observer?.disconnect();
       motionQuery.removeEventListener("change", onMotionChange);
     };
   }, []);
@@ -1087,12 +1111,14 @@ function AnimatedConstruction({
       event.preventDefault();
       simRef.current.paused = !simRef.current.paused;
       setPaused(simRef.current.paused);
+      resumeLoopRef.current();
     } else if (event.key === "Enter" && event.target === event.currentTarget) {
       event.preventDefault();
       if (isComplete) handleRebuild();
       else triggerDrop(SITE_DROP_X);
     } else if (event.key === "Escape") {
       simRef.current.paused = false;
+      resumeLoopRef.current();
       simRef.current.pointerInside = false;
       simRef.current.focusInside = false;
       setPaused(false);

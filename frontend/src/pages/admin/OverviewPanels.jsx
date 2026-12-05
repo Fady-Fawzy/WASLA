@@ -1,5 +1,5 @@
 // These panels display schema-aligned projects, site/warehouse stock, supplier offers, finance and staff metrics.
-import { useId, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { adminPath } from "./navigation";
 import {
@@ -101,27 +101,56 @@ export function Projects({ db, open, action = null }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterId = useId();
   const view = params.get("view") === "table" ? "Table" : "Cards";
-  const query = params.get("q") || "";
+  const urlQuery = params.get("q") || "";
+  // Typing stays local: the URL (and with it the whole admin page) updates once the typing pauses,
+  // and the list filters at low priority so the field never waits for it.
+  const [query, setQuery] = useState(urlQuery);
+  const filterQuery = useDeferredValue(query);
+  const lastWritten = useRef(urlQuery);
+  useEffect(() => {
+    if (urlQuery !== lastWritten.current) {
+      lastWritten.current = urlQuery;
+      setQuery(urlQuery);
+    }
+  }, [urlQuery]);
+  useEffect(() => {
+    if (query === lastWritten.current) return undefined;
+    const timer = window.setTimeout(() => {
+      lastWritten.current = query;
+      change({ q: query }, true);
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- change reads the latest params itself.
+  }, [query]);
   const statuses = [allProjectStatuses, ...new Set(db.projects.map(p => p.status))];
   const status = statuses.find(s => s.toLowerCase().replaceAll(" ", "-") === params.get("projectStatus")) ?? allProjectStatuses;
   const sort = params.get("sort") === "completion" ? "Completion" : "Target date";
   const active = [["q", query], ["projectStatus", status !== allProjectStatuses && status], ["sort", sort === "Completion" && sort]].filter(([, value]) => value);
   function change(values, replace = false) {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(values)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
+    if ("q" in values) {
+      lastWritten.current = values.q || "";
+      setQuery(values.q || "");
     }
-    setParams(next, { replace, preventScrollReset: true });
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(values)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      return next;
+    }, { replace, preventScrollReset: true });
   }
   const taskList = db.tasks ?? defaultTasks;
-  const rows = db.projects
-    .filter(
-      (p) =>
-        (status === allProjectStatuses || p.status === status) &&
-        [p.name, p.id, p.client, p.engineer].join(" ").toLowerCase().includes(query.toLowerCase()),
-    )
-    .sort((a, b) => (sort === "Completion" ? b.completion - a.completion : a.end.localeCompare(b.end)));
+  const rows = useMemo(() => {
+    const term = filterQuery.toLowerCase();
+    return db.projects
+      .filter(
+        (p) =>
+          (status === allProjectStatuses || p.status === status) &&
+          [p.name, p.id, p.client, p.engineer].join(" ").toLowerCase().includes(term),
+      )
+      .sort((a, b) => (sort === "Completion" ? b.completion - a.completion : a.end.localeCompare(b.end)));
+  }, [db.projects, status, sort, filterQuery]);
   return (
     <Panel
       title="Projects overview"
@@ -165,7 +194,7 @@ export function Projects({ db, open, action = null }) {
           autoComplete="off"
           placeholder="Search projects…"
           value={query}
-          onChange={(e) => change({ q: e.target.value }, true)}
+          onChange={(e) => setQuery(e.target.value)}
         />
         <Select
           label="Project status"
@@ -427,9 +456,12 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
   const [tab, setTab] = useState(tabs[0]);
   const [chosenStatus, setChosenStatus] = useState({});
   const activeTab = tabs.includes(tab) ? tab : tabs[0];
-  const payments = db.records.filter((r) => r.kind === "payment");
   const clientTab = activeTab === "Client payments";
-  const rows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
+  // Stable between renders, so the grouped payment view below keeps its memoised groups.
+  const rows = useMemo(
+    () => db.records.filter((r) => r.kind === "payment" && (r.paymentKind === "client") === clientTab),
+    [db.records, clientTab],
+  );
   return (
     <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={!clientTab && action}>
       <div className="ad-tabs" role="group" aria-label="Payment kinds">

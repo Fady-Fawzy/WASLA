@@ -1,5 +1,5 @@
 // These screens render schema-aligned Client overview, records, direct messages and profile settings.
-import { useId, useState } from "react";
+import { useDeferredValue, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight, ArrowUpRight, Building2, CalendarDays, CheckCircle2, ChevronDown, ChevronRight,
@@ -228,8 +228,18 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
 
 function RecordRows({ section, open, rows, data, empty }) {
   const badge = (row) => <Badge>{row.status ?? row.decisionStatus}</Badge>;
-  const projectLabel = (id) => data.projects.find((item) => item.id === id)?.name ?? `Project #${id}`;
-  const requestLabel = (id) => data.requests.find((item) => item.id === id)?.displayRef ?? `WR-${id}`;
+  // Lookups built once per data change instead of a scan per cell.
+  const lookups = useMemo(() => {
+    const quotesPerRequest = new Map();
+    for (const quote of data.quotations ?? []) quotesPerRequest.set(quote.workRequestId, (quotesPerRequest.get(quote.workRequestId) ?? 0) + 1);
+    return {
+      projectNames: new Map(data.projects.map((item) => [item.id, item.name])),
+      requestRefs: new Map(data.requests.map((item) => [item.id, item.displayRef])),
+      quotesPerRequest,
+    };
+  }, [data.projects, data.requests, data.quotations]);
+  const projectLabel = (id) => lookups.projectNames.get(id) ?? `Project #${id}`;
+  const requestLabel = (id) => lookups.requestRefs.get(id) ?? `WR-${id}`;
 
   const columns = {
     requests: [
@@ -253,7 +263,7 @@ function RecordRows({ section, open, rows, data, empty }) {
       ["Proposed total", (r) => money(r.proposedTotalAmount)],
       ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} /> : dateOf(r.validUntilDate)],
       ["Decision", badge],
-      ["Compare", (r) => data.quotations.filter((item) => item.workRequestId === r.workRequestId).length > 1
+      ["Compare", (r) => (lookups.quotesPerRequest.get(r.workRequestId) ?? 0) > 1
         ? <OpenLink onClick={() => open("compare", r.workRequestId)}>Compare options</OpenLink>
         : "—"],
     ],
@@ -303,12 +313,14 @@ export function Records({ section, title, data, open }) {
   const rowDate = (row) => String(row.submissionDate ?? row.issueDate ?? row.date ?? row.sentDate ?? row.startDate ?? "");
   const statuses = ["All statuses", ...new Set(records.map(rowStatus).filter(Boolean)), status].filter((value, index, list) => list.indexOf(value) === index);
 
-  const projectNameById = new Map(data.projects.map((p) => [p.id, p.name]));
   const projectLabelOf = (project) => `${project.displayRef} · ${project.name}`;
-  const projectLabelById = new Map(data.projects.map((p) => [p.id, projectLabelOf(p)]));
-  const requestRefById = new Map(data.requests.map((r) => [r.id, r.displayRef]));
-  const searched = records.filter((item) =>
-    [
+  const projectLabelById = useMemo(() => new Map(data.projects.map((p) => [p.id, projectLabelOf(p)])), [data.projects]);
+  // Each record's searchable text is built once per data change; typing only runs the match, and at
+  // low priority, so the field stays responsive on long lists.
+  const searchIndex = useMemo(() => {
+    const projectNameById = new Map(data.projects.map((p) => [p.id, p.name]));
+    const requestRefById = new Map(data.requests.map((r) => [r.id, r.displayRef]));
+    return records.map((item) => [item, [
       item.id,
       item.displayRef,
       item.title,
@@ -321,10 +333,12 @@ export function Records({ section, title, data, open }) {
       item.engineerName,
       item.projectId != null ? projectNameById.get(item.projectId) : "",
       item.workRequestId != null ? requestRefById.get(item.workRequestId) : "",
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+    ].join(" ").toLowerCase()]);
+  }, [records, data.projects, data.requests]);
+  const deferredQuery = useDeferredValue(query.trim().toLowerCase());
+  const searched = useMemo(
+    () => (deferredQuery ? searchIndex.filter(([, text]) => text.includes(deferredQuery)).map(([item]) => item) : records),
+    [searchIndex, records, deferredQuery],
   );
 
   // Current projects are under way (In progress or On hold); previous ones are Completed.

@@ -1,7 +1,7 @@
 // This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import {
   ArrowRight, Building2, LayoutDashboard, Inbox, Wallet, CalendarDays, CheckCheck, ChevronDown, ChevronRight, Layers3,
 } from "lucide-react";
@@ -128,7 +128,7 @@ function Sidebar({ profile, current, done }) {
               </button>
               <AnimatePresence initial={false}>
                 {isOpen && (
-                  <motion.div
+                  <m.div
                     id={sectionId}
                     className="ad-children ad-children-motion"
                     initial={reduced ? false : { height: 0, opacity: 0 }}
@@ -147,7 +147,7 @@ function Sidebar({ profile, current, done }) {
                         {label}
                       </Link>
                     ))}
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </div>
@@ -389,7 +389,7 @@ function AdminWorkspace({ auth, live }) {
     overview ||
     Boolean(legacyNotice) ||
     (!isUnknownPage && groups.some(([g, , labels]) => labels.includes(current) && can(profile, g)));
-  const records = db.records.filter((r) => canSeeRecord(profile, r));
+  const records = useMemo(() => db.records.filter((r) => canSeeRecord(profile, r)), [db.records, profile]);
 
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1));
@@ -671,7 +671,7 @@ function AdminToast({ notice, reduced }) {
         <div role="status" aria-live="polite" className="ad-toast-region">
           <AnimatePresence>
             {notice && (
-              <motion.div
+              <m.div
                 key={notice}
                 className="ad-toast"
                 initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
@@ -680,7 +680,7 @@ function AdminToast({ notice, reduced }) {
               >
                 <CheckCheck size={16} aria-hidden="true" />
                 {notice}
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>

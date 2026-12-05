@@ -1,6 +1,6 @@
 // This panel shows the site tasks from ProjectTask that need attention this week.
 import { useId, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "../../utils/motion";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { TabButton } from "../../components/DashboardUI";
@@ -45,7 +45,7 @@ export default function SiteSchedule({ db, open }) {
         ))}
       </div>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div
+        <m.div
           key={period}
           initial={reduced ? false : { opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
@@ -77,7 +77,7 @@ export default function SiteSchedule({ db, open }) {
               );
             })}
           </ul>
-        </motion.div>
+        </m.div>
       </AnimatePresence>
     </section>
   );

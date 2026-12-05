@@ -1,7 +1,7 @@
 // Shares the WASLA logo, jobsite photograph, and page styling across auth screens.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useMatch } from "react-router";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, m } from "motion/react";
 import { EASE_IN, EASE_OUT } from "../../utils/motion";
 import { LogIn, Moon, Sun, UserPlus } from "lucide-react";
 import waslaLogo from "../../assets/wasla-auth-logo.webp";
@@ -47,7 +47,7 @@ function AuthThemeToggle() {
       onClick={(e) => setTheme(isDark ? "light" : "dark", themeOrigin(e.currentTarget))}
     >
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span
+        <m.span
           key={theme}
           className="auth-theme-toggle-icon"
           initial={{ opacity: 0, rotate: -70, scale: 0.65 }}
@@ -56,7 +56,7 @@ function AuthThemeToggle() {
           transition={{ duration: 0.2, ease: EASE_OUT }}
         >
           {isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </button>
   );
@@ -157,7 +157,7 @@ export default function AuthLayout() {
 
           <div className="signin-content">
             <AnimatePresence mode="wait" initial={false} custom={direction}>
-              <motion.div
+              <m.div
                 key={viewKey}
                 className="auth-view"
                 custom={direction}
@@ -187,7 +187,7 @@ export default function AuthLayout() {
                 )}
                 {viewKey === "forgot" && <ForgotPasswordPage />}
                 {viewKey === "reset" && <ResetPasswordPage />}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </div>
 
