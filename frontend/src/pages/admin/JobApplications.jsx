@@ -60,7 +60,7 @@ export default function JobApplications() {
     if (confirming === applicant.userId) {
       return (
         <span className="ad-actions ad-applicant-actions">
-          <button type="button" className="ad-primary" disabled={disabled} onClick={() => reject(applicant)}>Delete account</button>
+          <button type="button" className="ad-danger" disabled={disabled} onClick={() => reject(applicant)}>Delete account</button>
           <button type="button" className="ad-secondary" disabled={disabled} onClick={() => setConfirming(null)}>Keep</button>
         </span>
       );

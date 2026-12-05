@@ -7,6 +7,7 @@ import { useAccountExit } from "../hooks/useAccountExit";
 import { getTheme, setTheme, subscribeTheme, themeOrigin } from "../utils/theme";
 import logo from "../assets/wasla-auth-logo.webp";
 import logoDark from "../assets/wasla-auth-logo-dark.webp";
+import { dismissDialog } from "./DashboardUI";
 import "./DashboardHeader.css";
 
 function QuickThemeToggle() {
@@ -196,11 +197,11 @@ export function WorkspaceBrand({ role, home, close }) {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
     <header className="ad-brand">
-      <Link to={home} onClick={close} aria-label={"WASLA " + role + " overview"}>
+      <Link to={home} onClick={close ? (event) => dismissDialog(event, close) : undefined} aria-label={"WASLA " + role + " overview"}>
         <img src={theme === "dark" ? logoDark : logo} width="108" height="72" alt="" />
         <span>{role}<br />workspace</span>
       </Link>
-      {close && <button type="button" className="ad-nav-close" onClick={close} aria-label="Close navigation"><X size={19} aria-hidden="true" /></button>}
+      {close && <button type="button" className="ad-nav-close" onClick={(event) => dismissDialog(event, close)} aria-label="Close navigation"><X size={19} aria-hidden="true" /></button>}
     </header>
   );
 }
@@ -248,7 +249,7 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
       <div className="ad-top-actions">
         <QuickThemeToggle />
         {messagesTo && <Link className="ad-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
-        <button type="button" className="ad-icon ad-bell" aria-label={activityLabel} aria-haspopup="dialog" onClick={onActivity}>
+        <button type="button" className="ad-icon ad-bell" aria-label={hasActivity ? `${activityLabel} (new items)` : activityLabel} aria-haspopup="dialog" onClick={onActivity}>
           <Bell size={18} aria-hidden="true" />{hasActivity && <i aria-hidden="true" />}
         </button>
         <details ref={profileRef} className="ad-profile"

@@ -37,15 +37,17 @@
   text-transform: uppercase;
   padding: 0 11px 3px;
 }
+/* Same size, weight and radius as the admin's top-level navigation links (admin.css .ad-nav-main a). */
 .cl-nav-group a, .cl-app .cl-collapse {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 41px;
-  padding: 8px 11px;
-  border-radius: 8px;
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 6px;
   color: var(--nav-text);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 .cl-nav-group a svg, .cl-collapse svg { flex: none; }
 .cl-nav-group a:not([aria-current]):hover, .cl-app .cl-collapse:hover { background: var(--nav-hover); color: var(--nav-text); }
@@ -214,37 +216,45 @@
   background: var(--accent);
 }
 
-.cl-app :is(.ad-primary, .ad-secondary) { min-height: 42px; }
-.cl-app .ad-secondary:hover { background: var(--sand); }
-.cl-fit { justify-self: start; }
+/* Buttons take the admin's size and hover (admin.css .ad-primary / .ad-secondary): no portal override. */
 .cl-app .cl-text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
 .cl-text-link:hover { text-decoration: underline; }
 
+/* KPI tiles: the admin's separate cards (admin.css .ad-metrics): icon and arrow on top, the figure, then
+   the label. `.cl-kpis--static` tiles (payment totals) are the same cards without a link. */
 .cl-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
+  gap: 12px;
 }
-.cl-kpis > a {
+.cl-kpis > :is(a, div) {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  column-gap: 12px;
-  align-content: center;
-  min-height: 90px;
-  padding: 14px clamp(12px, 1.6vw, 22px);
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  align-content: start;
+  gap: 4px;
+  padding: 15px 17px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.cl-kpis > a + a { border-inline-start: 1px solid var(--line); }
-.cl-kpis > a:hover { background: var(--surface-subtle); }
-.cl-kpi-icon { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); color: var(--accent); background: var(--sand); transition: background-color var(--dur-fast) ease; }
+.cl-kpis > a:hover {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+  box-shadow: var(--shadow-card-hover);
+}
+.cl-kpi-icon { display: grid; place-items: center; width: 33px; height: 33px; margin-bottom: 4px; border-radius: 7px; color: var(--accent); background: var(--sand); transition: background-color var(--dur-fast) ease; }
 .cl-kpis > a:hover .cl-kpi-icon { background: var(--accent-soft); }
-.cl-kpis strong { line-height: 1.1; font-size: clamp(22px, 2vw, 31px); }
-.cl-kpis a > span:last-child { margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
-.cl-action-count, .cl-record-total { font-weight: 600; color: var(--muted); font-size: 12px; }
-.cl-action-count { min-width: 27px; padding: 4px 8px; border-radius: 20px; text-align: center; background: var(--sand); color: var(--accent); }
+.cl-kpis > a > svg { align-self: start; color: var(--muted); }
+.cl-kpis strong { grid-column: 1 / -1; font-size: 30px; line-height: 1.2; }
+.cl-kpis > :is(a, div) > span:not(.cl-kpi-icon) { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.cl-kpis > div > small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.cl-kpis--static strong { font-size: clamp(20px, 1.9vw, 26px); white-space: nowrap; }
+.cl-record-total { font-weight: 600; color: var(--muted); font-size: 12px; }
+/* Pending count: the admin's amber pill (admin.css .ad-count). */
+.cl-action-count { min-width: 27px; padding: 4px 10px; border: 1px solid var(--warning-border); border-radius: var(--radius-pill); text-align: center; background: var(--warning-bg); color: var(--warning-text); font-size: 12px; font-weight: 600; }
 .cl-action-list { margin: 0 14px; padding: 0; list-style: none; }
 .cl-action-list li + li { border-top: 1px solid var(--line); }
 .cl-app .cl-action-list button {
@@ -271,9 +281,8 @@
 .cl-active { grid-area: active; }
 .cl-pending { grid-area: pending; }
 .cl-recent { grid-area: recent; }
-.cl-app .ad-panel { min-width: 0; border-radius: 12px; }
-.cl-app .ad-panel-head { padding: 14px 16px; }
-.cl-app .ad-panel-head h2 { font-size: 16px; }
+/* Panels keep the admin's head (17px 21px, 20px title) from the shared primitives. */
+.cl-app .ad-panel { min-width: 0; }
 .cl-panel-body { display: grid; gap: 12px; padding: 16px; }
 .cl-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; padding: 0 16px 16px; }
 .cl-project {
@@ -349,10 +358,10 @@
   justify-content: space-between;
   gap: 14px;
 }
-.cl-app .cl-page-title h1 { font-size: clamp(30px, 3.1vw, 47px); line-height: 1.14; }
+.cl-app .cl-page-title h1 { font-size: clamp(28px, 3vw, 44px); line-height: 1.14; }
 .cl-app .cl-page-title p { margin-top: 7px; color: var(--muted); }
 .cl-page-title button { flex: none; }
-.cl-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+.cl-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 21px 15px; }
 .cl-app .cl-filters select { min-height: 41px; min-width: 0; padding: 7px 9px; border-radius: 7px; }
 .cl-search-field {
   display: flex;
@@ -414,6 +423,9 @@ margin-inline-end: auto; background: var(--charcoal); }
 .cl-form { display: grid; gap: 13px; }
 .cl-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .cl-form label:not(.cl-check), .cl-app .cl-compose label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
+/* The chosen date in words under a native date picker; empty until something is picked. */
+.cl-app .cl-hint { min-height: 1em; color: var(--muted); font-size: 12px; font-weight: 400; }
+.cl-app .cl-hint:empty { display: none; }
 .cl-app :is(.cl-form, .cl-compose) :is(input:not([type="checkbox"]), select, textarea) {
   min-height: 44px;
   width: 100%;
@@ -525,35 +537,17 @@ margin-inline-end: auto; background: var(--charcoal); }
   .cl-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-    background: transparent;
-    box-shadow: none;
   }
-  .cl-kpis > a {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+  .cl-kpis > :is(a, div) {
     gap: 6px;
     min-height: 104px;
     padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    box-shadow: 0 1px 4px rgb(23 31 39 / 4%);
+    border-radius: var(--radius-lg);
   }
-  .cl-kpis > a + a { border-inline-start: 1px solid var(--line); }
-  .cl-kpi-icon {
-    grid-row: auto;
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: var(--sand);
-    margin-bottom: 2px;
-  }
+  .cl-kpi-icon { width: 34px; height: 34px; border-radius: var(--radius-sm); margin-bottom: 2px; }
   .cl-kpis strong { font-size: 24px; line-height: 1.1; }
-  .cl-kpis a > span:last-child { margin-top: 0; font-size: 12px; line-height: 1.35; }
+  .cl-kpis--static strong { font-size: 18px; }
+  .cl-kpis > :is(a, div) > span:not(.cl-kpi-icon) { line-height: 1.35; }
   .cl-kpis > a:focus-visible { outline-offset: -3px; }
   .cl-app .cl-filter-toggle { display: inline-flex; border-radius: 9px; }
   .cl-filters { padding: 0 14px 14px; }

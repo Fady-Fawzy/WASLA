@@ -18,7 +18,7 @@ import {
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -601,11 +601,11 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
           <div className="ad-detail-body">
             <p>{confirmationText}</p>
             <div className="ad-actions">
-              <button type="button" className="ad-secondary" onClick={() => setConfirm(null)}>
+              <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setConfirm(null))}>
                 Cancel
               </button>
-              <button type="button" className="ad-primary" onClick={execute}>
-                Confirm
+              <button type="button" className={/^(Reject|Deactivate|Cancel|Delete)/.test(confirm) ? "ad-danger" : "ad-primary"} onClick={execute}>
+                {confirm}
               </button>
             </div>
           </div>

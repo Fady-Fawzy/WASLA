@@ -356,7 +356,8 @@
   left: auto;
   right: calc(50% + 6px);
 }
-:is(.ad-app, .ws-app) .ws-phone-nav .ad-sr {
+/* Visually hidden text for screen readers, in every workspace (not only the phone navigation). */
+:is(.ad-app, .ws-app) .ad-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -367,4 +368,97 @@
 /* Dark mode's accent is a light copper; dark figures read on it where near-white would not. */
 html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-phone-nav .ws-phone-count {
   color: var(--paper);
+}
+
+/* A reload failed while the workspace stayed on screen: an inline danger banner with a retry. */
+:is(.ad-app, .ws-app) .ws-reload-error {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-block: 10px;
+  padding-inline: 17px 12px;
+  overflow: hidden;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13px;
+}
+:is(.ad-app, .ws-app) .ws-reload-error::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--danger-text);
+}
+:is(.ad-app, .ws-app) .ws-reload-error small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+:is(.ad-app, .ws-app) .ws-reload-error .ad-secondary {
+  flex: none;
+}
+
+/* Destructive confirm (reject, cancel, delete): same shape as the primary button, danger colours. */
+:is(.ad-app, .ws-app) .ad-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  min-height: 39px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--danger-text);
+  color: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(37 45 48 / 14%);
+}
+:is(.ad-app, .ws-app) .ad-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-text) 86%, var(--ink));
+}
+:is(.ad-app, .ws-app) .ad-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+@media (max-width: 650px) {
+  :is(.ad-app, .ws-app) .ad-danger {
+    min-height: 44px;
+  }
+}
+
+/* What else a confirmation will change (a sibling quotation it closes), set apart from the main sentence. */
+:is(.ad-app, .ws-app) .cl-confirm-warning {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 13px;
+}
+
+/* Dark mode: the current page in the navigation. The light-mode surface fill is almost the rail's own
+   colour in dark (about 1.1:1), so it gets the hover fill and the admin's copper bar instead. */
+html[data-theme="dark"] :is(.ad-nav-main a[aria-current], .ad-children a[aria-current], .cl-nav-group a[aria-current="page"]) {
+  background: var(--nav-hover);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Dark mode: a dialog's backdrop must actually dim the page behind it. */
+html[data-theme="dark"] :is(.ad-app, .ws-app) dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+/* Focus on the charcoal hero cards: the accent outline is about 2:1 there, the navigation focus colour is not. */
+:is(.ad-app, .ws-app) :is(.ad-briefing, .ad-mobile-hero, .cl-welcome) :focus-visible {
+  outline-color: var(--nav-focus);
 }

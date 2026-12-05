@@ -2,8 +2,8 @@
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import {
-  ArrowRight, Building2, CalendarDays, ChevronDown, ChevronRight,
-  ClipboardList, FileCheck2, Mail, MessageSquareWarning, Plus, Search, SlidersHorizontal,
+  ArrowRight, ArrowUpRight, Building2, CalendarDays, CheckCircle2, ChevronDown, ChevronRight,
+  ClipboardList, Clock3, FileCheck2, Mail, MessageSquareWarning, Plus, Search, SlidersHorizontal, Wallet,
 } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import ActionList from "../../components/ActionList";
@@ -16,7 +16,7 @@ import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
 
 const recordSections = {
-  requests: { intro: "Submit work requests and manage Pending briefs before quotation.", key: "requests", action: "Submit New Request", form: "requestForm" },
+  requests: { intro: "Submit work requests and follow each one until WASLA sends you a quotation.", key: "requests", action: "Submit new request", form: "requestForm" },
   inspections: { intro: "Book a site visit for one of your work requests, move it to a time that suits you, and follow it once WASLA assigns an engineer.", key: "inspections", action: "Book inspection", form: "inspectionForm" },
   quotes: { intro: "Compare total quotation amounts, validity dates and scope summaries before deciding.", key: "quotations" },
   projects: { intro: "Follow construction progress, the team and the project tasks. Current projects are under way; previous projects are completed.", key: "projects" },
@@ -24,8 +24,46 @@ const recordSections = {
   complaints: { intro: "Raise a complaint with WASLA Administration and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
 };
 
+const panelTitles = {
+  requests: "Your work requests",
+  inspections: "Your site inspections",
+  quotes: "Your quotations",
+  payments: "Your payments",
+  complaints: "Your complaints",
+};
+
 const dateOf = (value) => formatDate(value);
 const visitOf = (value) => formatDateTime(value);
+
+/**
+ * Where the client stands on money, at the top of Payments: what WASLA approved for their projects, what
+ * WASLA has verified as paid, what is still being checked, and what is left to pay.
+ */
+function PaymentSummary({ data }) {
+  const sum = (items, pick) => items.reduce((total, item) => total + (Number(pick(item)) || 0), 0);
+  const approved = sum(data.projects, (project) => project.approvedBudget);
+  const verified = sum(data.payments.filter((p) => p.status === "Verified"), (p) => p.amount);
+  const checking = data.payments.filter((p) => p.status === "Pending");
+  const remaining = Math.max(0, approved - verified);
+  const tiles = [
+    ["Approved for your projects", money(approved), FileCheck2, `${data.projects.length} project${data.projects.length === 1 ? "" : "s"}`],
+    ["Verified as paid", money(verified), CheckCircle2, approved ? `${Math.round((verified / approved) * 100)}% of approved` : "No approved budget yet"],
+    ["Awaiting verification", money(sum(checking, (p) => p.amount)), Clock3, `${checking.length} payment${checking.length === 1 ? "" : "s"} being checked`],
+    ["Left to pay", money(remaining), Wallet, "Approved minus verified"],
+  ];
+  return (
+    <div className="cl-kpis cl-kpis--static" role="group" aria-label="Payment totals">
+      {tiles.map(([label, value, Icon, note]) => (
+        <div key={label}>
+          <span className="cl-kpi-icon"><Icon size={18} aria-hidden="true" /></span>
+          <strong>{value}</strong>
+          <span>{label}</span>
+          <small>{note}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
 const Button = ({ onClick, children, secondary = false }) => (
   <button type="button" className={secondary ? "ad-secondary" : "ad-primary"} onClick={onClick}>{children}</button>
 );
@@ -70,13 +108,13 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
   const requestTitle = (id) => data.requests.find((request) => request.id === id)?.title;
   const actionOf = {
     quotes: (item) => ({
-      label: `${item.displayRef} · Quotation ready to decide`,
+      label: `${item.displayRef} · Your decision needed`,
       title: requestTitle(item.workRequestId) ?? item.summary ?? item.displayRef,
       subtitle: money(item.proposedTotalAmount) + (item.validUntilDate ? ` · Valid until ${formatDueDate(item.validUntilDate)}` : ""),
       Icon: FileCheck2,
     }),
-    requests: (item) => ({ label: `${item.displayRef} · Pending work request`, subtitle: item.siteAddress, Icon: ClipboardList }),
-    complaints: (item) => ({ label: `${item.displayRef} · Open complaint`, subtitle: dateOf(item.sentDate), Icon: MessageSquareWarning }),
+    requests: (item) => ({ label: `${item.displayRef} · Waiting for WASLA to review`, subtitle: item.siteAddress, Icon: ClipboardList }),
+    complaints: (item) => ({ label: `${item.displayRef} · Open complaint · WASLA is handling it`, subtitle: dateOf(item.sentDate), Icon: MessageSquareWarning }),
   };
   const toAction = (kind, item) => ({
     key: kind + "-" + item.id,
@@ -109,31 +147,32 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
           <span>Client Workspace · {account.displayRef ?? "WASLA"}</span>
           <h1>Welcome back, {account.name}</h1>
           <p>Submit work requests, review quotations and follow your construction projects.</p>
-          <Button onClick={() => open("requestForm")}><Plus size={18} aria-hidden="true" /> Submit New Request</Button>
+          <Button onClick={() => open("requestForm")}><Plus size={18} aria-hidden="true" /> Submit new request</Button>
         </div>
         <div className="cl-site-photo">
           <img src={siteImage} width="960" height="640" alt="" fetchPriority="high" />
           {nextVisit && (
             <button type="button" className="cl-next-visit" onClick={() => open("inspections", nextVisit.id)}>
               <CalendarDays size={20} aria-hidden="true" />
-              <span><small>Next site visit · {dateOf(nextVisit.date)}</small><strong>{nextVisit.displayRef} · {nextVisit.description}</strong></span>
+              <span><small>Next site visit · {visitOf(nextVisit.date)}</small><strong>{nextVisit.displayRef} · {nextVisit.description}</strong></span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           )}
         </div>
       </section>
 
-      <div className="cl-kpis" aria-label="Workspace totals">
+      <div className="cl-kpis" role="group" aria-label="Workspace totals">
         {kpis.map(([label, value, Icon, kind]) => (
           <Link key={label} to={pathFor(kind)}>
-            <span className="cl-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
+            <span className="cl-kpi-icon"><Icon size={18} aria-hidden="true" /></span>
+            <ArrowUpRight size={16} aria-hidden="true" />
             <strong><AnimatedNumber value={value} /></strong><span>{label}</span>
           </Link>
         ))}
       </div>
 
       <div className="cl-overview-grid">
-        <Panel title="Pending actions" className="cl-pending" extra={<span className="cl-action-count"><AnimatedNumber value={actions.length} /></span>}>
+        <Panel title="Open items" className="cl-pending" extra={<span className="cl-action-count"><AnimatedNumber value={actions.length} /></span>}>
           <ActionList
             id="client-pending-actions"
             className="cl-action-list"
@@ -203,7 +242,7 @@ function RecordRows({ section, open, rows, data, empty }) {
       ["Inspection", (r) => <><OpenLink onClick={() => open("inspections", r.id)}>{r.description}</OpenLink><small>{r.displayRef}</small></>],
       ["Work request", (r) => (r.workRequestIds ?? []).map(requestLabel).join(", ") || "—"],
       ["Conducting engineer", (r) => r.engineerName ?? "Unassigned"],
-      ["Scheduled", (r) => visitOf(r.date)],
+      ["Visit time", (r) => r.status === "Requested" ? <>{visitOf(r.date)}<small>Your requested time</small></> : visitOf(r.date)],
       ["Estimated cost", (r) => money(r.estimatedCost)],
       ["Notes", (r) => r.notes ?? "—"],
       ["Status", badge],
@@ -255,6 +294,7 @@ export function Records({ section, title, data, open }) {
   function clearFilters() {
     setQuery("");
     setStatus("All statuses");
+    setSort("Newest first");
     setProjectFilter("All projects");
   }
   const { intro, action, form, key } = recordSections[section];
@@ -301,7 +341,8 @@ export function Records({ section, title, data, open }) {
         <div><h1>{title}</h1><p>{intro}</p></div>
         {action && <Button onClick={() => open(form)}><Plus size={18} aria-hidden="true" /> {action}</Button>}
       </header>
-      <Panel title={section === "projects" ? projectTab + " projects" : "Records"} extra={<span className="cl-record-total">{rows.length} of {records.length}</span>}>
+      {section === "payments" && <PaymentSummary data={data} />}
+      <Panel title={section === "projects" ? projectTab + " projects" : panelTitles[section]} extra={<span className="cl-record-total">{rows.length === records.length ? `${records.length} total` : `Showing ${rows.length} of ${records.length}`}</span>}>
         <div className="cl-filters">
           <label className="cl-search-field">
             <Search size={17} aria-hidden="true" />

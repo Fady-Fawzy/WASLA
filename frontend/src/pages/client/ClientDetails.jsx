@@ -1,6 +1,6 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useId, useState } from "react";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, formatDateTime, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -17,26 +17,89 @@ const soonest = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_
 const nameOf = (choices, id, key = "title") => choices.find((item) => item.id === id)?.[key] ?? "—";
 
 const forms = {
-  requestForm: { title: "Submit work request", action: "saveRequest", submit: "Review submission", confirm: "Confirm work request submission", success: "Work request recorded." },
-  paymentForm: { title: "Record payment", action: "payment", submit: "Review payment", confirm: "Confirm payment record", success: "Payment recorded. WASLA Administration will verify it." },
-  complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", success: "Complaint submitted." },
+  requestForm: { title: "Submit work request", action: "saveRequest", submit: "Review submission", confirm: "Confirm work request submission", confirmLabel: "Submit request", success: "Work request recorded." },
+  paymentForm: { title: "Record payment", action: "payment", submit: "Review payment", confirm: "Confirm payment record", confirmLabel: "Record payment", success: "Payment recorded. WASLA Administration will verify it." },
+  complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", confirmLabel: "Submit complaint", success: "Complaint submitted." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
-  inspectionForm: { title: "Book site inspection", action: "bookInspection", submit: "Review booking", confirm: "Confirm inspection booking", success: "Inspection requested. WASLA Administration will assign an engineer and confirm the visit." },
+  inspectionForm: { title: "Book site inspection", action: "bookInspection", submit: "Review booking", confirm: "Confirm inspection booking", confirmLabel: "Book inspection", success: "Inspection requested. WASLA Administration will assign an engineer and confirm the visit." },
   rescheduleForm: { title: "Reschedule site inspection", action: "rescheduleInspection", submit: "Save new time", success: "Inspection rescheduled." },
 };
 
-function Confirmation({ title, close, submit, busy = false, children }) {
+/**
+ * A date or date-and-time field that also says the chosen value in words ("12 May 2026"). The browser's
+ * own picker shows mm/dd/yyyy on many systems, which reads as the wrong day here.
+ */
+function DateField({ label, type = "date", defaultValue = "", ...input }) {
+  const [value, setValue] = useState(defaultValue);
+  const hintId = useId();
+  const spoken = value ? (type === "date" ? formatDate(value) : formatDateTime(value)) : "";
+  return (
+    <label>
+      {label}
+      <input type={type} defaultValue={defaultValue} onChange={(event) => setValue(event.target.value)} aria-describedby={hintId} {...input} />
+      <small id={hintId} className="cl-hint" aria-live="polite">{spoken ? `Selected: ${spoken}` : ""}</small>
+    </label>
+  );
+}
+
+function Confirmation({ title, close, submit, busy = false, confirmLabel = "Confirm", danger = false, children }) {
   return (
     <Dialog compact title={title} close={close}>
       <div className="ad-detail-body">
-        <p>{children}</p>
+        {children}
         <div className="cl-actions">
-          <button type="button" className="ad-secondary" disabled={busy} onClick={close}>Go back</button>
-          <button type="button" className="ad-primary" disabled={busy} onClick={submit}>{busy ? "Saving…" : "Confirm"}</button>
+          <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Go back</button>
+          <button type="button" className={danger ? "ad-danger" : "ad-primary"} disabled={busy} onClick={submit}>{busy ? "Saving…" : confirmLabel}</button>
         </div>
       </div>
     </Dialog>
   );
+}
+
+/**
+ * What accepting or rejecting a quotation will do, said before it is done: the amount, the validity date
+ * and, on acceptance, the other open quotations for the same work request that it closes.
+ */
+function quoteDecision(quote, decision, quotations) {
+  const amount = money(quote.proposedTotalAmount);
+  if (decision === "Accepted") {
+    const closes = quotations.filter(
+      (item) => item.id !== quote.id && item.workRequestId === quote.workRequestId && item.decisionStatus === "Pending",
+    );
+    return {
+      title: `Accept ${quote.displayRef}?`,
+      confirmLabel: `Accept ${amount}`,
+      command: { action: "quote", decision: "Accepted", id: quote.id },
+      success: `${quote.displayRef} accepted. WASLA Administration will review it to create your project.`,
+      description: (
+        <>
+          <p>
+            You are accepting <b>{quote.displayRef}</b> for <b>{amount}</b>, valid until {dateOf(quote.validUntilDate)}.
+            WASLA Administration will then review it to create your project.
+          </p>
+          {closes.length > 0 && (
+            <p className="cl-confirm-warning" role="note">
+              {closes.map((item) => `${item.displayRef} (${money(item.proposedTotalAmount)})`).join(", ")}{" "}
+              {closes.length === 1 ? "is" : "are"} for the same work request and will be closed as not selected.
+            </p>
+          )}
+        </>
+      ),
+    };
+  }
+  return {
+    title: `Reject ${quote.displayRef}?`,
+    confirmLabel: "Reject quotation",
+    danger: true,
+    command: { action: "quote", decision: "Rejected", id: quote.id },
+    success: `${quote.displayRef} rejected.`,
+    description: (
+      <p>
+        <b>{quote.displayRef}</b> ({amount}) will be marked Rejected and can’t be accepted afterwards. To ask for a revised
+        quotation, message WASLA Administration.
+      </p>
+    ),
+  };
 }
 
 function RecordForm({ kind, record, data, apply, close, subject, preset }) {
@@ -50,13 +113,15 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
   // Only Approved requests with no open booking can be booked (the server enforces the same rule).
   const bookable = bookableRequests(data.requests, data.inspections);
   const cannotBook = kind === "inspectionForm" && !bookable.length;
+  // Payments are recorded against a project, so with none there is nothing to submit.
+  const cannotPay = kind === "paymentForm" && !data.projects.length;
 
   async function submit(command) {
     if (submitting) return;
     setSubmitting(true);
     try {
       await apply(command, editing ? "Work request updated." : config.success);
-      close();
+      dismissDialog(null, close);
     } catch (problem) {
       setPending(null);
       setError(problem?.message || "Unable to save changes.");
@@ -97,20 +162,30 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
         )}
         {kind === "paymentForm" && (
           <>
-            {!data.projects.length && <p className="ad-empty">You can record a payment once you have a project.</p>}
-            <label>
-              Project
-              <Select
-                name="projectId"
-                label="Project"
-                required
-                options={data.projects.map((p) => ({ value: p.id, label: `${p.displayRef} · ${p.name}` }))}
-              />
-            </label>
-            <label>Transaction reference<input name="payRef" required maxLength={FIELD_LIMITS.PAY_ref} autoComplete="off" /></label>
-            <label>Amount (EGP)<input name="amount" type="number" required min="0" step="0.01" inputMode="decimal" /></label>
-            <label>Payment date<input name="date" type="date" required max={localIsoDate()} defaultValue={localIsoDate()} /></label>
-            <label>Receipt link (optional)<input name="validationLink" type="url" maxLength={FIELD_LIMITS.PAYvalidation_link} placeholder="https://" /></label>
+            {cannotPay ? (
+              <p className="ad-empty">You can record a payment once WASLA has created a project from one of your accepted quotations.</p>
+            ) : (
+              <>
+                <label>
+                  Project
+                  <Select
+                    name="projectId"
+                    label="Project"
+                    required
+                    placeholder="Choose the project you paid for"
+                    defaultValue={data.projects.length === 1 ? data.projects[0].id : undefined}
+                    options={data.projects.map((p) => ({ value: p.id, label: `${p.displayRef} · ${p.name}` }))}
+                  />
+                </label>
+                <label>
+                  Transaction reference
+                  <input name="payRef" required maxLength={FIELD_LIMITS.PAY_ref} autoComplete="off" placeholder="e.g. bank transfer or receipt number" />
+                </label>
+                <label>Amount (EGP)<input name="amount" type="number" required min="0.01" step="0.01" inputMode="decimal" data-currency="EGP" /></label>
+                <DateField label="Payment date" name="date" required max={localIsoDate()} defaultValue={localIsoDate()} />
+                <label>Receipt link (optional)<input name="validationLink" type="url" maxLength={FIELD_LIMITS.PAYvalidation_link} placeholder="https://" /></label>
+              </>
+            )}
           </>
         )}
         {kind === "complaintForm" && (
@@ -137,7 +212,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
                     options={bookable.map((request) => ({ value: request.id, label: `${request.displayRef} · ${request.title}` }))}
                   />
                 </label>
-                <label>Preferred date and time<input name="date" type="datetime-local" required min={soonest()} /></label>
+                <DateField label="Preferred date and time" type="datetime-local" name="date" required min={soonest()} />
                 <label>What should be inspected<textarea name="description" required rows={4} maxLength={2000} /></label>
                 <p className="cl-muted">Only work requests WASLA has approved are listed. WASLA Administration assigns an engineer and confirms the visit. You can change the time until it is done.</p>
               </>
@@ -147,7 +222,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
         {kind === "rescheduleForm" && record && (
           <>
             <Facts values={{ Inspection: record.displayRef, Description: record.description, "Current time": visitOf(record.date), Status: record.status }} />
-            <label>New date and time<input name="date" type="datetime-local" required min={soonest()} /></label>
+            <DateField label="New date and time" type="datetime-local" name="date" required min={soonest()} />
           </>
         )}
         {kind === "newMessageForm" && (
@@ -171,7 +246,8 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
         )}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="cl-actions">
-          <button type="submit" className="ad-primary" disabled={submitting || cannotBook}>
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={submitting || cannotBook || cannotPay}>
             {submitting ? "Saving…" : editing ? "Save changes" : config.submit}
           </button>
         </div>
@@ -183,7 +259,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
           <div className="cl-actions">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
             <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
-              {submitting ? "Saving…" : "Confirm"}
+              {submitting ? "Saving…" : config.confirmLabel ?? "Confirm"}
             </button>
           </div>
         </div>
@@ -195,10 +271,11 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
 function ProjectDetail({ record, account, data, open }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Tasks", "Team", "Materials"];
   const tasks = record.tasks ?? [];
   const team = record.team ?? [];
   const stocks = record.stocks ?? [];
+  // Site stock isn't loaded for clients from the server yet; a tab that is always empty is left out.
+  const tabs = stocks.length ? ["Overview", "Tasks", "Team", "Materials"] : ["Overview", "Tasks", "Team"];
   const today = localIsoDate();
   const visits = data.inspections.filter(item => item.projectId === record.id && toIsoDatePart(item.date));
   const nextVisit = visits.filter(item => item.status === "Scheduled" && toIsoDatePart(item.date) >= today)
@@ -230,7 +307,7 @@ function ProjectDetail({ record, account, data, open }) {
       {tab === "Overview" && (
         <>
           {latest && <div className="ws-next-step"><strong>Latest recorded milestone</strong><p>{latest[1]} · {dateOf(latest[0])}</p></div>}
-          {nextVisit && <OpenLink onClick={() => open("inspections", nextVisit.id)}>Next inspection · {dateOf(nextVisit.date)}</OpenLink>}
+          {nextVisit && <OpenLink onClick={() => open("inspections", nextVisit.id)}>Next inspection · {visitOf(nextVisit.date)}</OpenLink>}
           <div className="ws-progress-pair">
             <small>Official completion</small>
             <Progress value={record.completionPercent} />
@@ -292,18 +369,33 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
 
   if (kind === "payments") {
     const project = data.projects.find((p) => p.id === record.projectId);
+    const nextStep =
+      record.status === "Verified"
+        ? "WASLA verified this payment. Nothing else is needed from you."
+        : record.status === "Rejected"
+          ? "WASLA could not verify this payment. Check the reference and amount, then message WASLA Administration or record it again."
+          : "WASLA Administration will check this payment against your transfer and verify it. You’ll see the status change here.";
     return (
-      <Facts
-        values={{
-          "Transaction reference": record.payRef,
-          Project: project ? `${project.displayRef} · ${project.name}` : "—",
-          Amount: money(record.amount),
-          "Payment date": dateOf(record.date),
-          Status: record.status,
-          "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Awaiting WASLA verification",
-          "Receipt link": record.validationLink ?? "Not attached",
-        }}
-      />
+      <>
+        <div className="ws-next-step"><strong>Next step</strong><p>{nextStep}</p></div>
+        <Facts
+          values={{
+            "Transaction reference": record.payRef,
+            Project: project ? `${project.displayRef} · ${project.name}` : "—",
+            Amount: money(record.amount),
+            "Payment date": dateOf(record.date),
+            Status: record.status,
+            "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Awaiting WASLA verification",
+            "Receipt link": record.validationLink
+              ? <a className="ad-link" href={record.validationLink} target="_blank" rel="noopener noreferrer">Open receipt<span className="ad-sr"> (opens in a new tab)</span></a>
+              : "Not attached",
+          }}
+        />
+        {project && <OpenLink onClick={() => open("projects", project.id)}>View project</OpenLink>}
+        {data.recipients.length > 0 && (
+          <OpenLink onClick={() => open("newMessageForm", undefined, `${record.payRef} · Payment`)}>Message about this payment</OpenLink>
+        )}
+      </>
     );
   }
 
@@ -327,7 +419,14 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             <button
               type="button"
               className="ad-secondary"
-              onClick={() => confirm("Cancel this work request?", "The request will remain visible with Cancelled status.", { action: "cancelRequest" }, "Work request cancelled.")}
+              onClick={() => confirm({
+                title: `Cancel ${record.displayRef}?`,
+                description: <p>The request will stay visible with Cancelled status, and WASLA won’t prepare a quotation for it.</p>,
+                confirmLabel: "Cancel request",
+                danger: true,
+                command: { action: "cancelRequest" },
+                success: "Work request cancelled.",
+              })}
             >
               Cancel request
             </button>
@@ -347,7 +446,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             Project: record.projectId == null ? "Not linked to a project yet" : nameOf(data.projects, record.projectId, "name"),
             "Linked work requests": linkedWr,
             "Conducting engineer": record.engineerName ?? "Unassigned",
-            "Scheduled date": visitOf(record.date),
+            [record.status === "Requested" ? "Requested time" : "Visit time"]: visitOf(record.date),
             "Assigned on": record.assignmentDate ? dateOf(record.assignmentDate) : "—",
             "Estimated cost": money(record.estimatedCost),
           }}
@@ -394,14 +493,14 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             <button
               type="button"
               className="ad-primary"
-              onClick={() => confirm("Accept this quotation?", "WASLA Administration will review accepted quotations for project creation.", { action: "quote", decision: "Accepted" }, "Quotation accepted.")}
+              onClick={() => confirm(quoteDecision(record, "Accepted", data.quotations))}
             >
               Accept quotation
             </button>
             <button
               type="button"
               className="ad-secondary"
-              onClick={() => confirm("Reject this quotation?", "The quotation will remain recorded with Rejected status.", { action: "quote", decision: "Rejected" }, "Quotation rejected.")}
+              onClick={() => confirm(quoteDecision(record, "Rejected", data.quotations))}
             >
               Reject quotation
             </button>
@@ -492,14 +591,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
                             <button
                               type="button"
                               className="ad-primary"
-                              onClick={() =>
-                                setPending({
-                                  title: `Accept ${quote.displayRef}?`,
-                                  description: `Confirm accepting ${quote.displayRef} (${money(quote.proposedTotalAmount)}). WASLA Administration will review it for project creation.`,
-                                  command: { action: "quote", decision: "Accepted", id: quote.id },
-                                  success: `${quote.displayRef} accepted.`,
-                                })
-                              }
+                              onClick={() => setPending(quoteDecision(quote, "Accepted", data.quotations))}
                             >
                               Accept
                             </button>
@@ -519,6 +611,8 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
           <Confirmation
             title={pending.title}
             busy={submitting}
+            confirmLabel={pending.confirmLabel}
+            danger={pending.danger}
             close={() => { if (!submitting) setPending(null); }}
             submit={async () => {
               if (submitting) return;
@@ -554,7 +648,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
       : kind === "requests"
         ? `${record.displayRef} · ${dateOf(record.submissionDate)}`
         : kind === "inspections"
-          ? `${record.displayRef} · ${dateOf(record.date)}`
+          ? `${record.displayRef} · ${visitOf(record.date)}`
           : kind === "quotes"
             ? `${record.displayRef} · ${money(record.proposedTotalAmount)}`
             : kind === "complaints"
@@ -581,7 +675,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
                 account={account}
                 open={open}
                 apply={apply}
-                confirm={(heading, description, command, success) => setPending({ title: heading, description, command, success })}
+                confirm={setPending}
               />
             </>
           ) : (
@@ -593,6 +687,8 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
         <Confirmation
           title={pending.title}
           busy={submitting}
+          confirmLabel={pending.confirmLabel}
+          danger={pending.danger}
           close={() => { if (!submitting) setPending(null); }}
           submit={async () => {
             if (submitting) return;

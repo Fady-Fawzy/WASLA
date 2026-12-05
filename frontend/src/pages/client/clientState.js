@@ -55,6 +55,31 @@ export const clientPolicy = {
   quoteDecision: (quote) => Boolean(quote && quote.canRespond),
 };
 
+/**
+ * What WASLA has done on the client's records, newest first, derived from the records themselves (the
+ * schema has no notification table). Things still waiting on the client are the Overview's open items,
+ * so they are not repeated here. Used by the demo and the API workspace alike.
+ */
+export function clientActivity({ quotations = [], requests = [], inspections = [], complaints = [], payments = [] }) {
+  return [
+    ...requests
+      .filter((r) => ["Approved", "Rejected"].includes(r.status))
+      .map((r) => ({ id: `act-r-${r.id}`, kind: "requests", recordId: r.id, title: `${r.displayRef} · ${r.title} ${r.status.toLowerCase()}`, date: r.submissionDate })),
+    ...quotations
+      .filter((q) => q.decisionStatus === "Pending")
+      .map((q) => ({ id: `act-q-${q.id}`, kind: "quotes", recordId: q.id, title: `${q.displayRef} · quotation received`, date: q.issueDate })),
+    ...inspections
+      .filter((i) => ["Scheduled", "Completed"].includes(i.status))
+      .map((i) => ({ id: `act-i-${i.id}`, kind: "inspections", recordId: i.id, title: `${i.displayRef} · inspection ${i.status.toLowerCase()}`, date: i.date })),
+    ...payments
+      .filter((p) => ["Verified", "Rejected"].includes(p.status))
+      .map((p) => ({ id: `act-p-${p.id}`, kind: "payments", recordId: p.id, title: `${p.payRef} · payment ${p.status === "Verified" ? "verified" : "not verified"}`, date: p.verificationDate ?? p.date })),
+    ...complaints
+      .filter((c) => c.status === "Resolved")
+      .map((c) => ({ id: `act-c-${c.id}`, kind: "complaints", recordId: c.id, title: `${c.displayRef} · ${c.subject} resolved`, date: c.sentDate })),
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
 export function clientView(state, clientId, today = localIsoDate()) {
   const account = clientAccounts.find((c) => c.userId === clientId) ?? null;
   if (!account) {
@@ -135,26 +160,12 @@ export function clientView(state, clientId, today = localIsoDate()) {
       .filter((entry, idx, arr) => arr.findIndex((x) => x.userId === entry.userId) === idx),
   ];
 
-  // Activity items are derived cleanly from real SQL records (no Notification table exists in schema.txt).
-  const activityItems = [
-    ...quotations
-      .filter((q) => q.canRespond)
-      .map((q) => ({ id: `act-q-${q.id}`, kind: "quotes", recordId: q.id, title: `${q.displayRef} awaiting your decision`, date: q.issueDate })),
-    ...requests
-      .filter((r) => r.status === "Pending")
-      .map((r) => ({ id: `act-r-${r.id}`, kind: "requests", recordId: r.id, title: `${r.displayRef} · ${r.title}`, date: r.submissionDate })),
-    ...inspections
-      .filter((i) => i.status === "Scheduled")
-      .map((i) => ({ id: `act-i-${i.id}`, kind: "inspections", recordId: i.id, title: `${i.displayRef} scheduled inspection`, date: i.date })),
-    ...complaints
-      .filter((c) => c.status === "Open")
-      .map((c) => ({ id: `act-c-${c.id}`, kind: "complaints", recordId: c.id, title: `${c.displayRef} · ${c.subject}`, date: c.sentDate })),
-  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-
   // Client payments: recorded by the client for one of their projects, verified by WASLA administrators.
   const payments = (state.payments ?? [])
     .filter((p) => p.supplierOfferId == null && ownProjectIds.has(p.projectId))
     .map((p) => ({ ...p, id: p.payRef }));
+
+  const activityItems = clientActivity({ quotations, requests, inspections, complaints, payments });
 
   return {
     account,

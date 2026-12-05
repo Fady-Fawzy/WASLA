@@ -3,12 +3,26 @@ import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, us
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, ChevronRight, X } from "lucide-react";
 import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
 import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
 import { daysBetweenIsoDates, formatDate, formatDateTime, localIsoDate, upcomingDayText } from "../utils/dateFormat";
 import { contactHref, contactKindOf } from "../utils/contact";
 import "./DashboardUI.css";
+
+/** A reload failed while the workspace was already on screen: the page stays, this says so and offers a retry. */
+export function ReloadErrorBanner({ message, retry, busy = false }) {
+  return (
+    <div className="ws-reload-error" role="alert">
+      <span>
+        <b>Couldn’t refresh the latest data.</b> {message ? <small>{message}</small> : null}
+      </span>
+      <button type="button" className="ad-secondary" onClick={() => retry()} disabled={busy}>
+        {busy ? "Retrying…" : "Retry"}
+      </button>
+    </div>
+  );
+}
 
 export function PortalNotice({ message, onDismiss }) {
   const reduced = useReducedMotion();
@@ -132,24 +146,28 @@ export function Badge({ children, stamp = false }) {
   // `stamp` does the same for a badge that appears because something was just decided.
   const firstValue = useRef(children);
   const changed = stamp || firstValue.current !== children;
-  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent"].includes(children)
+  // Work under way is blue, so it never looks the same as work that is finished (green).
+  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock"].includes(children)
     ? "red"
-    : ["High", "On hold", "Open", "Pending", "Scheduled", "Submitted", "Dispatched"].includes(children)
+    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low"].includes(children)
       ? "amber"
-      : [
-          "Verified",
-          "Resolved",
-          "Approved",
-          "Accepted",
-          "Received",
-          "Completed",
-          "In progress",
-          "Selected",
-          "Active",
-          "Available",
-        ].includes(children)
-        ? "green"
-        : "gray";
+      : ["In progress", "Assigned"].includes(children)
+        ? "info"
+        : [
+            "Verified",
+            "Resolved",
+            "Approved",
+            "Accepted",
+            "Received",
+            "Completed",
+            "Selected",
+            "Active",
+            "Available",
+            "Healthy",
+            "In stock",
+          ].includes(children)
+          ? "green"
+          : "gray";
   return (
     <span key={changed ? String(children) : "initial"} className={"ad-badge " + tone} data-changed={changed || undefined}>
       {children}
@@ -536,6 +554,11 @@ export function readFormSummary(form) {
     let value = select ? select.textContent : control ? control.value : "";
     if (control?.type === "date" && value) value = formatDate(value);
     if (control?.type === "datetime-local" && value) value = formatDateTime(value);
+    // Amounts are read back the way the rest of the app shows them ("EGP 15,000", not "15000").
+    if (control?.type === "number" && value !== "" && Number.isFinite(Number(value))) {
+      const grouped = Number(value).toLocaleString("en-GB", { maximumFractionDigits: 2 });
+      value = control.dataset.currency ? `${control.dataset.currency} ${grouped}` : grouped;
+    }
     value = String(value ?? "").trim();
     if (!value) continue;
     const name = [...label.childNodes]
@@ -692,7 +715,8 @@ export function OpenLink({ children, onClick }) {
   return (
     <button type="button" className="ad-link" onClick={onClick}>
       {children}
-      <ArrowUpRight size={14} aria-hidden="true" />
+      {/* Opens a drawer in the page, not a new tab: a chevron, not the external-link arrow. */}
+      <ChevronRight size={14} aria-hidden="true" />
     </button>
   );
 }
@@ -1089,6 +1113,28 @@ export function StepTransition({ stepKey, index, children, className }) {
   );
 }
 
+/**
+ * Closes the dialog that holds `from` (an event, or an element inside it) the same way its own X does:
+ * the exit plays first, then the dialog's `close` runs. Cancel buttons, links in a navigation drawer and
+ * a successful submit use it, so every way out of a dialog looks the same. Outside a dialog, or when the
+ * dialog is already on its way out, it calls `fallback` instead (if there is one).
+ */
+export function dismissDialog(from, fallback) {
+  const node = from?.currentTarget ?? from?.target ?? from;
+  const el = node instanceof Element ? node.closest("dialog") : null;
+  const entry = el ? dialogStack.findLast((item) => item.el === el) : dialogStack.at(-1);
+  if (entry && !entry.closingRef.current) {
+    entry.requestCloseRef.current(0, { discard: true });
+    return;
+  }
+  if (!entry) fallback?.();
+}
+
+/** True while a dialog is playing its exit, so a route change does not unmount it halfway through. */
+export function dialogIsClosing() {
+  return dialogStack.some((item) => item.closingRef.current);
+}
+
 export function Dialog({ title, close, children, drawer = false, compact = false, customHeader = false }) {
   const ref = useRef(null);
   const closeRef = useRef(close);
@@ -1329,6 +1375,12 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       if (closingFromEffect || closingRef.current || el.open) return;
       if (cancelHandled) {
         cancelHandled = false;
+      } else if (draftRef.current) {
+        // The browser closed it on its own (a repeated Escape can no longer be refused): what was typed
+        // stays, the dialog comes straight back and asks before anything is thrown away.
+        el.showModal();
+        setConfirmingDiscard(true);
+        return;
       } else {
         closeRef.current?.();
       }

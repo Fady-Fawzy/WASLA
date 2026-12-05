@@ -571,9 +571,13 @@ const given = (value) => value != null && value !== "";
 function paymentFields(input) {
   const payRef = requireNonEmptyString(input?.payRef, "Payment reference", FIELD_LIMITS.PAY_ref);
   const amount = requireNonNegativeNumber(input?.amount, "Payment amount");
+  if (amount <= 0) throw Error("Payment amount must be more than zero.");
   const date = requireNonEmptyString(input?.date, "Payment date");
   requireIsoDate(date.slice(0, 10), "Payment date");
-  if (date.slice(0, 10) > new Date().toISOString().slice(0, 10)) throw Error("The payment date cannot be in the future.");
+  // Today in the person's own time zone: comparing with the UTC date refused a payment dated today
+  // during the first hours after local midnight (Cairo is UTC+2).
+  const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  if (date.slice(0, 10) > localToday) throw Error("The payment date cannot be in the future.");
   const validationLink = optionalString(input?.validationLink, "Validation link", FIELD_LIMITS.PAYvalidation_link);
   return { payRef, amount, date, validationLink };
 }

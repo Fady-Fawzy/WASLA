@@ -8,7 +8,7 @@ import {
 import sitePhoto from "../../assets/construction-sunset.webp";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, Panel } from "../../components/DashboardUI";
+import { Dialog, NavMarker, Panel, ReloadErrorBanner, dialogIsClosing, dismissDialog } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
@@ -99,7 +99,7 @@ function Sidebar({ profile, current, done }) {
           if (group === "Main")
             return (
               <div key={group} className="ad-nav-main">
-                <Link to="/admin" aria-current={current === "Overview" ? "page" : undefined} onClick={done}>
+                <Link to="/admin" aria-current={current === "Overview" ? "page" : undefined} onClick={done ? (event) => dismissDialog(event, done) : undefined}>
                   {current === "Overview" && <NavMarker id={uid + "-marker"} />}
                   <Icon size={18} aria-hidden="true" />
                   Overview
@@ -141,7 +141,7 @@ function Sidebar({ profile, current, done }) {
                         key={label}
                         to={adminPath(label)}
                         aria-current={label === current ? "page" : undefined}
-                        onClick={done}
+                        onClick={done ? (event) => dismissDialog(event, done) : undefined}
                       >
                         {label === current && <NavMarker id={uid + "-marker"} />}
                         {label}
@@ -219,7 +219,9 @@ function AdminApiShell({ auth }) {
 
   // Keep the loaded workspace on screen while a reload after an action is in flight.
   if (!db && resource.loading) return <WorkspaceGate kind="loading" />;
-  if (resource.error) {
+  // The full-page gate is only for a first load that failed. A reload that fails after the workspace is
+  // already on screen keeps the page (and any open drawer or form) and says so in a banner instead.
+  if (resource.error && !db) {
     return (
       <WorkspaceGate
         kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
@@ -237,6 +239,8 @@ function AdminApiShell({ auth }) {
         account,
         dispatch: (command, state) => dispatchAdminCommand(command, state, api),
         reload: resource.reload,
+        reloadError: resource.error,
+        reloading: resource.loading,
       }}
     />
   );
@@ -392,7 +396,8 @@ function AdminWorkspace({ auth, live }) {
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
     selectionStore.set(null);
-    setMobile(false);
+    // A link in the phone menu has already started the menu's exit; let it finish rather than cut it off.
+    if (!dialogIsClosing()) setMobile(false);
     document.title = current + " · WASLA Admin";
     return () => {
       document.title = "WASLA";
@@ -434,8 +439,10 @@ function AdminWorkspace({ auth, live }) {
     }
     const message = await live.dispatch(command, db);
     if (!message) return; // Nothing was saved, so there is nothing to reload.
+    // Wait for the fresh data, so the action's buttons stay disabled until the saved record is on screen,
+    // and the success message never sits above a record that still shows its old state.
+    await live.reload();
     setNotice(message);
-    live.reload();
   }
   function commit(id, action, offer) {
     return runCommand({ id, action, offer }, id + " updated.");
@@ -530,6 +537,7 @@ function AdminWorkspace({ auth, live }) {
             )}
         </DashboardHeader>
         <main id="admin-content" tabIndex={-1} className="ad-main">
+          {live?.reloadError && <ReloadErrorBanner message={live.reloadError.message} retry={live.reload} busy={live.reloading} />}
           {!overview && !accountSection && (
             <div className="ad-page-line">
               <span>
