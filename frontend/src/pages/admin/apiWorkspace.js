@@ -86,9 +86,15 @@ export function buildAdminWorkspace(data, me) {
 
   const inspections = data.inspections.map((i) => ({
     id: i.displayRef,
+    numericId: i.id,
     project: projectRef(i.projectId),
-    engineer: nameOf(i.condEngineerId),
+    projectId: i.projectId,
+    // A booking an administrator has not confirmed yet has no engineer.
+    condEngineerId: i.condEngineerId,
+    engineer: i.condEngineerId == null ? "Unassigned" : i.condEngineerName ?? nameOf(i.condEngineerId),
     date: localDay(i.date),
+    // The full date-time: a Client's preferred visit time.
+    dateTime: i.date,
     assignmentDate: i.assignmentDate,
     estimatedCost: i.estimatedCost,
     status: i.status,
@@ -96,6 +102,11 @@ export function buildAdminWorkspace(data, me) {
     notes: i.notes,
     // Every linked work request, not just the first (an inspection can cover several).
     workRequests: i.workRequestIds.map((id) => deriveDisplayRef("WR", id)),
+    // The linked requests with their title and client, so a Client's booking says what it is for.
+    linkedRequests: i.workRequestIds.map((id) => {
+      const wr = workRequestsById.get(id);
+      return { id, ref: deriveDisplayRef("WR", id), title: wr?.title ?? null, client: wr ? clientNameOfRequest(wr) : null };
+    }),
   }));
 
   const companyRequests = data.companyRequests.map((r) => {
@@ -455,6 +466,11 @@ export function dispatchAdminCommand(command, db, api) {
   if (action === "scheduleInspection") {
     return api.createInspection(command.input).then(() => "Inspection scheduled.");
   }
+  if (action === "confirmInspection") {
+    return api
+      .confirmInspection(command.siId, command.input)
+      .then((si) => `${si.displayRef} scheduled${si.condEngineerName ? ` with ${si.condEngineerName}` : ""}.`);
+  }
   if (action === "issueMaterialRequest") {
     return api.createCompanyMaterialRequest(command.input).then(() => "Material request issued.");
   }
@@ -540,6 +556,23 @@ export function inspectionInputFrom(values, workRequestIds = []) {
     estimatedCost: Number(values.estimatedCost),
     workRequestIds: [...new Set(workRequestIds.map(Number))],
   };
+}
+
+/**
+ * Builds the confirm-booking body from the assign-engineer form: the engineer, the assignment date
+ * (a local calendar day), the estimated cost and, when one is chosen, the project. Empty fields are
+ * refused here rather than sent as 0.
+ */
+export function inspectionConfirmationFrom(values) {
+  if (!values.condEngineerId) throw new Error("Choose the conducting engineer.");
+  if (!values.assignmentDate) throw new Error("Choose the assignment date.");
+  const costText = String(values.estimatedCost ?? "").trim();
+  if (!costText) throw new Error("Enter the estimated cost.");
+  const estimatedCost = Number(costText);
+  if (!Number.isFinite(estimatedCost) || estimatedCost < 0) throw new Error("The estimated cost must be 0 or more.");
+  const input = { condEngineerId: Number(values.condEngineerId), assignmentDate: values.assignmentDate, estimatedCost };
+  if (values.projectId) input.projectId = Number(values.projectId);
+  return input;
 }
 
 /** Builds the ADM-012 body from the material-request form: a warehouse, dates and target-price lines. */

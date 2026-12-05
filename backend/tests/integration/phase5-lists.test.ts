@@ -182,6 +182,7 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
       deadlineDate: "2026-01-20",
       taskStatus: "In progress",
       supervisorEngId: more.eng2,
+      supervisorName: "eng2",
       projectId: ids.projects[0],
       assignedWorkers: [{ userId: more.workerId, name: "worker", skills: "Formwork", availability: false, assignmentDate: "2026-01-12" }],
     });

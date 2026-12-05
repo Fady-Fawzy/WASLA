@@ -25,6 +25,7 @@ import {
   adminProfileFor,
   buildAdminWorkspace,
   dispatchAdminCommand,
+  inspectionConfirmationFrom,
   inspectionInputFrom,
   localDay,
   materialRequestInputFrom,
@@ -35,7 +36,15 @@ import {
   transferInputFrom,
   workerAssignmentInputFrom,
 } from "./apiWorkspace.js";
-import { actions, canSeeRecord, pending, profiles } from "./operations.js";
+import {
+  actions,
+  canSeeRecord,
+  defaultPaymentFilter,
+  paymentsWithStatus,
+  pending,
+  profiles,
+  safeExternalUrl,
+} from "./operations.js";
 
 const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "Super Admin", department: "Executive", salary: 1 } });
 const engineer = mapUserAccountDto({ userId: 2, name: "Omar Sami", email: "o@w.test", accStatus: "Active", role: "Engineer", engineer: { specialization: "Structural", yearsOfExp: 9, salary: 5 } });
@@ -458,4 +467,61 @@ test("turns the material-request form into the ADM-012 body", () => {
     closingDate: null,
     items: [{ materialCode: "ST-016", targetUnitPrice: 400 }, { materialCode: "CM-042", targetUnitPrice: 11.5 }],
   });
+});
+
+test("a client booking shows its request, client and preferred time, and confirming it reaches the confirm endpoint", async () => {
+  const data = sampleData();
+  data.inspections.push(mapSiteInspectionDto({ id: 15, date: "2026-03-10T08:30:00.000Z", description: "Check the plot", notes: null, estimatedCost: null, status: "Requested", condEngineerId: null, condEngineerName: null, assignmentDate: null, projectId: null, workRequestIds: [9] }));
+  const db = buildAdminWorkspace(data, adminProfileFor(me));
+  const booking = db.inspections.find((si) => si.id === "SI-15");
+  assert.equal(booking.numericId, 15);
+  assert.equal(booking.engineer, "Unassigned");
+  assert.equal(booking.dateTime, "2026-03-10T08:30:00.000Z");
+  assert.deepEqual(booking.linkedRequests, [{ id: 9, ref: "WR-09", title: "Tower", client: "Northline" }]);
+
+  const calls = [];
+  const api = {
+    confirmInspection: async (siId, input) => {
+      calls.push([siId, input]);
+      return { displayRef: "SI-15", condEngineerName: "Omar Sami" };
+    },
+  };
+  const input = { condEngineerId: 2, assignmentDate: "2026-03-01", estimatedCost: 300 };
+  assert.equal(await dispatchAdminCommand({ action: "confirmInspection", siId: 15, input }, db, api), "SI-15 scheduled with Omar Sami.");
+  assert.deepEqual(calls, [[15, input]]);
+});
+
+test("turns the assign-engineer form into the confirm body and refuses blanks instead of sending 0", () => {
+  assert.deepEqual(inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "2026-03-01", estimatedCost: "750.5", projectId: "" }), {
+    condEngineerId: 2,
+    assignmentDate: "2026-03-01",
+    estimatedCost: 750.5,
+  });
+  assert.deepEqual(inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "2026-03-01", estimatedCost: "0", projectId: "7" }), {
+    condEngineerId: 2,
+    assignmentDate: "2026-03-01",
+    estimatedCost: 0,
+    projectId: 7,
+  });
+  assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "", assignmentDate: "2026-03-01", estimatedCost: "1" }), /engineer/);
+  assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "", estimatedCost: "1" }), /assignment date/);
+  assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "2026-03-01", estimatedCost: " " }), /Enter the estimated cost/);
+  assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "2026-03-01", estimatedCost: "-5" }), /0 or more/);
+});
+
+test("the payment status filter opens on Pending only while something waits", () => {
+  const rows = [{ id: "A", status: "Verified" }, { id: "B", status: "Pending" }, { id: "C", status: "Rejected" }];
+  assert.equal(defaultPaymentFilter(rows), "Pending");
+  assert.equal(defaultPaymentFilter(rows.filter((r) => r.status !== "Pending")), "All");
+  assert.deepEqual(paymentsWithStatus(rows, "Rejected").map((r) => r.id), ["C"]);
+  assert.equal(paymentsWithStatus(rows, "All").length, 3);
+});
+
+test("validation links open only for http(s) addresses", () => {
+  assert.equal(safeExternalUrl("https://bank.example/receipt/1"), "https://bank.example/receipt/1");
+  assert.equal(safeExternalUrl(" http://x.test/a "), "http://x.test/a");
+  assert.equal(safeExternalUrl("javascript:alert(1)"), null);
+  assert.equal(safeExternalUrl("ftp://x.test/a"), null);
+  assert.equal(safeExternalUrl("https://"), null);
+  assert.equal(safeExternalUrl(null), null);
 });

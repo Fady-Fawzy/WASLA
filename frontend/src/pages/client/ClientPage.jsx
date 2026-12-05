@@ -17,10 +17,12 @@ import { dateText } from "../admin/operations";
 import { PendingBackendError } from "../../services/api/apiClient";
 import {
   complaintService,
+  fetchAllPages,
   inspectionService,
   messageService,
   paymentService,
   projectService,
+  taskService,
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewClientWorkspace } from "../../services/demoWorkspace";
 import { clientAccounts } from "./demoData";
@@ -110,16 +112,31 @@ export default function ClientPage() {
   );
 }
 
+/** One project's team lines: the lead engineer, each task supervisor and each assigned worker, once each. */
+function projectTeam(project, tasks) {
+  const team = new Set();
+  if (project.leaderEngName) team.add(`${project.leaderEngName} · Main engineer`);
+  for (const task of tasks) {
+    if (task.supervisorName) team.add(`${task.supervisorName} · Task supervisor`);
+    for (const worker of task.assignedWorkers ?? []) team.add(`${worker.name} · Worker`);
+  }
+  return [...team];
+}
+
 function ClientApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [reqPage, quotePage, projPage, inspPage, threads, cmpPage, payPage] = await Promise.all([
-      projectService.listWorkRequests({ mode: "api", signal }),
-      projectService.listQuotations({ mode: "api", signal }),
-      projectService.listProjects({ mode: "api", signal }),
-      inspectionService.listInspections({ mode: "api", signal }),
+    // Every page, so a long history is never silently cut off at the first one.
+    const every = (list) => fetchAllPages((page, pageSize) => list({ mode: "api", signal, page, pageSize }));
+    const [reqPage, quotePage, projPage, inspPage, taskPage, threads, cmpPage, payPage, contactPage] = await Promise.all([
+      every(projectService.listWorkRequests),
+      every(projectService.listQuotations),
+      every(projectService.listProjects),
+      every(inspectionService.listInspections),
+      every(taskService.listTasks),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
-      complaintService.listComplaints({ mode: "api", signal }),
-      paymentService.listPayments({ mode: "api", signal }),
+      every(complaintService.listComplaints),
+      every(paymentService.listPayments),
+      messageService.listContacts({ mode: "api", signal }),
     ]);
     const acceptedWrIds = new Set(
       quotePage.items.filter((q) => q.decisionStatus === "Accepted").map((q) => q.workRequestId),
@@ -137,12 +154,15 @@ function ClientApiShell({ auth }) {
         status: q.decisionStatus,
         canRespond: q.canRespond && !(q.decisionStatus !== "Accepted" && acceptedWrIds.has(q.workRequestId)),
       })),
-      projects: projPage.items.map((p) => ({ ...p, tasks: [], team: [], stocks: [] })),
+      projects: projPage.items.map((p) => {
+        const tasks = taskPage.items.filter((t) => t.projectId === p.id).map((t) => ({ ...t, status: t.taskStatus }));
+        return { ...p, engineerName: p.leaderEngName ?? "—", tasks, team: projectTeam(p, tasks), stocks: [] };
+      }),
       payments: payPage.items.map((p) => ({ ...p, id: p.payRef })),
-      inspections: inspPage.items,
+      inspections: inspPage.items.map((i) => ({ ...i, engineerName: i.condEngineerName ?? "Unassigned" })),
       conversations: threads,
       complaints: cmpPage.items,
-      recipients: [],
+      recipients: contactPage.items,
       activityItems: [],
     };
   }, [auth.user.userId]);
@@ -160,12 +180,14 @@ function ClientApiShell({ auth }) {
 
   async function applyApi(command) {
     if (command.action === "saveRequest") {
-      if (command.id) {
-        throw new PendingBackendError("Updating an existing work request is not available yet.");
-      }
-      await projectService.createWorkRequest(auth.user.userId, command.values, { mode: "api" });
+      if (command.id) await projectService.updateWorkRequest(command.id, command.values, { mode: "api" });
+      else await projectService.createWorkRequest(auth.user.userId, command.values, { mode: "api" });
     } else if (command.action === "cancelRequest") {
-      throw new PendingBackendError("Cancelling a work request is not available yet.");
+      await projectService.cancelWorkRequest(command.id, { mode: "api" });
+    } else if (command.action === "bookInspection") {
+      await inspectionService.bookInspection(command.values, { mode: "api" });
+    } else if (command.action === "rescheduleInspection") {
+      await inspectionService.rescheduleInspection(command.id, command.values, { mode: "api" });
     } else if (command.action === "quote") {
       await projectService.decideQuotation(command.id, auth.user.userId, command.decision, { mode: "api" });
     } else if (command.action === "message") {
@@ -247,9 +269,10 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
     setOverlay(null);
   }, [pathname]);
 
-  function open(kind, id, subject) {
+  // `preset` fills a form's starting values (for example the recipient of a new message).
+  function open(kind, id, subject, preset) {
     setNotice("");
-    setOverlay({ kind, id, subject });
+    setOverlay({ kind, id, subject, preset });
   }
 
   async function runCommand(command, message) {

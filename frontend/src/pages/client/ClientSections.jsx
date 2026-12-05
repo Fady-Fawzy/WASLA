@@ -10,21 +10,22 @@ import ActionList from "../../components/ActionList";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
-import { formatDate, formatDueDate } from "../../utils/dateFormat";
+import { formatDate, formatDateTime, formatDueDate } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
 
 const recordSections = {
   requests: { intro: "Submit work requests and manage Pending briefs before quotation.", key: "requests", action: "Submit New Request", form: "requestForm" },
-  inspections: { intro: "Review project-linked site inspections scheduled by WASLA Administration.", key: "inspections" },
+  inspections: { intro: "Book a site visit for one of your work requests, move it to a time that suits you, and follow it once WASLA assigns an engineer.", key: "inspections", action: "Book inspection", form: "inspectionForm" },
   quotes: { intro: "Compare total quotation amounts, validity dates and scope summaries before deciding.", key: "quotations" },
-  projects: { intro: "Follow construction progress, assigned project tasks and allocated materials.", key: "projects" },
+  projects: { intro: "Follow construction progress, the team and the project tasks. Current projects are under way; previous projects are completed.", key: "projects" },
   payments: { intro: "Record the payments you make for your projects. WASLA Administration verifies each one.", key: "payments", action: "Record payment", form: "paymentForm" },
   complaints: { intro: "Raise a complaint with WASLA Administration and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
 };
 
 const dateOf = (value) => formatDate(value);
+const visitOf = (value) => formatDateTime(value);
 const Button = ({ onClick, children, secondary = false }) => (
   <button type="button" className={secondary ? "ad-secondary" : "ad-primary"} onClick={onClick}>{children}</button>
 );
@@ -37,7 +38,7 @@ function ProjectCard({ project, open }) {
       <small>{project.location}</small>
       <div className="cl-project-progress"><span>Completion</span><Progress value={project.completionPercent} /></div>
       <dl>
-        <div><dt>Main engineer</dt><dd>{project.engineerName ?? "—"}</dd></div>
+        <div><dt>Lead engineer</dt><dd>{project.engineerName ?? "—"}</dd></div>
         <div><dt>Target completion</dt><dd>{dateOf(project.targetDate)}</dd></div>
         <div><dt>Started</dt><dd>{dateOf(project.startDate)}</dd></div>
         {project.actualEndDate && <div><dt>Completed</dt><dd>{dateOf(project.actualEndDate)}</dd></div>}
@@ -200,10 +201,11 @@ function RecordRows({ section, open, rows, data, empty }) {
     ],
     inspections: [
       ["Inspection", (r) => <><OpenLink onClick={() => open("inspections", r.id)}>{r.description}</OpenLink><small>{r.displayRef}</small></>],
-      ["Project", (r) => projectLabel(r.projectId)],
-      ["Conducting engineer", (r) => r.engineerName ?? "—"],
-      ["Scheduled date", (r) => dateOf(r.date)],
+      ["Work request", (r) => (r.workRequestIds ?? []).map(requestLabel).join(", ") || "—"],
+      ["Conducting engineer", (r) => r.engineerName ?? "Unassigned"],
+      ["Scheduled", (r) => visitOf(r.date)],
       ["Estimated cost", (r) => money(r.estimatedCost)],
+      ["Notes", (r) => r.notes ?? "—"],
       ["Status", badge],
     ],
     quotes: [
@@ -247,11 +249,13 @@ export function Records({ section, title, data, open }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All statuses");
   const [sort, setSort] = useState("Newest first");
-  const [projectTab, setProjectTab] = useState("Active");
-  const appliedFilterCount = Number(status !== "All statuses") + Number(sort !== "Newest first");
+  const [projectTab, setProjectTab] = useState("Current");
+  const [projectFilter, setProjectFilter] = useState("All projects");
+  const appliedFilterCount = Number(status !== "All statuses") + Number(sort !== "Newest first") + Number(projectFilter !== "All projects");
   function clearFilters() {
     setQuery("");
     setStatus("All statuses");
+    setProjectFilter("All projects");
   }
   const { intro, action, form, key } = recordSections[section];
   const records = data[key] ?? [];
@@ -260,6 +264,8 @@ export function Records({ section, title, data, open }) {
   const statuses = ["All statuses", ...new Set(records.map(rowStatus).filter(Boolean)), status].filter((value, index, list) => list.indexOf(value) === index);
 
   const projectNameById = new Map(data.projects.map((p) => [p.id, p.name]));
+  const projectLabelOf = (project) => `${project.displayRef} · ${project.name}`;
+  const projectLabelById = new Map(data.projects.map((p) => [p.id, projectLabelOf(p)]));
   const requestRefById = new Map(data.requests.map((r) => [r.id, r.displayRef]));
   const searched = records.filter((item) =>
     [
@@ -281,10 +287,12 @@ export function Records({ section, title, data, open }) {
       .includes(query.trim().toLowerCase()),
   );
 
+  // Current projects are under way (In progress or On hold); previous ones are Completed.
   const rows = section === "projects"
-    ? searched.filter((item) => (item.status === "Completed") === (projectTab === "Completed"))
+    ? searched.filter((item) => (item.status === "Completed") === (projectTab === "Previous"))
     : searched
         .filter((item) => status === "All statuses" || rowStatus(item) === status)
+        .filter((item) => section !== "payments" || projectFilter === "All projects" || projectLabelById.get(item.projectId) === projectFilter)
         .sort((a, b) => (sort === "Newest first" ? rowDate(b).localeCompare(rowDate(a)) : rowDate(a).localeCompare(rowDate(b))));
 
   return (
@@ -309,7 +317,7 @@ export function Records({ section, title, data, open }) {
           </label>
           {section === "projects" ? (
             <div className="ad-tabs cl-tabs" role="group" aria-label="Project groups">
-              {["Active", "Completed"].map((name) => (
+              {["Current", "Previous"].map((name) => (
                 <TabButton
                   key={name}
                   active={name === projectTab}
@@ -333,6 +341,9 @@ export function Records({ section, title, data, open }) {
               </button>
               <div className="cl-filter-options" id={filterId} data-open={filtersOpen}>
                 <Select label="Filter by status" value={status} onChange={setStatus} options={statuses} />
+                {section === "payments" && (
+                  <Select label="Filter by project" value={projectFilter} onChange={setProjectFilter} options={["All projects", ...data.projects.map(projectLabelOf)]} />
+                )}
                 <Select label="Sort by date" value={sort} onChange={setSort} options={["Newest first", "Oldest first"]} />
               </div>
             </>
@@ -342,7 +353,7 @@ export function Records({ section, title, data, open }) {
           rows.length ? <div className="cl-project-grid">{rows.map((project) => <ProjectCard key={project.id} project={project} open={open} />)}</div> :
             <p className="ad-empty">
               <EmptyRecords filtered={Boolean(query.trim())} onClear={clearFilters}>
-                {projectTab === "Completed" ? "No completed projects yet." : "No active projects right now."}
+                {projectTab === "Previous" ? "No previous (completed) projects yet." : "No current projects right now."}
               </EmptyRecords>
             </p>
         ) : (
@@ -352,7 +363,7 @@ export function Records({ section, title, data, open }) {
             rows={rows}
             data={data}
             empty={
-              <EmptyRecords filtered={Boolean(query.trim()) || status !== "All statuses"} onClear={clearFilters}>
+              <EmptyRecords filtered={Boolean(query.trim()) || status !== "All statuses" || projectFilter !== "All projects"} onClear={clearFilters}>
                 {records.length ? "No records match your search or filters." : `Nothing here yet.${action ? ` Use ${action} to add one.` : ""}`}
               </EmptyRecords>
             }
@@ -364,6 +375,8 @@ export function Records({ section, title, data, open }) {
 }
 
 export function Messages({ data, open, apply }) {
+  // "Contact support" starts a message to a WASLA administrator, the company's support contact.
+  const support = data.recipients.find((person) => person.role === "Administrator");
   const [selectedId, setSelectedId] = useState(data.conversations[0]?.id);
   const thread = data.conversations.find((item) => item.id === selectedId) ?? data.conversations[0];
   const active = thread?.id ?? "";
@@ -372,9 +385,12 @@ export function Messages({ data, open, apply }) {
     <>
       <header className="cl-page-title">
         <div><h1>Messages</h1><p>Direct messages grouped by WASLA contact. Every message requires a subject.</p></div>
-        {data.recipients.length > 0 && (
-          <Button onClick={() => open("newMessageForm")}><Plus size={18} aria-hidden="true" /> New message</Button>
-        )}
+        <div className="cl-actions">
+          {support && <Button secondary onClick={() => open("newMessageForm", undefined, "Support request", { recipientId: support.userId })}>Contact support</Button>}
+          {data.recipients.length > 0 && (
+            <Button onClick={() => open("newMessageForm")}><Plus size={18} aria-hidden="true" /> New message</Button>
+          )}
+        </div>
       </header>
       <div className="ws-messenger-layout">
         <ContactThreads

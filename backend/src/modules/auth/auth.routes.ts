@@ -5,8 +5,8 @@ import type { Database } from "../../config/database.js";
 import { assertCanUseWorkspace, readCookie, requireAuth } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
 import { UnauthorizedError } from "../../shared/errors/app-error.js";
-import { createAccount, findAccountByEmail, toAccountDto, type NewSubtype } from "../users/account-repository.js";
-import { registerClientBody, registerEngineerBody, registerSupplierBody, registerWorkerBody, signInBody } from "./auth.schemas.js";
+import { createAccount, findAccountByEmail, toAccountDto, updateOwnProfile, type NewSubtype } from "../users/account-repository.js";
+import { registerClientBody, registerEngineerBody, registerSupplierBody, registerWorkerBody, signInBody, updateProfileBody } from "./auth.schemas.js";
 import { credentialFingerprint, hashPassword, verifyAgainstDummy, verifyPassword } from "./password.js";
 import { SignInLimiter } from "./rate-limit.js";
 import { createSession, deleteSession, digestToken, isWellFormedToken, SESSION_COOKIE } from "./session-store.js";
@@ -32,7 +32,8 @@ const invalidCredentials = () => new UnauthorizedError("Email or password is inc
 
 /**
  * AUTH-001…005: sign-in, public registration (Clients, Suppliers, and job applicants as Workers or
- * Engineers), session restore, sign-out.
+ * Engineers), session restore, sign-out. Also `PATCH /me/profile`: the signed-in user's own name,
+ * phone and (Clients) address.
  */
 export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: AuthRouterDeps): Router {
   const router = Router();
@@ -118,6 +119,16 @@ export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: 
   // AUTH-004
   router.get("/me", requireAuth(getDb), (_req, res) => {
     res.status(200).json(res.locals.auth!.account);
+  });
+
+  // Own profile: the account is the session's. Email and password are not changed here.
+  router.patch("/me/profile", requireAuth(getDb), validateRequest({ body: updateProfileBody }), async (req, res, next) => {
+    try {
+      const auth = res.locals.auth!;
+      res.status(200).json(await updateOwnProfile(getDb(), auth.userId, auth.role, req.body as z.output<typeof updateProfileBody>));
+    } catch (error) {
+      next(error);
+    }
   });
 
   // AUTH-005 — idempotent: always clears the cookie and answers 204, even with no/expired session,

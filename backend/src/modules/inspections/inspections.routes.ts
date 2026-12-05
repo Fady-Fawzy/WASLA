@@ -5,7 +5,7 @@ import { validateRequest } from "../../middleware/validate.js";
 import { isoDate, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
-import { createInspection, listInspections } from "./inspections.repository.js";
+import { bookInspection, confirmInspection, createInspection, listInspections, rescheduleInspection } from "./inspections.repository.js";
 
 const createBody = z.strictObject({
   projectId: positiveId,
@@ -29,7 +29,38 @@ const createBody = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, "Each work request can be linked only once."),
 });
 
-/** ENG-006 (list), scoped to the viewer's role, and ADM-006 (schedule) for Administrators. ENG-007 (update) is not built yet. */
+/** A future date-time with an offset (what the Client picks for a visit). */
+const futureDateTime = z.iso
+  .datetime({ offset: true, error: "Use an ISO date-time." })
+  .transform((v) => new Date(v))
+  .refine((d) => d.getTime() > Date.now(), "Choose a date and time in the future.");
+
+/** A Client books an inspection for one of their own work requests. */
+const bookingBody = z.strictObject({
+  workRequestId: positiveId,
+  date: futureDateTime,
+  description: requiredText("Description", 10_000),
+});
+
+const rescheduleBody = z.strictObject({ date: futureDateTime });
+
+/** An Administrator turns a Requested booking into a Scheduled inspection. */
+const confirmBody = z.strictObject({
+  condEngineerId: positiveId,
+  assignmentDate: isoDate,
+  estimatedCost: nonNegativeMoney,
+  projectId: positiveId.optional(),
+});
+
+const inspectionParams = z.object({ siId: positiveId });
+
+/**
+ * ENG-006 (list), scoped to the viewer's role, and ADM-006 (schedule) for Administrators. A Client
+ * books an inspection for their own work request once WASLA has Approved it (`POST /bookings`;
+ * otherwise 409 WORK_REQUEST_NOT_APPROVED) and reschedules it
+ * (`PATCH /:siId/reschedule`); an Administrator confirms a booking with an engineer and cost
+ * (`PATCH /:siId/confirm`). ENG-007 (the engineer's update) is not built yet.
+ */
 export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
@@ -47,6 +78,22 @@ export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
 
   router.post("/", requireRole("Administrator"), requireAdminType("general"), validateRequest({ body: createBody }), async (req, res) => {
     res.status(201).json(await createInspection(getDb(), req.body as z.output<typeof createBody>));
+  });
+
+  router.post("/bookings", requireRole("Client"), validateRequest({ body: bookingBody }), async (req, res) => {
+    const body = req.body as z.output<typeof bookingBody>;
+    res.status(201).json(await bookInspection(getDb(), { ...body, clientId: res.locals.auth!.userId }));
+  });
+
+  router.patch("/:siId/reschedule", requireRole("Client"), validateRequest({ params: inspectionParams, body: rescheduleBody }), async (req, res) => {
+    const { siId } = res.locals.validated!.params as z.output<typeof inspectionParams>;
+    const { date } = req.body as z.output<typeof rescheduleBody>;
+    res.status(200).json(await rescheduleInspection(getDb(), siId, res.locals.auth!.userId, date));
+  });
+
+  router.patch("/:siId/confirm", requireRole("Administrator"), requireAdminType("general"), validateRequest({ params: inspectionParams, body: confirmBody }), async (req, res) => {
+    const { siId } = res.locals.validated!.params as z.output<typeof inspectionParams>;
+    res.status(200).json(await confirmInspection(getDb(), siId, req.body as z.output<typeof confirmBody>));
   });
 
   return router;

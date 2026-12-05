@@ -9,4 +9,4 @@ export * as procurementService from "./procurementService.js";
 export * as paymentService from "./paymentService.js";
 export * as messageService from "./messageService.js";
 export * as complaintService from "./complaintService.js";
-export { getDevPreviewStore, resetDevPreviewStore, runDomainOperation, buildDirectoryMap, normalizePage } from "./serviceRuntime.js";
+export { getDevPreviewStore, resetDevPreviewStore, runDomainOperation, buildDirectoryMap, fetchAllPages, normalizePage } from "./serviceRuntime.js";

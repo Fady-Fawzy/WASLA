@@ -11,6 +11,7 @@ import {
   validateClientSignUp,
   validateCompanyMaterialRequestInput,
   validateComplaintInput,
+  validateInspectionConfirmation,
   validateMaterialTransferInput,
   validateMessageInput,
   validateClientPaymentInput,
@@ -238,4 +239,17 @@ test("the Super Admin creates General or Material admin accounts only", () => {
   assert.throws(() => validateStaffInput({ ...base, salary: "" }), /salary/);
   assert.throws(() => validateStaffInput({ ...base, department: " " }), /Department/);
   assert.throws(() => validateStaffInput({ ...base, password: "short" }), /Initial password/);
+});
+
+test("validateInspectionConfirmation builds the confirm body and keeps the project optional", () => {
+  assert.deepEqual(validateInspectionConfirmation({ condEngineerId: "4", assignmentDate: "2026-12-05", estimatedCost: "0" }), {
+    condEngineerId: 4,
+    assignmentDate: "2026-12-05",
+    estimatedCost: 0,
+  });
+  assert.equal(validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "2026-12-05", estimatedCost: 10, projectId: 7 }).projectId, 7);
+  assert.throws(() => validateInspectionConfirmation({ condEngineerId: 0, assignmentDate: "2026-12-05", estimatedCost: 1 }), /Conducting engineer/);
+  assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "05/12/2026", estimatedCost: 1 }), /Assignment date/);
+  assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "2026-12-05", estimatedCost: -1 }), /Estimated cost/);
+  assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "2026-12-05", estimatedCost: 1, projectId: "x" }), /Project/);
 });

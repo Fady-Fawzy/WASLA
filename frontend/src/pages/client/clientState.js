@@ -10,6 +10,8 @@ import {
 import {
   validateClientPaymentInput,
   validateComplaintInput,
+  validateInspectionBooking,
+  validateInspectionReschedule,
   validateMessageInput,
   validateWorkRequestInput,
 } from "../../services/schema/waslaSchema.js";
@@ -25,6 +27,22 @@ function buildDirectoryMap() {
   for (const c of clientAccounts) map.set(c.userId, c);
   for (const s of staffDirectory) map.set(s.userId, s);
   return map;
+}
+
+// An inspection is open (it can still be rescheduled) while it is Requested or Scheduled.
+const OPEN_INSPECTION_STATUSES = ["Requested", "Scheduled"];
+const isOpenInspection = (inspection) => OPEN_INSPECTION_STATUSES.includes(inspection.status);
+
+// Same rule as the server: a Client books a site inspection only once WASLA has Approved the request.
+export const BOOKABLE_REQUEST_STATUS = "Approved";
+export const NOT_APPROVED_MESSAGE = "Site inspections can be booked only after WASLA approves the work request.";
+
+/** The work requests a Client can book an inspection for: Approved, with no open booking already. */
+export function bookableRequests(requests, inspections) {
+  return requests.filter(
+    (request) => request.status === BOOKABLE_REQUEST_STATUS &&
+      !inspections.some((visit) => (visit.workRequestIds ?? []).includes(request.id) && isOpenInspection(visit)),
+  );
 }
 
 export const clientPolicy = {
@@ -100,7 +118,8 @@ export function clientView(state, clientId, today = localIsoDate()) {
     .filter((si) => ownProjectIds.has(si.projectId) || (si.workRequestIds ?? []).some((id) => ownWrIds.has(id)))
     .map((si) => ({
       ...mapSiteInspectionDto(si),
-      engineerName: directory.get(si.condEngineerId)?.name ?? "—",
+      // A booking nobody has confirmed yet has no engineer.
+      engineerName: si.condEngineerId == null ? "Unassigned" : directory.get(si.condEngineerId)?.name ?? "—",
     }));
 
   const conversations = groupMessagesIntoThreads(state.messages, clientId, directory);
@@ -210,9 +229,13 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       if (!clientPolicy.requestEditable(existing, state.quotations)) {
         throw Error("This work request cannot be cancelled.");
       }
+      // The request's open inspections are cancelled with it, so nobody visits a cancelled request.
       return {
         ...state,
         requests: state.requests.map((r) => (r.id === numericId ? { ...r, status: "Cancelled" } : r)),
+        inspections: state.inspections.map((si) =>
+          (si.workRequestIds ?? []).includes(numericId) && isOpenInspection(si) ? { ...si, status: "Cancelled" } : si,
+        ),
       };
     }
 
@@ -237,11 +260,14 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       if (hasAcceptedSibling) {
         throw Error("Another quotation has already been accepted for this work request.");
       }
+      // Accepting closes the request's other Pending quotations, as the server does.
       return {
         ...state,
-        quotations: state.quotations.map((q) =>
-          q.id === quote.id ? { ...q, decisionStatus: decision } : q,
-        ),
+        quotations: state.quotations.map((q) => {
+          if (q.id === quote.id) return { ...q, decisionStatus: decision };
+          const closedByAcceptance = decision === "Accepted" && q.workRequestId === quote.workRequestId && q.decisionStatus === "Pending";
+          return closedByAcceptance ? { ...q, decisionStatus: "Rejected" } : q;
+        }),
       };
     }
 
@@ -251,6 +277,9 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       const recipientId = resolveRecipientId(id, values, ownThreads);
       if (!directory.has(recipientId)) {
         throw Error("Choose a valid WASLA recipient.");
+      }
+      if (!clientView(state, clientId).recipients.some((contact) => contact.userId === recipientId)) {
+        throw Error("You can message WASLA administrators and the lead engineers of your projects.");
       }
       const clean = validateMessageInput({
         senderId: clientId,
@@ -308,9 +337,42 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       return { ...state, payments: [created, ...payments] };
     }
 
-    case "inspection":
-    case "confirmInspection":
-      throw Error("Site inspections are scheduled by Administration on existing projects only.");
+    case "bookInspection": {
+      // Same rules as the server: an own, Approved work request with no other open booking.
+      const clean = validateInspectionBooking({ workRequestId: values.workRequestId, date: values.date, description: values.description });
+      const request = state.requests.find((r) => r.id === clean.workRequestId && r.clientId === clientId);
+      if (!request) throw Error("You have no work request with that ID.");
+      if (request.status !== BOOKABLE_REQUEST_STATUS) throw Error(NOT_APPROVED_MESSAGE);
+      if (state.inspections.some((si) => (si.workRequestIds ?? []).includes(request.id) && isOpenInspection(si))) {
+        throw Error("This work request already has an inspection booked.");
+      }
+      const id = nextIntId(state.inspections);
+      const booking = {
+        id,
+        projectId: null,
+        workRequestIds: [request.id],
+        date: clean.date,
+        description: clean.description,
+        notes: null,
+        estimatedCost: null,
+        status: "Requested",
+        condEngineerId: null,
+        assignmentDate: null,
+      };
+      return { ...state, inspections: [...state.inspections, booking] };
+    }
+
+    case "rescheduleInspection": {
+      const clean = validateInspectionReschedule({ date: values.date });
+      const ownWrIds = new Set(state.requests.filter((r) => r.clientId === clientId).map((r) => r.id));
+      const numericId = Number(id);
+      const inspection = state.inspections.find((si) => si.id === numericId && (si.workRequestIds ?? []).some((wrId) => ownWrIds.has(wrId)));
+      if (!inspection) throw Error("You have no inspection with that ID.");
+      if (!isOpenInspection(inspection)) {
+        throw Error(`Only a Requested or Scheduled inspection can be rescheduled; this one is ${inspection.status}.`);
+      }
+      return { ...state, inspections: state.inspections.map((si) => (si.id === numericId ? { ...si, date: clean.date } : si)) };
+    }
 
     default:
       throw Error("This action is unavailable.");

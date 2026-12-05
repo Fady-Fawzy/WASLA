@@ -45,6 +45,25 @@ export const registerClientBody = z
   })
   .strict();
 
+/**
+ * `PATCH /auth/me/profile`: the fields an account may change itself. Email and password are not
+ * editable here, and `address` belongs to Clients only (the route refuses it for other roles).
+ * An omitted key is left alone; `phone: null` or "" clears the phone number.
+ */
+export const updateProfileBody = z
+  .strictObject({
+    name: requiredText("Full name", 150).optional(),
+    phone: z
+      .string()
+      .trim()
+      .max(20, "Phone number must be at most 20 characters.")
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v || null)),
+    address: requiredText("Address", 500).optional(),
+  })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: "Change at least one field." });
+
 /** Job applicants sign up as Workers or Engineers; the account stays Pending until an admin activates it. */
 export const registerWorkerBody = z
   .object({

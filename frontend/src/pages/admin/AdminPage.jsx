@@ -14,6 +14,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
   accountService,
   complaintService,
+  fetchAllPages,
   inspectionService,
   inventoryService,
   messageService,
@@ -164,6 +165,9 @@ function AdminApiShell({ auth }) {
     // Names, projects and the lists the forms pick from come from these, so load the most a page
     // allows (100), not the default 20. The lists without a pageSize default to 100 on the server.
     const most = { ...api, pageSize: 100 };
+    // Inspections and payments are worked through one by one (confirming bookings, verifying client
+    // payments), so every page of them is loaded, not just the first.
+    const every = (list) => fetchAllPages((page, pageSize) => list({ ...api, page, pageSize }));
     // Each admin type loads only the lists of its own pages (the server refuses the others); the
     // lookups every page needs (accounts, projects, materials, warehouses) load for everyone.
     const access = adminProfileFor(auth.user);
@@ -172,14 +176,14 @@ function AdminApiShell({ auth }) {
     const loads = {
       users: accountService.listAccounts(most),
       projects: projectService.listProjects(most),
-      inspections: ifCan("Operations", () => inspectionService.listInspections(most)),
+      inspections: ifCan("Operations", () => every(inspectionService.listInspections)),
       materials: inventoryService.listMaterials(api),
       warehouses: inventoryService.listWarehouses(api),
       companyRequests: ifCan("Procurement", () => procurementService.listCompanyMaterialRequests(api)),
-      payments: paymentService.listPayments(api),
+      payments: every(paymentService.listPayments),
       complaints: complaintService.listComplaints(api),
       conversations: messageService.listThreadsForUser(auth.user.userId, api),
-      workRequests: ifCan("Operations", () => projectService.listWorkRequests(most)),
+      workRequests: ifCan("Operations", () => every(projectService.listWorkRequests)),
       quotations: ifCan("Operations", () => projectService.listQuotations(most)),
       tasks: ifCan("Projects", () => taskService.listTasks(most)),
       supplierOffers: ifCan("Procurement", () => procurementService.listSupplierOffers(api)),
@@ -246,6 +250,7 @@ function liveAdminApi(userId) {
     updateProject: (projectId, patch) => projectService.updateProject(projectId, patch, options),
     sendMessage: (input) => messageService.sendMessage({ ...input, senderId: userId }, options),
     createInspection: (input) => inspectionService.createInspection(input, options),
+    confirmInspection: (siId, input) => inspectionService.confirmInspection(siId, input, options),
     createCompanyMaterialRequest: (input) => procurementService.createCompanyMaterialRequest({ ...input, adminId: userId }, options),
     decideWorkRequest: (wrId, decision) => projectService.decideWorkRequest(wrId, decision, options),
     createQuotation: (input) => projectService.createQuotation(userId, input, options),
@@ -619,6 +624,7 @@ function AdminWorkspace({ auth, live }) {
             selection={selection}
             open={open}
             db={db}
+            profile={profile}
             onClose={closeDetails}
             commit={commit}
             notice={notice}

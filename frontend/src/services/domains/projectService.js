@@ -39,6 +39,29 @@ export async function createWorkRequest(clientId, input, options = {}) {
   });
 }
 
+/** A Client edits their own Pending work request (only while it has no quotation). */
+export async function updateWorkRequest(wrId, input, options = {}) {
+  const clean = validateWorkRequestInput(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapWorkRequestDto(await http.request(`/api/v1/work-requests/${wrId}`, { method: "PATCH", body: clean, signal: options.signal })),
+    devCall: () => {
+      throw Error("Editing a work request in preview mode is handled by the Client preview workspace.");
+    },
+  });
+}
+
+/** A Client cancels their own Pending work request; its open inspections are cancelled with it. */
+export async function cancelWorkRequest(wrId, options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapWorkRequestDto(await http.request(`/api/v1/work-requests/${wrId}/cancel`, { method: "POST", signal: options.signal })),
+    devCall: () => {
+      throw Error("Cancelling a work request in preview mode is handled by the Client preview workspace.");
+    },
+  });
+}
+
 export async function decideWorkRequest(wrId, decision, options = {}) {
   return runDomainOperation({
     ...options,

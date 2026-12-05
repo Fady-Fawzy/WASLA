@@ -135,6 +135,7 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
         estimatedCost: 1250.5,
         status: "Scheduled",
         condEngineerId: ids.engineer,
+        condEngineerName: "eng",
         assignmentDate: "2026-03-01",
         projectId: ids.projects[0],
         workRequestIds: [ids.workRequest],

@@ -296,7 +296,7 @@ async function main(): Promise<void> {
     const linkKeys = new Set((await tx.select().from(workRequestSiteInspection)).map((r) => `${r.SI_ID}|${r.WR_ID}`));
     let linksNeeded = await need(workRequestSiteInspection);
     for (const si of inspections) {
-      const wr = wrOfProject.get(si.projectId);
+      const wr = si.projectId === null ? undefined : wrOfProject.get(si.projectId);
       if (linksNeeded === 0 || !wr || linkKeys.has(`${si.id}|${wr}`)) continue;
       await tx.insert(workRequestSiteInspection).values({ SI_ID: si.id, WR_ID: wr });
       linkKeys.add(`${si.id}|${wr}`);

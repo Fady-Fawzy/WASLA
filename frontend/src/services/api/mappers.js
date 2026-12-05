@@ -134,6 +134,7 @@ export function mapProjectDto(dto) {
     targetDate: pick(dto, "Ptarget_date", "targetDate") ?? null,
     actualEndDate: pick(dto, "Pactual_end_date", "actualEndDate") ?? null,
     leaderEngId: pick(dto, "Leader_eng_id", "leaderEngId") ?? null,
+    leaderEngName: pick(dto, "leaderEngName") ?? null,
     assignmentDate: pick(dto, "Assignment_date", "assignmentDate") ?? null,
     clientQuotationId: pick(dto, "Client_quotation_id", "clientQuotationId") ?? null,
     isOperational: status === "In progress",
@@ -165,6 +166,7 @@ export function mapProjectTaskDto(dto, { workers = [], today = localIsoDate() } 
     deadlineDate,
     taskStatus,
     supervisorEngId: pick(dto, "Supervisor_eng_id", "supervisorEngId") ?? null,
+    supervisorName: pick(dto, "supervisorName") ?? null,
     projectId: pick(dto, "Project_ID", "projectId") ?? null,
     assignedWorkers,
     isOverdue: Boolean(taskStatus !== "Completed" && deadlineDate && deadlineDate < today),
@@ -193,8 +195,13 @@ export function mapWorkerAssignmentView(account, tasks = [], projects = [], dire
   return { worker: mappedAccount, assignedTask, project, supervisor, mainEngineer, isReadOnly };
 }
 
+/**
+ * A Client-booked inspection has no engineer, assignment date, project or cost until an
+ * administrator confirms it, so those fields stay null here rather than turning into 0.
+ */
 export function mapSiteInspectionDto(dto, workRequestLinks = []) {
   const id = pick(dto, "SI_ID", "siId", "id");
+  const estimatedCost = pick(dto, "SIestimated_cost", "estimatedCost");
   const projectId = pick(dto, "P_ID", "projectId");
   const linked = workRequestLinks.filter((row) => (row.SI_ID ?? row.siId) === id).map((row) => row.WR_ID ?? row.wrId);
   const inline = pick(dto, "workRequestIds");
@@ -204,9 +211,10 @@ export function mapSiteInspectionDto(dto, workRequestLinks = []) {
     date: pick(dto, "SIdate", "date") ?? null,
     description: pick(dto, "SIdescription", "description") ?? "",
     notes: pick(dto, "SInotes", "notes") ?? null,
-    estimatedCost: Number(pick(dto, "SIestimated_cost", "estimatedCost") ?? 0),
+    estimatedCost: estimatedCost == null ? null : Number(estimatedCost),
     status: pick(dto, "SIstatus", "status") ?? "Scheduled",
     condEngineerId: pick(dto, "Cond_Engineer_ID", "condEngineerId") ?? null,
+    condEngineerName: pick(dto, "condEngineerName") ?? null,
     assignmentDate: pick(dto, "Assignment_date", "assignmentDate") ?? null,
     projectId: projectId ?? null,
     workRequestIds: Array.isArray(inline) ? inline : linked,
@@ -375,6 +383,9 @@ export function mapMessageDto(dto) {
     sentTime: pick(dto, "Msent_time", "sentTime") ?? null,
     senderId: pick(dto, "Sender_ID", "senderId") ?? null,
     recipientId: pick(dto, "Recipient_ID", "recipientId") ?? null,
+    // The server names both sides, so a conversation still shows who wrote without a directory.
+    senderName: pick(dto, "senderName") ?? null,
+    recipientName: pick(dto, "recipientName") ?? null,
   };
 }
 
@@ -388,12 +399,13 @@ export function groupMessagesIntoThreads(messages = [], viewerUserId, directoryB
   for (const msg of sorted) {
     const counterpartyId = msg.senderId === viewerUserId ? msg.recipientId : msg.senderId;
     const counterparty = directoryById.get(counterpartyId);
+    const counterpartyName = counterparty?.name ?? (msg.senderId === viewerUserId ? msg.recipientName : msg.senderName);
     const key = String(counterpartyId);
     if (!groups.has(key)) {
       groups.set(key, {
         id: `THREAD-${counterpartyId}`,
         counterpartyId,
-        contact: counterparty?.name ?? deriveDisplayRef("USR", counterpartyId),
+        contact: counterpartyName ?? deriveDisplayRef("USR", counterpartyId),
         role: counterparty?.role ?? "Account",
         title: msg.subject,
         lastMessage: msg.body,
@@ -408,7 +420,7 @@ export function groupMessagesIntoThreads(messages = [], viewerUserId, directoryB
     thread.messages.push({
       id: msg.id,
       subject: msg.subject,
-      author: msg.senderId === viewerUserId ? "You" : counterparty?.name ?? deriveDisplayRef("USR", msg.senderId),
+      author: msg.senderId === viewerUserId ? "You" : counterpartyName ?? deriveDisplayRef("USR", msg.senderId),
       receive: msg.senderId !== viewerUserId,
       date: msg.sentTime,
       text: msg.body,

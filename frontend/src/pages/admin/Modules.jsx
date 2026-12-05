@@ -1,7 +1,8 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouses as defaultWarehouses } from "./demoData";
 import { ADMIN_TYPES, available, dateText, isWarehouseStock, siteName } from "./operations";
+import { formatDateTime } from "../../utils/dateFormat";
 import {
   Projects,
   StaffDirectory,
@@ -11,9 +12,10 @@ import {
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
 import Reports from "./Reports";
 import JobApplications from "./JobApplications";
-import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select, TabButton } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
 import {
+  AssignInspectionEngineerDialog,
   AssignWorkerDialog,
   CreateProjectDialog,
   PaymentDialog,
@@ -172,10 +174,35 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
   );
 }
 
-/** Site inspections, with a scheduling form when the page is connected to the server. */
-function SiteInspections({ db, live, command }) {
+// Admin types allowed to confirm a Client's booking (the server's requireAdminType("general")).
+const CONFIRMS_BOOKINGS = [ADMIN_TYPES.general, ADMIN_TYPES.super].map((t) => t.title);
+const INSPECTION_FILTERS = ["All", "Awaiting engineer"];
+
+/**
+ * Site inspections, with a scheduling form when the page is connected to the server. A Client's
+ * booking arrives Requested with no engineer; General and Super Admins assign one, which schedules it.
+ */
+function SiteInspections({ db, profile, live, command }) {
+  const tabGroupId = useId();
   const [scheduling, setScheduling] = useState(false);
+  const [assigning, setAssigning] = useState(null);
   const inspList = db.inspections ?? defaultInspections;
+  const awaiting = inspList.filter((si) => si.status === "Requested");
+  const [filter, setFilter] = useState(awaiting.length ? "Awaiting engineer" : "All");
+  const canConfirm = live && CONFIRMS_BOOKINGS.includes(ADMIN_TYPES[profile?.type]?.title);
+  const shown = filter === "All" ? inspList : awaiting;
+  // Server rows carry each linked request's title and client; demo rows carry one `workRequestId`.
+  const requestCell = (si) => {
+    const linked = si.linkedRequests ?? (si.workRequestId ? [{ ref: si.workRequestId }] : []);
+    if (!linked.length) return "—";
+    const clientNames = [...new Set(linked.map((wr) => wr.client).filter(Boolean))].join(", ");
+    return (
+      <>
+        {linked.map((wr) => (wr.title ? `${wr.ref} · ${wr.title}` : wr.ref)).join(", ")}
+        {clientNames && <small>{clientNames}</small>}
+      </>
+    );
+  };
   return (
     <>
       <Panel
@@ -186,22 +213,47 @@ function SiteInspections({ db, live, command }) {
           </button>
         )}
       >
+        <div className="ad-tabs" role="group" aria-label="Inspection filter">
+          {INSPECTION_FILTERS.map((f) => (
+            <TabButton key={f} active={filter === f} layoutId={`admin-inspection-filter-${tabGroupId}`} onClick={() => setFilter(f)}>
+              {f === "Awaiting engineer" ? `Bookings awaiting an engineer (${awaiting.length})` : `All (${inspList.length})`}
+            </TabButton>
+          ))}
+        </div>
+        <p className="ad-note">
+          {awaiting.length
+            ? `${awaiting.length} client ${awaiting.length === 1 ? "booking is" : "bookings are"} waiting for an engineer.${canConfirm ? "" : " A General or Super Admin assigns them."}`
+            : "No client bookings are waiting for an engineer."}
+        </p>
         <DataTable
-          headers={["Inspection", "Project", "Description", "Work requests", "Conductor", "Scheduled", "Estimated cost", "Status"]}
-          rows={inspList.map((si) => [
+          headers={["Inspection", "Project", "Description", "Work request / client", "Conductor", "Preferred / scheduled date", "Estimated cost", "Status", ...(canConfirm ? [""] : [])]}
+          rowKeys={shown.map((si) => si.id)}
+          rows={shown.map((si) => [
             si.id,
-            siteName(db, si.project),
+            si.project ? siteName(db, si.project) : "—",
             si.description,
-            // Server rows list every link; demo rows carry one `workRequestId`.
-            (si.workRequests ?? (si.workRequestId ? [si.workRequestId] : [])).join(", ") || "—",
+            requestCell(si),
             si.engineer,
-            dateText(si.date),
-            `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
+            si.dateTime ? formatDateTime(si.dateTime) : dateText(si.date),
+            si.estimatedCost == null ? "—" : `EGP ${Number(si.estimatedCost).toLocaleString("en-GB")}`,
             <Badge>{si.status}</Badge>,
+            ...(canConfirm
+              ? [
+                  si.status === "Requested" && si.numericId != null ? (
+                    <button type="button" className="ad-secondary" onClick={() => setAssigning(si)}>
+                      Assign engineer
+                    </button>
+                  ) : (
+                    ""
+                  ),
+                ]
+              : []),
           ])}
+          empty={filter === "All" ? "No site inspections recorded yet." : "No client bookings are waiting for an engineer."}
         />
       </Panel>
       {scheduling && <ScheduleInspectionDialog db={db} command={command} close={() => setScheduling(false)} />}
+      {assigning && <AssignInspectionEngineerDialog db={db} inspection={assigning} command={command} close={() => setAssigning(null)} />}
     </>
   );
 }
@@ -319,7 +371,7 @@ function PaymentsModule({ db, open, profile, live, command }) {
   );
   return (
     <>
-      <Finance db={db} open={open} profile={profile} action={action} />
+      <Finance db={db} open={open} profile={profile} action={action} statusFilter />
       {recording && <PaymentDialog db={db} command={command} close={() => setRecording(false)} />}
     </>
   );
@@ -505,7 +557,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
         ]);
       break;
     case "Site Inspections":
-      return <SiteInspections db={db} live={live} command={command} />;
+      return <SiteInspections db={db} profile={profile} live={live} command={command} />;
     case "Tasks & Assignments":
       return <TasksAndAssignments db={db} live={live} command={command} />;
     case "Quotations":

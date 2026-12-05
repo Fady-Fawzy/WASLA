@@ -129,7 +129,7 @@ export function engineerView(state, engineerId, today = day()) {
       const proj = state.projects.find((p) => p.id === si.projectId);
       return {
         ...si,
-        projectName: proj?.name ?? `PR-${si.projectId}`,
+        projectName: proj?.name ?? (si.projectId == null ? "No project yet" : `PR-${si.projectId}`),
         location: proj?.location ?? "—",
         conductorName: directory.get(si.condEngineerId)?.name ?? "—",
       };

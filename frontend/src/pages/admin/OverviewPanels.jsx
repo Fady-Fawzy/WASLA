@@ -12,6 +12,7 @@ import {
   Mail,
   PackageSearch,
   ArrowUpRight,
+  ExternalLink,
   PanelsTopLeft,
   SlidersHorizontal,
   Table2,
@@ -19,14 +20,18 @@ import {
 import { formatCalendarParts } from "../../utils/dateFormat";
 import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks } from "./demoData";
 import {
+  PAYMENT_STATUS_FILTERS,
   available,
   can,
   dateText,
+  defaultPaymentFilter,
   isWarehouseStock,
   material,
   money,
   overdue,
+  paymentsWithStatus,
   pending,
+  safeExternalUrl,
   siteName,
   workerAvailabilityLabel,
 } from "./operations";
@@ -440,18 +445,41 @@ const financeTabs = [
 
 /**
  * Payments out to suppliers (recorded by an admin, verified by the supplier) and in from clients
- * (recorded by the client, verified by an admin), on separate tabs.
+ * (recorded by the client, verified by an admin), on separate tabs. With `statusFilter` (the Payments
+ * page) the rows can be narrowed by status; it opens on Pending while anything is waiting.
  */
-export function Finance({ db, open, profile = null, action = null }) {
+export function Finance({ db, open, profile = null, action = null, statusFilter = false }) {
   const tabGroupId = useId();
   // The General Admin sees client payments, the Material Admin supplier payments, the Super Admin both.
   const tabs = financeTabs.filter(([, kind]) => (profile?.paymentKinds ?? ["supplier", "client"]).includes(kind)).map(([label]) => label);
   const [tab, setTab] = useState(tabs[0]);
+  // The status each payment tab was set to; a tab nobody has set follows defaultPaymentFilter.
+  const [chosenStatus, setChosenStatus] = useState({});
   const payments = db.records.filter((r) => r.kind === "payment");
   const clientTab = tab === "Client payments";
-  const rows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
+  const kindRows = payments.filter((r) => (r.paymentKind === "client") === clientTab);
+  const status = statusFilter ? chosenStatus[tab] ?? defaultPaymentFilter(kindRows) : "All";
+  const rows = paymentsWithStatus(kindRows, status);
   const reference = (r) => <OpenLink onClick={() => open("record", r.id)}>{r.fields?.["Transaction reference"] ?? r.id}</OpenLink>;
-  const common = (r) => [money(r.amount), dateText(r.fields?.["Payment date"] ?? r.date), <Badge>{r.status}</Badge>, r.status === "Verified" ? r.reviewer : "—"];
+  const receipt = (r) => {
+    const url = safeExternalUrl(r.validationLink ?? r.fields?.["Validation link"]);
+    return url ? (
+      <a className="ws-external-link" href={url} target="_blank" rel="noopener noreferrer">
+        Open
+        <ExternalLink size={13} aria-hidden="true" />
+      </a>
+    ) : "—";
+  };
+  const common = (r) => [
+    money(r.amount),
+    dateText(r.fields?.["Payment date"] ?? r.date),
+    receipt(r),
+    <Badge>{r.status}</Badge>,
+    r.status === "Verified" ? r.reviewer : "—",
+    r.status === "Pending" ? "—" : dateText(r.verificationDate),
+  ];
+  const commonHeaders = ["Amount", "Payment date", "Validation link", "Status", "Verified by", "Verification date"];
+  const empty = status === "All" ? null : `No ${status.toLowerCase()} ${clientTab ? "client" : "supplier"} payments.`;
   return (
     <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={action}>
       <div className="ad-tabs" role="group" aria-label="Payment kinds">
@@ -461,20 +489,34 @@ export function Finance({ db, open, profile = null, action = null }) {
           </TabButton>
         ))}
       </div>
+      {statusFilter && (
+        <div className="ad-tabs" role="group" aria-label="Payment status">
+          {PAYMENT_STATUS_FILTERS.map((s) => (
+            <TabButton
+              key={s}
+              active={status === s}
+              layoutId={`admin-finance-status-${tabGroupId}`}
+              onClick={() => setChosenStatus((current) => ({ ...current, [tab]: s }))}
+            >
+              {s}
+            </TabButton>
+          ))}
+        </div>
+      )}
       <p className="ad-note">
-        {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
-        {rows.filter((p) => p.status === "Verified").length} verified
+        {kindRows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
+        {kindRows.filter((p) => p.status === "Verified").length} verified
       </p>
       {clientTab ? (
         <DataTable
-          headers={["Payment ref.", "Client", "Project", "Amount", "Payment date", "Status", "Verified by"]}
+          headers={["Payment ref.", "Client", "Project", ...commonHeaders]}
           rowKeys={rows.map((r) => r.id)}
           rows={rows.map((r) => [reference(r), r.who, r.project ? siteName(db, r.project) : "—", ...common(r)])}
-          empty="No client payments recorded yet."
+          empty={empty ?? "No client payments recorded yet."}
         />
       ) : (
         <DataTable
-          headers={["Payment ref.", "Supplier", "Supplier offer", "Linked project", "Recorded by", "Amount", "Payment date", "Status", "Verified by"]}
+          headers={["Payment ref.", "Supplier", "Supplier offer", "Linked project", "Recorded by", ...commonHeaders]}
           rowKeys={rows.map((r) => r.id)}
           rows={rows.map((r) => [
             reference(r),
@@ -484,7 +526,7 @@ export function Finance({ db, open, profile = null, action = null }) {
             r.fields?.["Recorded by"] ?? "—",
             ...common(r),
           ])}
-          empty="No supplier payments recorded yet."
+          empty={empty ?? "No supplier payments recorded yet."}
         />
       )}
     </Panel>

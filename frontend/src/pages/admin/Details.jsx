@@ -7,11 +7,13 @@ import { day, kinds, procurement, tasks as defaultTasks } from "./demoData";
 import {
   actions,
   available,
+  canSeeRecord,
   dateText,
   material,
   money,
   requestMaterialLines,
   resolveDetailTarget,
+  safeExternalUrl,
   siteName,
   stockAt,
   workerAvailabilityLabel,
@@ -182,7 +184,7 @@ function ProjectDetails({ db, p }) {
   );
 }
 
-export function Details({ selection, db, onClose, commit, notice, open, onCreateProject }) {
+export function Details({ selection, db, profile = null, onClose, commit, notice, open, onCreateProject }) {
   const [confirm, setConfirm] = useState(null),
     [error, setError] = useState(""),
     [offer, setOffer] = useState("");
@@ -253,8 +255,8 @@ export function Details({ selection, db, onClose, commit, notice, open, onCreate
     title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
     const fields = { ...r.fields };
     if (fields["Payment date"]) fields["Payment date"] = dateText(fields["Payment date"]);
-    if (/^https?:\/\//i.test(String(fields["Validation link"] ?? ""))) {
-      const linkUrl = fields["Validation link"];
+    const linkUrl = safeExternalUrl(fields["Validation link"]);
+    if (linkUrl) {
       fields["Validation link"] = (
         <a className="ws-external-link" href={linkUrl} target="_blank" rel="noopener noreferrer">
           Open verification record
@@ -275,8 +277,11 @@ export function Details({ selection, db, onClose, commit, notice, open, onCreate
     if (r.transferType) fields["Transfer type"] = r.transferType;
     for (const entry of r.history ?? []) fields[entry.action] = dateText(entry.date) + " · " + entry.by;
     if (r.reviewer) fields["Reviewed by"] = r.reviewer;
+    if (r.kind === "payment" && r.status !== "Pending") fields["Verification date"] = dateText(r.verificationDate);
     if (r.offer) fields["Selected offer"] = r.offer;
-    availableActions = actions(r);
+    // A payment decision is offered only to the admin types that decide that kind of payment
+    // (client payments: General and Super Admin); the server enforces the same.
+    availableActions = profile && !canSeeRecord(profile, r) ? [] : actions(r);
     // Server offers (they carry `offerRef`) are rejected one at a time, so Reject needs a chosen offer.
     rejectsOneOffer = r.kind === "offer" && db.supplierOffers.some((o) => o.requestId === r.who && o.offerRef);
     body = (

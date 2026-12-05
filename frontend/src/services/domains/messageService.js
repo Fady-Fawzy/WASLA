@@ -31,6 +31,20 @@ export async function listThreadsForUser(viewerUserId, options = {}) {
   });
 }
 
+/**
+ * COMM-005: who the signed-in user may start a conversation with, as `{ userId, name, role }`.
+ * For a Client: WASLA administrators and the lead engineers of their own projects.
+ */
+export async function listContacts(options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/messages/contacts", { method: "GET", signal: options.signal }), (dto) => ({ userId: dto.userId, name: dto.name, role: dto.role })),
+    devCall: () => {
+      throw Error("Message contacts in preview mode come from the Client preview workspace.");
+    },
+  });
+}
+
 export async function sendMessage(input, options = {}) {
   const clean = validateMessageInput(input);
   return runDomainOperation({

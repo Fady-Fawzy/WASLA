@@ -5,10 +5,10 @@ import { validateClientPaymentInput, validatePaymentInput } from "../schema/wasl
 import { mapPaymentDto } from "../api/mappers.js";
 import { normalizePage, runDomainOperation } from "./serviceRuntime.js";
 
-export async function listPayments({ kind, supplierId, supplierOfferId, projectId, status, ...options } = {}) {
+export async function listPayments({ kind, supplierId, supplierOfferId, projectId, status, page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/payments", { method: "GET", query: { kind, supplierOfferId, projectId, status }, signal: options.signal }), (dto) => mapPaymentDto(dto)),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/payments", { method: "GET", query: { kind, supplierOfferId, projectId, status, page, pageSize }, signal: options.signal }), (dto) => mapPaymentDto(dto)),
     devCall: (store) => {
       const snap = store.snapshot();
       const offerIdsBySupplier = supplierId

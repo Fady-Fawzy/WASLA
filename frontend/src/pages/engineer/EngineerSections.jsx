@@ -312,7 +312,7 @@ export function Inspections({ data, open }) {
           rowKeys={rows.map((item) => item.id)}
           rows={rows.map((item) => [
             <><OpenLink onClick={() => open("inspections", item.id)}>{item.description}</OpenLink><small>{item.displayRef}</small></>,
-            `${item.projectName ?? `PR-${item.projectId}`}`,
+            item.projectName ?? (item.projectId == null ? "No project yet" : `PR-${item.projectId}`),
             item.location ?? "—",
             dateOf(item.date),
             money(item.estimatedCost),

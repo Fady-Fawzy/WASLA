@@ -48,6 +48,20 @@ export function buildDirectoryMap(snapshot) {
   return map;
 }
 
+/**
+ * Loads every page of a list: `loadPage(page, pageSize)` returns a normalized page, and pages are
+ * requested in turn (100 at a time, the API maximum) until all `total` items are in or a page
+ * comes back empty. Use it where a screen must show the complete history, not the first page.
+ */
+export async function fetchAllPages(loadPage, pageSize = 100) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const result = await loadPage(page, pageSize);
+    items.push(...result.items);
+    if (!result.items.length || items.length >= result.total) return { items, total: items.length, page: 1, pageSize };
+  }
+}
+
 export function normalizePage(payload, mapItem) {
   if (Array.isArray(payload)) {
     return { items: payload.map(mapItem), total: payload.length, page: 1, pageSize: payload.length || 20 };

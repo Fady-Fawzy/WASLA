@@ -239,7 +239,7 @@ export function createClientDemo() {
     },
   ];
 
-  // SiteInspection ALWAYS carries non-null P_ID; WorkRequestSiteInspection links WR_ID -> SI_ID.
+  // Project inspections carry a P_ID; a Client booking has none until WASLA confirms it. WorkRequestSiteInspection links WR_ID -> SI_ID.
   const inspections = [
     {
       id: 14, displayRef: "SI-14", projectId: 101,

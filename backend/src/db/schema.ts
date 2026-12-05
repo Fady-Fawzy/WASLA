@@ -287,11 +287,13 @@ export const siteInspection = dbo.table(
     SIdate: timestamp("SIdate", { precision: 0, mode: "date" }).notNull(), // BD-11
     SIdescription: text("SIdescription").notNull(),
     SInotes: text("SInotes"),
-    SIestimated_cost: numeric("SIestimated_cost", { precision: 18, scale: 2 }).notNull(),
+    SIestimated_cost: numeric("SIestimated_cost", { precision: 18, scale: 2 }), // NULL until an administrator confirms a booking (migration 0005)
     SIstatus: varchar("SIstatus", { length: 50 }).notNull(),
-    Cond_Engineer_ID: integer("Cond_Engineer_ID").notNull(),
-    Assignment_date: date("Assignment_date", { mode: "string" }).notNull(),
-    P_ID: integer("P_ID").notNull(),
+    // A client-booked inspection has no engineer, assignment date or project until an administrator
+    // confirms it (migration 0005_client_inspection_booking).
+    Cond_Engineer_ID: integer("Cond_Engineer_ID"),
+    Assignment_date: date("Assignment_date", { mode: "string" }),
+    P_ID: integer("P_ID"),
   },
   (t) => [
     primaryKey({ name: "PK_SiteInspection", columns: [t.SI_ID] }),

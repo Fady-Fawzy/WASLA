@@ -25,4 +25,6 @@ test("saving uses the current account endpoint and requires its updated account 
   await assert.rejects(update({ ...user, userId: 6 }), /confirm/);
   await assert.rejects(update({ ...user, role: "Worker" }), /confirm/);
   await assert.rejects(update(null));
+  await assert.rejects(updateMyProfile(user, { email: "new@example.com" }, { request: async () => assert.fail("must not call the server") }), /email/);
+  await assert.rejects(updateMyProfile(user, { avatar: null }, { request: async () => assert.fail("must not call the server") }), /photo/);
 });
