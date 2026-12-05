@@ -42,7 +42,7 @@ function PaymentSummaryStrip({ summary, kind, statusFilter, onTogglePending }) {
           icon={Clock}
           value={summary.pendingCount}
           label="Awaiting verification"
-          note={pendingActive ? "Showing pending · click to clear" : `Waiting for ${isClient ? "admin" : "supplier"} · click to filter`}
+          note={pendingActive ? "Showing pending · select to show all" : `Waiting for ${isClient ? "admin" : "supplier"} · select to filter`}
           tone="warning"
           pressed={pendingActive}
           onClick={onTogglePending}

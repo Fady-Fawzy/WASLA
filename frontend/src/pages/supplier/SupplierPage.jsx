@@ -36,7 +36,7 @@ import "./supplier.css";
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
   ["Procurement", [
-    ["requests", "Company Requests", "/requests", PackageSearch],
+    ["requests", "Material requests", "/requests", PackageSearch],
     ["offers", "My Offers", "/offers", FileCheck2],
     ["payments", "Payments", "/payments", Coins],
   ]],

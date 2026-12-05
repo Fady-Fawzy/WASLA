@@ -149,7 +149,7 @@ export function Badge({ children, stamp = false }) {
   // Work under way is blue, so it never looks the same as work that is finished (green).
   const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock"].includes(children)
     ? "red"
-    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low"].includes(children)
+    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting your decision"].includes(children)
       ? "amber"
       : ["In progress", "Assigned"].includes(children)
         ? "info"
@@ -622,15 +622,27 @@ export function CellLines({ lines }) {
   );
 }
 
-/** A deadline-type date in a table cell, with how soon it is underneath when it is near
-    ("in 3 days"); the last couple of days are toned as a warning. Past dates show plainly. */
-export function DueDate({ value }) {
+/** A deadline-type date, with how soon it is underneath when it is near ("in 3 days"); the last couple of
+    days are toned as a warning. A date already gone on something still open says so in the danger tone
+    ("Overdue · 2 days"); `done` shows the date plainly, and `pastLabel` names a lapse ("Expired"). */
+export function DueDate({ value, done = false, pastLabel = "Overdue" }) {
   const today = localIsoDate();
+  if (done || !value) return formatDate(value);
+  const days = daysBetweenIsoDates(today, value);
+  if (days < 0) {
+    const late = -days;
+    return (
+      <>
+        {formatDate(value)}
+        <small className="ws-due" data-late>{pastLabel} · {late === 1 ? "1 day" : `${late} days`}</small>
+      </>
+    );
+  }
   const soon = upcomingDayText(value, today);
   return (
     <>
       {formatDate(value)}
-      {soon && <small className="ws-due" data-near={daysBetweenIsoDates(today, value) <= 2 || undefined}>{soon}</small>}
+      {soon && <small className="ws-due" data-near={days <= 2 || undefined}>{soon}</small>}
     </>
   );
 }
@@ -1013,8 +1025,11 @@ function drawerSide(el) {
 }
 
 // Exit animation for drawers and modals: transform and opacity only, so it runs on the compositor.
-// A drawer slides all the way out past its own edge in one continuous, accelerating motion (no early
-// fade that leaves an invisible panel sitting on the page); a modal sinks and fades.
+// Closed with a button, Escape or a tap outside, a drawer leaves the way it came in, mirrored: a short
+// move toward its edge while it fades, together with the backdrop. Sending a 500px panel across the
+// whole screen in a quarter of a second made any dropped frame show as a jump. Swiped away, it keeps
+// going under the finger all the way out. A modal sinks and fades.
+const DRAWER_EXIT_SHIFT = 40;
 function playDialogExit(el, fromX = 0) {
   if (prefersReducedMotion() || typeof el.animate !== "function") return null;
   const isDrawer = el.classList.contains("ad-drawer");
@@ -1030,18 +1045,24 @@ function playDialogExit(el, fromX = 0) {
       ? window.innerWidth - (rect.left - fromX) + 48
       : rect.right - fromX + 48
     : 0;
-  const frames = isDrawer
+  const swiped = isDrawer && fromX !== 0;
+  const frames = swiped
     ? [
         { transform: `translate3d(${fromX}px, 0, 0)` },
         { transform: `translate3d(${side * distance}px, 0, 0)` },
       ]
-    : [
+    : isDrawer
+      ? [
+          { transform: "translate3d(0, 0, 0)", opacity: 1 },
+          { transform: `translate3d(${side * DRAWER_EXIT_SHIFT}px, 0, 0)`, opacity: 0 },
+        ]
+      : [
         { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
         { transform: "translate3d(0, 8px, 0) scale(0.98)", opacity: 0 },
       ];
   // A swipe already carries the panel part of the way, so it finishes in proportionally less time.
-  const remaining = isDrawer ? Math.max(0.4, 1 - Math.abs(fromX) / distance) : 1;
-  const duration = isDrawer ? 250 * remaining : DURATION.fast * 1000;
+  const remaining = swiped ? Math.max(0.4, 1 - Math.abs(fromX) / distance) : 1;
+  const duration = swiped ? 250 * remaining : isDrawer ? DURATION.base * 1000 : DURATION.fast * 1000;
   const timing = {
     duration,
     // Accelerate out: leaves from where it is at once, then picks up speed to get out of the way.

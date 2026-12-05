@@ -261,8 +261,8 @@ function RecordRows({ section, open, rows, data, empty }) {
       ["Quotation", (r) => <><OpenLink onClick={() => open("quotes", r.id)}>{r.displayRef}</OpenLink><small>{requestLabel(r.workRequestId)}</small></>],
       ["Summary", (r) => r.summary ?? "—"],
       ["Proposed total", (r) => money(r.proposedTotalAmount)],
-      ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} /> : dateOf(r.validUntilDate)],
-      ["Decision", badge],
+      ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} pastLabel="Expired" /> : dateOf(r.validUntilDate)],
+      ["Decision", (r) => <Badge>{r.decisionStatus === "Pending" ? "Awaiting your decision" : r.decisionStatus}</Badge>],
       ["Compare", (r) => (lookups.quotesPerRequest.get(r.workRequestId) ?? 0) > 1
         ? <OpenLink onClick={() => open("compare", r.workRequestId)}>Compare options</OpenLink>
         : "—"],
@@ -439,7 +439,7 @@ export function Messages({ data, open, apply }) {
   return (
     <>
       <header className="cl-page-title">
-        <div><h1>Messages</h1><p>Direct messages grouped by WASLA contact. Every message requires a subject.</p></div>
+        <div><h1>Messages</h1><p>Your conversations, grouped by person. Add a short subject to each message.</p></div>
         <div className="cl-actions">
           {support && <Button secondary onClick={() => open("newMessageForm", undefined, "Support request", { recipientId: support.userId })}>Contact support</Button>}
           {data.recipients.length > 0 && (

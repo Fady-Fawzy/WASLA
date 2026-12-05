@@ -49,7 +49,7 @@ function TaskSummaryStrip({ summary, filter, onToggleFilter }) {
           icon={OctagonAlert}
           value={summary.overdueTasks}
           label="Overdue tasks"
-          note={overdueActive ? "Showing overdue tasks · click to clear" : "Past deadline · click to filter"}
+          note={overdueActive ? "Showing overdue tasks · select to show all" : "Past deadline · select to filter"}
           tone="danger"
           pressed={overdueActive}
           onClick={() => onToggleFilter("Overdue")}
@@ -62,7 +62,7 @@ function TaskSummaryStrip({ summary, filter, onToggleFilter }) {
           icon={UserX}
           value={summary.unassignedTasks}
           label="Unassigned tasks"
-          note={unassignedActive ? "Showing unassigned · click to clear" : "Needs worker · click to filter"}
+          note={unassignedActive ? "Showing unassigned · select to show all" : "Needs worker · select to filter"}
           tone="warning"
           pressed={unassignedActive}
           onClick={() => onToggleFilter("Unassigned")}

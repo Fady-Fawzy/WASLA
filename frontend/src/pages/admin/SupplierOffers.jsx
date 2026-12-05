@@ -45,7 +45,7 @@ function OfferSummaryStrip({ summary, statusFilter, onTogglePending }) {
           icon={Clock}
           value={summary.pendingOffers}
           label="Awaiting review"
-          note={pendingActive ? "Showing pending offers · click to clear" : "Ready for evaluation · click to filter"}
+          note={pendingActive ? "Showing pending offers · select to show all" : "Ready for evaluation · select to filter"}
           tone="warning"
           pressed={pendingActive}
           onClick={onTogglePending}

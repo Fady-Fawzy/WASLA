@@ -38,7 +38,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           <span>{account.displayRef} · Approved vendor</span>
           <h1>Welcome, {account.name}</h1>
           <p>
-            Review open WASLA company material requests and target unit pricing, submit multi-line offers, and track verified supplier payments.
+            See what WASLA needs and the price it is aiming for, send your offer, and follow your payments.
           </p>
           <div className="ws-portal-actions-row">
             <button
@@ -90,7 +90,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           extra={<Link className="sp-text-link" to={pathFor("requests")}>All requests <ArrowRight size={15} aria-hidden="true" /></Link>}
         >
           <DataTable
-            headers={["Request", "Receiving warehouse", "Materials & Target price", "Closing date", "Action"]}
+            headers={["Request", "Receiving warehouse", "Materials & target price", "Closing date", "Action"]}
             rowKeys={openRequests.map((r) => r.id)}
             rows={openRequests.map(openRequestRow)}
             settle={{
@@ -147,13 +147,13 @@ export function CompanyRequests({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Company Requests</h1>
-          <p>Open WASLA procurement requests and target unit prices per material. Specify your supplied quantities when submitting an offer.</p>
+          <h1>Material requests</h1>
+          <p>Materials WASLA is buying, with its target price for each. Send an offer with the quantities you can supply.</p>
         </div>
       </header>
       <Panel title="Company material requests" icon={PackageSearch}>
         <DataTable
-          headers={["Request", "Receiving warehouse", "Materials & Target unit price", "Issued", "Closing", "Status", "Action"]}
+          headers={["Request", "Receiving warehouse", "Materials & target unit price", "Issued", "Closing", "Status", "Action"]}
           rowKeys={data.companyRequests.map((r) => r.id)}
           rows={data.companyRequests.map((r) => [
             <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
@@ -181,7 +181,7 @@ export function Offers({ data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>My Offers</h1>
-          <p>Submitted material supply quotations. Offer acceptance decisions are finalized by WASLA Administration.</p>
+          <p>The offers you’ve sent. WASLA Administration accepts or declines each one.</p>
         </div>
         {openRequests.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("offerForm", openRequests[0].id)}>
@@ -279,7 +279,7 @@ export function Messages({ data, apply, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Messages</h1>
-          <p>Direct messages with WASLA Procurement and Finance Administrators. Every message requires a subject.</p>
+          <p>Your conversations with WASLA procurement and finance. Add a short subject to each message.</p>
         </div>
         {data.recipients.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
@@ -317,7 +317,7 @@ export function Complaints({ data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Complaints</h1>
-          <p>Submit formal vendor complaints directly to WASLA Administration and track status.</p>
+          <p>Raise a problem with WASLA Administration and follow it until it’s resolved.</p>
         </div>
         <button type="button" className="ad-primary" onClick={() => open("complaintForm")}>
           <Plus size={18} aria-hidden="true" /> Submit complaint

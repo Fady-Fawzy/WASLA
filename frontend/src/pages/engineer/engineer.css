@@ -512,9 +512,16 @@
 
 .en-stock-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--progress-fill);
+  /* Full width, slid in from the start edge: a transform the compositor runs alone (width re-lays out the row). */
+  transform: translateX(calc(var(--fill, 0) * 1% - 100%));
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+:dir(rtl) .en-stock-fill {
+  transform: translateX(calc(100% - var(--fill, 0) * 1%));
 }
 
 .en-stock-fill[data-health="low"] {

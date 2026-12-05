@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useId, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, DueDate, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -551,7 +551,7 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           "Project status": contextProject?.status ?? "—",
           "Your scope": task.scopeRole,
           "Start date": dateOf(task.startDate),
-          "Deadline date": dateOf(task.deadlineDate),
+          "Deadline date": <DueDate value={task.deadlineDate} done={task.status === "Completed"} />,
           "Assigned crew": task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
         }}
       />

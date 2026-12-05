@@ -1,14 +1,23 @@
 // This file renders the schema-aligned Worker overview, single assigned task, messages and account screens.
 import { useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
-import { formatDate, formatDueDate } from "../../utils/dateFormat";
+import { daysBetweenIsoDates, formatDate, formatDueDate, localIsoDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
 
 const dateOf = (value) => formatDate(value);
+
+/** Days until the task is due, or how many days late it is, as a number the tile can count. */
+function deadlineKpi(task) {
+  if (!task?.deadlineDate || task.taskStatus === "Completed") return ["Days to deadline", "—", CalendarClock, "tasks"];
+  const days = daysBetweenIsoDates(localIsoDate(), task.deadlineDate);
+  return days < 0
+    ? ["Days overdue", -days, CalendarClock, "tasks", "late"]
+    : ["Days to deadline", days, CalendarClock, "tasks"];
+}
 
 export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const task = data.assignedTask;
@@ -18,7 +27,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const kpis = [
     ["Assigned task", task ? task.displayRef : "Unassigned", ListChecks, "tasks"],
     ["Task status", task ? task.taskStatus : "Available", CheckCircle2, "tasks"],
-    ["Project status", project ? project.status : "—", ListChecks, "tasks"],
+    deadlineKpi(task),
     ["Supervisor threads", data.conversations.length, Mail, "messages"],
   ];
 
@@ -30,7 +39,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           <span>{account.displayRef} · Field execution</span>
           <h1>Welcome, {account.name}</h1>
           <p>
-            View your assigned construction task, review project and supervisor context, and communicate directly with your Task Supervisor.
+            Your task, where it is and when it’s due. Message your supervisor if anything blocks the work.
           </p>
           {task && !operational && (
             <p className="wk-briefing-note">
@@ -73,10 +82,10 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
       </section>
 
       <div className="ws-portal-kpis" aria-label="Worker assignment summary">
-        {kpis.map(([label, value, Icon, target]) => (
-          <Link key={label} to={pathFor(target)}>
+        {kpis.map(([label, value, Icon, target, tone]) => (
+          <Link key={label} to={pathFor(target)} data-tone={tone}>
             <span className="ws-portal-kpi-icon"><Icon size={20} aria-hidden="true" /></span>
-            <strong>{typeof value === "number" ? <AnimatedNumber value={value} /> : value}</strong>
+            <strong data-text={typeof value === "number" ? undefined : ""}>{typeof value === "number" ? <AnimatedNumber value={value} /> : value}</strong>
             <span>{label}</span>
           </Link>
         ))}
@@ -84,9 +93,9 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
 
       <div className="wk-overview-grid">
         <Panel
-          title="My single active assignment"
+          title="Your task"
           className="wk-attention"
-          extra={<Link className="wk-text-link" to={pathFor("tasks")}>Task workspace <ArrowRight size={15} aria-hidden="true" /></Link>}
+          extra={<Link className="wk-text-link" to={pathFor("tasks")}>Open task <ArrowRight size={15} aria-hidden="true" /></Link>}
         >
           {task ? (
             <div className="ws-portal-panel-body">
@@ -100,7 +109,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
                   "Task supervisor": task.supervisorName,
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),
-                  "Deadline date": dateOf(task.deadlineDate),
+                  "Deadline date": <DueDate value={task.deadlineDate} done={task.taskStatus === "Completed"} />,
                 }}
               />
               {data.recipients.length > 0 && <OpenLink onClick={() => open("newMessageForm", undefined, true)}>Message supervisor about {task.displayRef}</OpenLink>}
@@ -166,7 +175,7 @@ export function Tasks({ account, data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>My Assigned Task</h1>
-          <p>Each worker holds at most one active task assignment at a time. Official task status is finalized by your Task Supervisor.</p>
+          <p>The task you’re working on now. Your supervisor marks it complete once it’s checked.</p>
         </div>
         {data.recipients.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
@@ -220,7 +229,7 @@ export function UnsupportedUpdatesNotice({ pathFor }) {
       <Panel title="Section unavailable">
         <div className="ws-portal-panel-body">
           <p className="wk-readonly-note">
-            Progress notes and site blockers should be communicated directly to your assigned Task Supervisor or Main Engineer using Messages.
+            Tell your supervisor or the project’s main engineer about progress or anything blocking the work, in Messages.
           </p>
           <div className="ws-portal-actions-row">
             <Link className="ad-primary" to={pathFor("messages")}>Open supervisor messages</Link>
@@ -242,7 +251,7 @@ export function Messages({ data, apply, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Messages</h1>
-          <p>Direct messages with your assigned Task Supervisor and Project Main Engineer. Every message requires a subject.</p>
+          <p>Your conversations with your supervisor and the project’s main engineer. Add a short subject to each message.</p>
         </div>
         {data.recipients.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>

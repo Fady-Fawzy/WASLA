@@ -49,7 +49,7 @@ function InspectionSummaryStrip({ summary, statusFilter, onToggleScheduled }) {
           icon={CalendarDays}
           value={summary.scheduledCount}
           label="Scheduled visits"
-          note={scheduledActive ? "Showing scheduled · click to clear" : "Upcoming audits · click to filter"}
+          note={scheduledActive ? "Showing scheduled · select to show all" : "Upcoming audits · select to filter"}
           tone="warning"
           pressed={scheduledActive}
           onClick={onToggleScheduled}

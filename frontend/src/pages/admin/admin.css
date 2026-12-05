@@ -445,7 +445,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
 .ad-review-row {
   display: grid;
   grid-template-columns:
-    minmax(130px, 1.1fr) minmax(95px, 1.2fr) minmax(84px, 0.65fr) minmax(57px, 0.45fr)
+    minmax(180px, 2.3fr) minmax(95px, 1fr) minmax(84px, 0.65fr) minmax(57px, 0.4fr)
     auto;
   gap: 12px;
   align-items: center;
@@ -1048,8 +1048,7 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   }
 }
 .ad-app dialog::backdrop {
-  background: rgb(37 45 48 / 18%);
-  backdrop-filter: blur(3px);
+  background: rgb(23 29 32 / 30%);
 }
 .ad-drawer {
   margin: 0;
@@ -2051,8 +2050,7 @@ body:has(.ad-app),
     z-index: 12;
     padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--surface) 96%, transparent);
-    backdrop-filter: blur(12px);
+    background: var(--surface);
     box-shadow: 0 -4px 20px rgb(23 31 39 / 8%);
   }
   .ad-app .ws-phone-nav :is(a, button) {
@@ -2679,10 +2677,16 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 
 .ad-pstock-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--progress-fill);
-  transition: width var(--dur-base) ease;
+  /* Full width, slid in from the start edge: a transform the compositor runs alone (width re-lays out the row). */
+  transform: translateX(calc(var(--fill, 0) * 1% - 100%));
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+:dir(rtl) .ad-pstock-fill {
+  transform: translateX(calc(100% - var(--fill, 0) * 1%));
 }
 
 .ad-pstock-fill[data-health="low"] {

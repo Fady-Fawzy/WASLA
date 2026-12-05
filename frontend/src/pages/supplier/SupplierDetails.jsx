@@ -349,7 +349,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     "Requested by": record.adminName,
                   }}
                 />
-                <h3>Materials & Target unit pricing</h3>
+                <h3>Materials & target unit prices</h3>
                 <DataTable
                   headers={["Material", "Code", "Unit", "Target unit price"]}
                   rowKeys={record.items.map((i) => i.materialCode)}

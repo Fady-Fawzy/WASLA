@@ -1,7 +1,7 @@
 // This file renders Worker task inspection details and direct supervisor message composition.
 import { useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DetailText, Dialog, DrawerSummary, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DetailText, Dialog, DrawerSummary, DueDate, Facts, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
@@ -103,7 +103,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                   "Main engineer": task.mainEngineerName,
                   "Assigned on": dateOf(task.assignmentDate),
                   "Start date": dateOf(task.startDate),
-                  Deadline: dateOf(task.deadlineDate),
+                  Deadline: <DueDate value={task.deadlineDate} done={task.taskStatus === "Completed"} />,
                 }}
               />
               <DetailText title="Task description" className="wk-task-notes">{task.description || "No task description provided."}</DetailText>
@@ -122,7 +122,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                 </div>
               )}
               <p className="wk-muted-note">
-                Only your assigned Task Supervisor or Main Engineer can mark this task Completed after inspection.
+                Your supervisor or the project’s main engineer marks this task complete after checking it.
               </p>
             </>
           )}

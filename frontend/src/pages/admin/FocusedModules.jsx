@@ -72,7 +72,7 @@ export function CompanyRequests({ db, open, live = false, command }) {
             r.warehouse ?? "Central warehouse",
             <CellLines lines={r.lines} />,
             dateText(r.date),
-            !r.closingDate ? "—" : r.status === "Open" ? <DueDate value={r.closingDate} /> : dateText(r.closingDate),
+            !r.closingDate ? "—" : r.status === "Open" ? <DueDate value={r.closingDate} pastLabel="Closed" /> : dateText(r.closingDate),
             <Badge>{r.status}</Badge>,
           ])}
         />
