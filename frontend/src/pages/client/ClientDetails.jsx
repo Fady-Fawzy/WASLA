@@ -2,13 +2,18 @@
 import { useId, useState } from "react";
 import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { formatDate, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
+import { formatDate, formatDateTime, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { Conversation } from "./ClientSections";
 import QuotationNextStep from "../../components/QuotationNextStep";
-import { clientPolicy } from "./clientState";
+import { bookableRequests, clientPolicy } from "./clientState";
 
 const dateOf = (date) => formatDate(date);
+// Site visits have a time of day; the other dates here are calendar days.
+const visitOf = (date) => formatDateTime(date);
+const isOpenVisit = (inspection) => ["Requested", "Scheduled"].includes(inspection.status);
+// The earliest value a datetime-local input accepts: the next minute, in the browser's time zone.
+const soonest = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000 + 60_000).toISOString().slice(0, 16);
 const nameOf = (choices, id, key = "title") => choices.find((item) => item.id === id)?.[key] ?? "—";
 
 const forms = {
@@ -16,6 +21,8 @@ const forms = {
   paymentForm: { title: "Record payment", action: "payment", submit: "Review payment", confirm: "Confirm payment record", success: "Payment recorded. WASLA Administration will verify it." },
   complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", success: "Complaint submitted." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
+  inspectionForm: { title: "Book site inspection", action: "bookInspection", submit: "Review booking", confirm: "Confirm inspection booking", success: "Inspection requested. WASLA Administration will assign an engineer and confirm the visit." },
+  rescheduleForm: { title: "Reschedule site inspection", action: "rescheduleInspection", submit: "Save new time", success: "Inspection rescheduled." },
 };
 
 function Confirmation({ title, close, submit, busy = false, children }) {
@@ -32,7 +39,7 @@ function Confirmation({ title, close, submit, busy = false, children }) {
   );
 }
 
-function RecordForm({ kind, record, data, apply, close, subject }) {
+function RecordForm({ kind, record, data, apply, close, subject, preset }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +47,9 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
   const config = forms[kind];
   const editing = kind === "requestForm" && Boolean(record);
   const title = editing ? "Edit work request" : config.title;
+  // Only Approved requests with no open booking can be booked (the server enforces the same rule).
+  const bookable = bookableRequests(data.requests, data.inspections);
+  const cannotBook = kind === "inspectionForm" && !bookable.length;
 
   async function submit(command) {
     if (submitting) return;
@@ -109,6 +119,37 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
             <label>Complaint details<textarea name="body" required rows={4} maxLength={2000} /></label>
           </>
         )}
+        {kind === "inspectionForm" && (
+          <>
+            {cannotBook ? (
+              <p className="ad-empty">
+                Site inspections can be booked only after WASLA approves the work request. You have no approved work request
+                without a booking right now; you can book one as soon as WASLA approves a request.
+              </p>
+            ) : (
+              <>
+                <label>
+                  Work request
+                  <Select
+                    name="workRequestId"
+                    label="Work request"
+                    required
+                    options={bookable.map((request) => ({ value: request.id, label: `${request.displayRef} · ${request.title}` }))}
+                  />
+                </label>
+                <label>Preferred date and time<input name="date" type="datetime-local" required min={soonest()} /></label>
+                <label>What should be inspected<textarea name="description" required rows={4} maxLength={2000} /></label>
+                <p className="cl-muted">Only work requests WASLA has approved are listed. WASLA Administration assigns an engineer and confirms the visit. You can change the time until it is done.</p>
+              </>
+            )}
+          </>
+        )}
+        {kind === "rescheduleForm" && record && (
+          <>
+            <Facts values={{ Inspection: record.displayRef, Description: record.description, "Current time": visitOf(record.date), Status: record.status }} />
+            <label>New date and time<input name="date" type="datetime-local" required min={soonest()} /></label>
+          </>
+        )}
         {kind === "newMessageForm" && (
           <>
             <label>
@@ -117,7 +158,7 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
                 name="recipientId"
                 label="Recipient"
                 required
-                defaultValue={data.recipients[0]?.userId ?? ""}
+                defaultValue={preset?.recipientId ?? data.recipients[0]?.userId ?? ""}
                 options={data.recipients.map((person) => ({
                   value: person.userId,
                   label: `${person.name} · ${person.role}`,
@@ -130,7 +171,7 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
         )}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="cl-actions">
-          <button type="submit" className="ad-primary" disabled={submitting}>
+          <button type="submit" className="ad-primary" disabled={submitting || cannotBook}>
             {submitting ? "Saving…" : editing ? "Save changes" : config.submit}
           </button>
         </div>
@@ -199,6 +240,7 @@ function ProjectDetail({ record, account, data, open }) {
               Project: record.displayRef,
               Client: account.name,
               Location: record.location,
+              Status: record.status,
               "Approved budget": money(record.approvedBudget),
               "Main engineer": record.engineerName ?? "—",
               "Leader assigned": dateOf(record.assignmentDate),
@@ -213,9 +255,9 @@ function ProjectDetail({ record, account, data, open }) {
 
       {tab === "Tasks" && (
         <DataTable
-          headers={["Task", "Supervisor", "Status", "Deadline"]}
+          headers={["Task", "Supervisor", "Status", "Start date", "Deadline"]}
           rowKeys={tasks.map((t) => t.id)}
-          rows={tasks.map((task) => [task.name, task.supervisorName ?? "—", <Badge>{task.status}</Badge>, dateOf(task.deadlineDate)])}
+          rows={tasks.map((task) => [task.name, task.supervisorName ?? "—", <Badge>{task.status}</Badge>, dateOf(task.startDate), dateOf(task.deadlineDate)])}
           empty="No tasks recorded for this project."
         />
       )}
@@ -302,17 +344,26 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
         <Facts
           values={{
             Reference: record.displayRef,
-            Project: nameOf(data.projects, record.projectId, "name"),
+            Project: record.projectId == null ? "Not linked to a project yet" : nameOf(data.projects, record.projectId, "name"),
             "Linked work requests": linkedWr,
-            "Conducting engineer": record.engineerName ?? "—",
-            "Scheduled date": dateOf(record.date),
-            "Assigned on": dateOf(record.assignmentDate),
+            "Conducting engineer": record.engineerName ?? "Unassigned",
+            "Scheduled date": visitOf(record.date),
+            "Assigned on": record.assignmentDate ? dateOf(record.assignmentDate) : "—",
             "Estimated cost": money(record.estimatedCost),
           }}
         />
         <DetailText title="Description">{record.description}</DetailText>
         {record.notes && <DetailText title="Inspection notes">{record.notes}</DetailText>}
-        <p className="cl-muted">Site inspections are linked to an approved project and managed by WASLA Administration and Engineering.</p>
+        {isOpenVisit(record) && (
+          <div className="cl-actions">
+            <button type="button" className="ad-primary" onClick={() => open("rescheduleForm", record.id)}>Reschedule</button>
+          </div>
+        )}
+        <p className="cl-muted">
+          {record.status === "Requested"
+            ? "WASLA Administration will assign an engineer and an estimated cost, then confirm the visit."
+            : "Site inspections are managed by WASLA Administration and Engineering."}
+        </p>
       </>
     );
   }
@@ -375,7 +426,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const { kind, id } = overlay;
-  const formRecords = { requestForm: "requests" };
+  const formRecords = { requestForm: "requests", rescheduleForm: "inspections" };
   const collectionMap = {
     requests: data.requests,
     inspections: data.inspections,
@@ -390,7 +441,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
     : collectionMap[kind]?.find((item) => item.id === id);
 
   if (forms[kind] && (!id || record)) {
-    return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} subject={overlay.subject?.slice(0, FIELD_LIMITS.Msubject)} />;
+    return <RecordForm kind={kind} record={record} data={data} apply={apply} close={close} subject={overlay.subject?.slice(0, FIELD_LIMITS.Msubject)} preset={overlay.preset} />;
   }
 
   if (kind === "compare") {
@@ -429,7 +480,10 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
                       </div>
                       <p className="cl-compare-summary">{quote.summary ?? "No scope summary provided."}</p>
                       <div className="cl-compare-foot">
-                        <span>Valid until {quote.decisionStatus === "Pending" ? formatDueDate(quote.validUntilDate) : dateOf(quote.validUntilDate)}</span>
+                        <span>
+                          Issued {dateOf(quote.issueDate)} · Valid until {quote.decisionStatus === "Pending" ? formatDueDate(quote.validUntilDate) : dateOf(quote.validUntilDate)}
+                          {quote.decisionStatus === "Pending" && quote.isExpired && <> · <strong>Expired</strong></>}
+                        </span>
                         <div className="cl-compare-actions">
                           <button type="button" className="ad-secondary" onClick={() => open("quotes", quote.id)}>
                             Details

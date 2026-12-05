@@ -4,6 +4,7 @@ import {
   Building2,
   CheckCircle2,
   CircleDollarSign,
+  ExternalLink,
   Clock,
   Layers,
   Receipt,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { Badge, OpenLink, Select } from "../../components/DashboardUI";
 import { Cell, ExpandAllButton, GroupCard, GroupTable, SummaryStat, SummaryStrip } from "../../components/GroupedCards";
-import { can, dateText, money } from "./operations";
+import { can, dateText, defaultPaymentFilter, money, PAYMENT_STATUS_FILTERS } from "./operations";
 import {
   buildPaymentGroups,
   filterAndSortPaymentGroups,
@@ -119,52 +120,39 @@ function PaymentGroupCard({ group, expanded, onToggle, open, canOpenProject }) {
         )}
       </div>
 
-      {isClient ? (
-        <GroupTable
-          label={`Payments for ${group.title}`}
-          headers={["Payment ref.", "Client", ["Amount", true], "Payment date", "Status", "Verified by"]}
-        >
-          {group.payments.map((p) => (
-            <tr key={p.id} role="row" data-match={matchedSet.has(p.id) || undefined}>
-              <Cell label="Payment ref.">
-                <OpenLink onClick={() => open("record", p.id)}>{p.txRef}</OpenLink>
-              </Cell>
-              <Cell label="Client">{p.who || "—"}</Cell>
-              <Cell label="Amount" numeric><strong>{money(p.amount)}</strong></Cell>
-              <Cell label="Payment date" role="date">{dateText(p.date)}</Cell>
-              <Cell label="Status" role="status"><Badge>{p.status}</Badge></Cell>
-              <Cell label="Verified by">{p.reviewer}</Cell>
-            </tr>
-          ))}
-        </GroupTable>
-      ) : (
-        <GroupTable
-          label={`Payments to ${group.title}`}
-          headers={["Payment ref.", "Supplier offer", "Linked project", "Recorded by", ["Amount", true], "Payment date", "Status", "Verified by"]}
-        >
-          {group.payments.map((p) => (
-            <tr key={p.id} role="row" data-match={matchedSet.has(p.id) || undefined}>
-              <Cell label="Payment ref.">
-                <OpenLink onClick={() => open("record", p.id)}>{p.txRef}</OpenLink>
-              </Cell>
-              <Cell label="Supplier offer">{p.offerRef || "—"}</Cell>
-              <Cell label="Linked project">{p.projectName || "Not linked"}</Cell>
-              <Cell label="Recorded by">{p.recordedBy || "—"}</Cell>
-              <Cell label="Amount" numeric><strong>{money(p.amount)}</strong></Cell>
-              <Cell label="Payment date" role="date">{dateText(p.date)}</Cell>
-              <Cell label="Status" role="status"><Badge>{p.status}</Badge></Cell>
-              <Cell label="Verified by">{p.reviewer}</Cell>
-            </tr>
-          ))}
-        </GroupTable>
-      )}
+      <GroupTable
+        label={isClient ? `Payments for ${group.title}` : `Payments to ${group.title}`}
+        headers={["Payment ref.", ...(isClient ? ["Client"] : ["Supplier offer", "Linked project", "Recorded by"]), ["Amount", true], "Payment date", "Validation link", "Status", "Verified by", "Verification date"]}
+      >
+        {group.payments.map((p) => (
+          <tr key={p.id} role="row" data-match={matchedSet.has(p.id) || undefined}>
+            <Cell label="Payment ref."><OpenLink onClick={() => open("record", p.id)}>{p.txRef}</OpenLink></Cell>
+            {isClient ? <Cell label="Client">{p.who || "—"}</Cell> : (
+              <>
+                <Cell label="Supplier offer">{p.offerRef || "—"}</Cell>
+                <Cell label="Linked project">{p.projectName || "Not linked"}</Cell>
+                <Cell label="Recorded by">{p.recordedBy || "—"}</Cell>
+              </>
+            )}
+            <Cell label="Amount" numeric><strong>{money(p.amount)}</strong></Cell>
+            <Cell label="Payment date" role="date">{dateText(p.date)}</Cell>
+            <Cell label="Validation link">{p.validationLink ? (
+              <a className="ws-external-link" href={p.validationLink} target="_blank" rel="noopener noreferrer">
+                Open <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            ) : "—"}</Cell>
+            <Cell label="Status" role="status"><Badge>{p.status}</Badge></Cell>
+            <Cell label="Verified by">{p.reviewer}</Cell>
+            <Cell label="Verification date" role="date">{dateText(p.verificationDate)}</Cell>
+          </tr>
+        ))}
+      </GroupTable>
     </GroupCard>
   );
 }
 
-export default function PaymentsGrouped({ db, rows, kind, open, profile, showSummary = false }) {
+export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenStatus, onStatusChange, showSummary = false }) {
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All statuses");
   const [sortBy, setSortBy] = useState("Pending first");
   const [expandedKeys, setExpandedKeys] = useState(() => new Set());
 
@@ -175,9 +163,10 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, showSum
 
   const statusOptions = useMemo(() => {
     const unique = [...new Set(groups.flatMap((g) => g.payments.map((p) => p.status)).filter(Boolean))];
-    return ["All statuses", ...unique];
+    return ["All statuses", ...new Set([...PAYMENT_STATUS_FILTERS.slice(1), ...unique])];
   }, [groups]);
 
+  const statusFilter = chosenStatus ?? (showSummary && defaultPaymentFilter(rows) === "Pending" ? "Pending" : "All statuses");
   const activeStatus = statusOptions.includes(statusFilter) ? statusFilter : "All statuses";
 
   const visibleGroups = useMemo(
@@ -221,7 +210,7 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, showSum
 
   function clearFilters() {
     setQuery("");
-    setStatusFilter("All statuses");
+    onStatusChange("All statuses");
     setSortBy("Pending first");
   }
 
@@ -236,7 +225,7 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, showSum
             kind={kind}
             statusFilter={activeStatus}
             onTogglePending={() =>
-              setStatusFilter((curr) => (curr === "Pending" ? "All statuses" : "Pending"))
+              onStatusChange(activeStatus === "Pending" ? "All statuses" : "Pending")
             }
           />
         </div>
@@ -258,7 +247,7 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, showSum
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
         />
-        <Select label="Filter payment status" value={activeStatus} onChange={setStatusFilter} options={statusOptions} />
+        <Select label="Filter payment status" value={activeStatus} onChange={onStatusChange} options={statusOptions} />
         <Select label="Sort payment groups" value={sortBy} onChange={setSortBy} options={SORT_OPTIONS} />
         {visibleGroups.length > 1 && (
           <ExpandAllButton allExpanded={allExpanded} onClick={toggleAll} />

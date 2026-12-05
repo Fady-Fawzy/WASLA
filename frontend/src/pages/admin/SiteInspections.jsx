@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { Badge, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { Cell, ExpandAllButton, GroupCard, GroupTable, SummaryStat, SummaryStrip } from "../../components/GroupedCards";
-import { ScheduleInspectionDialog } from "./AdminForms";
+import { formatDateTime } from "../../utils/dateFormat";
+import { AssignInspectionEngineerDialog, ScheduleInspectionDialog } from "./AdminForms";
 import { can, dateText, money } from "./operations";
 import {
   buildProjectInspectionGroups,
@@ -66,8 +67,9 @@ function InspectionSummaryStrip({ summary, statusFilter, onToggleScheduled }) {
   );
 }
 
-function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProject }) {
+function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProject, onAssign }) {
   const matchedSet = useMemo(() => new Set(group.matchedIds ?? []), [group.matchedIds]);
+  const dateHeading = group.inspections.some((si) => si.status === "Requested") ? "Preferred / scheduled" : "Scheduled";
   const metaText = [group.location, group.engineer].filter(Boolean).join(" · ");
   const headerTone = !group.hasInspections ? "empty" : group.scheduledCount > 0 ? "low" : "healthy";
 
@@ -111,7 +113,7 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
             </span>
           )}
           {group.nextVisitDate && <span className="ad-wh-capacity-tag">Next {dateText(group.nextVisitDate)}</span>}
-          {group.hasInspections && <span className="ad-so-price-pill">{money(group.totalEstimatedCost)}</span>}
+          {group.inspections.some((si) => si.estimatedCost != null) && <span className="ad-so-price-pill">{money(group.totalEstimatedCost)}</span>}
         </>
       }
       expanded={expanded}
@@ -133,7 +135,7 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
       ) : (
         <GroupTable
           label={`Site inspections at ${group.name}`}
-          headers={["Inspection", "Work requests", "Conductor", "Scheduled", ["Estimated cost", true], "Status"]}
+          headers={["Inspection", "Work requests", "Conductor", dateHeading, ["Estimated cost", true], "Status"]}
         >
           {group.inspections.map((si) => (
             <tr key={si.id} role="row" data-match={matchedSet.has(si.id) || undefined}>
@@ -143,10 +145,13 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
               </Cell>
               <Cell label="Work requests">{si.workRequestsText}</Cell>
               <Cell label="Conductor">{si.engineer || "—"}</Cell>
-              <Cell label="Scheduled" role="date">{dateText(si.date)}</Cell>
+              <Cell label={si.status === "Requested" ? "Preferred date" : "Scheduled"} role="date">{si.dateTime ? formatDateTime(si.dateTime) : dateText(si.date)}</Cell>
               <Cell label="Estimated cost" numeric>{money(si.estimatedCost)}</Cell>
               <Cell label="Status" role="status">
                 <Badge>{si.status}</Badge>
+                {onAssign && si.status === "Requested" && si.numericId != null && (
+                  <button type="button" className="ad-secondary" onClick={() => onAssign(si)}>Assign engineer</button>
+                )}
               </Cell>
             </tr>
           ))}
@@ -157,9 +162,10 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
 }
 
 export default function SiteInspections({ db, open, profile, live, command }) {
+  const [assigning, setAssigning] = useState(null);
   const [scheduling, setScheduling] = useState(false);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All statuses");
+  const [statusFilter, setStatusFilter] = useState(() => db.inspections?.some((si) => si.status === "Requested") ? "Requested" : "All statuses");
   const [sortBy, setSortBy] = useState("Project name (A–Z)");
   const [includeEmpty, setIncludeEmpty] = useState(false);
   const [expandedSites, setExpandedSites] = useState(() => new Set());
@@ -251,6 +257,7 @@ export default function SiteInspections({ db, open, profile, live, command }) {
         }
       >
         <p className="ad-note">
+          {summary.requestedCount > 0 && <>{summary.requestedCount} client {summary.requestedCount === 1 ? "booking is" : "bookings are"} awaiting an engineer. </>}
           Inspections are grouped by project so each site appears once. Open any project to inspect scheduled visits, conductors, linked work requests, and cost estimates.
         </p>
 
@@ -317,12 +324,14 @@ export default function SiteInspections({ db, open, profile, live, command }) {
                 onToggle={() => toggleSite(group.site)}
                 open={open}
                 canOpenProject={canOpenProject}
+                onAssign={live && ["general", "super"].includes(profile.type) ? setAssigning : undefined}
               />
             ))}
           </div>
         )}
       </Panel>
 
+      {assigning && <AssignInspectionEngineerDialog db={db} inspection={assigning} command={command} close={() => setAssigning(null)} />}
       {scheduling && <ScheduleInspectionDialog db={db} command={command} close={() => setScheduling(false)} />}
     </div>
   );

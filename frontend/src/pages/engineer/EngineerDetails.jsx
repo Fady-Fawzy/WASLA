@@ -287,8 +287,8 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 
         {kind === "inspectionReportForm" && record && (
           <>
-            <Facts values={{ Inspection: record.displayRef, Project: `PR-${record.projectId}`, Location: record.location, Scheduled: dateOf(record.date) }} />
-            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={record.estimatedCost} /></label>
+            <Facts values={{ Inspection: record.displayRef, Project: record.projectName ?? (record.projectId == null ? "No project yet" : `PR-${record.projectId}`), Location: record.location, Scheduled: dateOf(record.date) }} />
+            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={record.estimatedCost ?? ""} /></label>
             <label>Inspection notes<textarea name="notes" rows={4} maxLength={1200} defaultValue={record.notes ?? ""} /></label>
           </>
         )}
@@ -766,7 +766,7 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                 <Facts
                   values={{
                     Reference: record.displayRef,
-                    Project: `${record.projectName ?? `PR-${record.projectId}`}`,
+                    Project: record.projectName ?? (record.projectId == null ? "No project yet" : `PR-${record.projectId}`),
                     Location: record.location,
                     "Scheduled date": dateOf(record.date),
                     "Assigned on": dateOf(record.assignmentDate),

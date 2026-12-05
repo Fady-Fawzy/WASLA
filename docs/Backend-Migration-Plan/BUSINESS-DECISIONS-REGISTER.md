@@ -394,7 +394,7 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 
 ## BD-17 — Recipient policy and historical contact projections
 
-**Status:** Awaiting decision.
+**Status:** Decided for Clients on 2026-12-05 (option A, Client scope only; the other roles remain awaiting decision). A Client may message any Active Administrator (company support) and the Active lead engineers of their own projects. `GET /api/v1/messages/contacts` lists them as `{ userId, name, role }` only, and `POST /api/v1/messages` refuses any other recipient for a Client with 403 `RECIPIENT_NOT_ALLOWED`. Message DTOs now carry `senderName` and `recipientName` for messages the user sent or received, so old conversations keep their names. Read/unread stays browser-local. Implemented in branch `client-page` (`backend/src/modules/messages`, tested in `backend/tests/integration/client-portal.test.ts`).
 
 **Existing behavior:** Client/Engineer recipients are empty in API shells. Worker uses assigned Engineer contacts; Supplier uses Active Admin lookups. Message mapper drops inline names.
 
@@ -413,6 +413,12 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 **Is owner approval mandatory?** Mandatory owner policy confirmation; COMM-005 schema needs team agreement.
 
 **Evidence:** `frontend/src/services/domains/messageService.js:20–25`; `frontend/src/services/api/mappers.js:364–413`; `API-DATA-CONTRACTS.md:1521–1538`.
+
+## CP-D1 — Client-booked site inspections (decided 2026-12-05)
+
+**Status:** Decided by the owner on 2026-12-05 (Client portal, branch `client-page`).
+
+**Decision:** A Client books a site inspection for one of their work requests before any project exists. `SiteInspection.P_ID`, `Cond_Engineer_ID`, `Assignment_date` and `SIestimated_cost` are NULLable (migration `0005_client_inspection_booking`; `schema.txt` updated). A booking starts as `Requested` with those four fields empty; an Administrator (General or Super) then assigns an Active engineer, the assignment date and the estimated cost (and optionally a project), and it becomes `Scheduled`. Statuses are `Requested` → `Scheduled` → `Completed`, plus `Cancelled`. At most one `Requested` or `Scheduled` inspection per work request. A Client may reschedule their own open inspection; cancelling a Pending work request cancels its open inspections. The existing administrator `POST /inspections` is unchanged. An admin screen for confirming bookings is a follow-up; the endpoint is `PATCH /api/v1/inspections/{siId}/confirm`.
 
 ## BD-18 — Contract freeze, proposals and new UI scope
 

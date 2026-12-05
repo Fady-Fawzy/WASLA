@@ -38,6 +38,10 @@ export function profileChanges(role, input) {
 
 export async function updateMyProfile(user, input, client = apiClient) {
   const body = profileChanges(user.role, input);
+  // The server saves name, phone and (Clients) address only; email and the photo have no home there yet.
+  for (const field of ["email", "avatar"]) {
+    if (Object.hasOwn(body, field)) throw Error(field === "email" ? "Your email address cannot be changed here." : "Profile photos are not saved by the server yet.");
+  }
   const dto = await client.request("/api/v1/auth/me/profile", { method: "PATCH", body });
   const updated = mapUserAccountDto(dto);
   if (!updated.userId || updated.userId !== user.userId || updated.role !== user.role) {

@@ -64,7 +64,24 @@ export const materialCatalog = () => liveCatalog ?? materials;
 /** Stock rows are warehouse balances (warehouseId) or project allocations (projectId). */
 export const isWarehouseStock = (s) => s.warehouseId != null;
 
-export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
+/** The value as a URL to open, only when it is a well-formed http(s) address; otherwise null. */
+export function safeExternalUrl(value) {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value.trim())) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Payments page's status filter. It opens on Pending while anything waits for a decision. */
+export const PAYMENT_STATUS_FILTERS = ["All", "Pending", "Verified", "Rejected"];
+export const defaultPaymentFilter = (rows) => (rows.some((r) => r.status === "Pending") ? "Pending" : "All");
+export const paymentsWithStatus = (rows, filter) => (filter === "All" ? rows : rows.filter((r) => r.status === filter));
+
+// A missing amount (an inspection nobody has costed yet) shows a dash, not "EGP 0".
+export const money = (n) => (n == null ? "—" : "EGP " + Number(n).toLocaleString("en-GB"));
 export const dateText = (d, fallback = "—") => formatDate(d, fallback);
 export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
 

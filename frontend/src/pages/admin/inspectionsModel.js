@@ -3,6 +3,9 @@ import { inspections as defaultInspections } from "./demoData.js";
 import { siteName } from "./operations.js";
 
 function workRequestsOf(si) {
+  if (si.linkedRequests?.length) {
+    return si.linkedRequests.map((wr) => [wr.ref, wr.title, wr.client].filter(Boolean).join(" · "));
+  }
   if (Array.isArray(si.workRequests) && si.workRequests.length > 0) return si.workRequests;
   if (si.workRequestId) return [si.workRequestId];
   return [];
@@ -38,8 +41,8 @@ export function buildProjectInspectionGroups(db, { includeEmptyProjects = false 
     const siteKey = si.project ?? "Unassigned";
     const group = ensureGroup(siteKey);
     const links = workRequestsOf(si);
-    const rawCost = Number(si.estimatedCost ?? 0);
-    const estimatedCost = Number.isFinite(rawCost) ? rawCost : 0;
+    const rawCost = si.estimatedCost == null ? null : Number(si.estimatedCost);
+    const estimatedCost = Number.isFinite(rawCost) ? rawCost : null;
 
     group.inspections.push({
       ...si,
@@ -86,10 +89,11 @@ export function buildProjectInspectionGroups(db, { includeEmptyProjects = false 
 
   const allInspections = groups.flatMap((g) => g.inspections);
   const summary = {
-    projectsWithInspections: groups.filter((g) => g.hasInspections).length,
+    projectsWithInspections: groups.filter((g) => g.hasInspections && g.hasProjectRecord).length,
     totalProjects: projects.length,
     emptyProjectsCount,
     totalInspections: allInspections.length,
+    requestedCount: allInspections.filter((i) => i.status === "Requested").length,
     scheduledCount: allInspections.filter((i) => i.isScheduled).length,
     completedCount: allInspections.filter((i) => i.isCompleted).length,
     totalEstimatedCost: Number(allInspections.reduce((sum, i) => sum + i.estimatedCost, 0).toFixed(2)),

@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { clientQuotation, workRequest } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toNumber } from "../../shared/utils/dto.js";
+import { localIsoDate } from "../../shared/utils/dates.js";
 
 export interface QuotationListFilter extends PageFilter {
   workRequestId?: number;
@@ -141,6 +142,51 @@ export async function updateQuotation(db: Database, cqId: number, patch: Quotati
       })
       .where(eq(clientQuotation.CQ_ID, cqId))
       .returning();
+    return toQuotationDto(updated!);
+  });
+}
+
+export const QUOTATION_DECISIONS = ["Accepted", "Rejected"] as const;
+export type QuotationDecision = (typeof QUOTATION_DECISIONS)[number];
+
+/**
+ * CLIENT-004: a Client accepts or rejects a quotation for one of their own work requests. It must
+ * still be Pending and not past its valid-until date, and no other quotation of the request may be
+ * Accepted already. The work request row is locked first (the same lock the administrator takes to
+ * issue a quotation), so two acceptances cannot race; accepting rejects the request's other
+ * Pending quotations in the same transaction. Someone else's quotation answers 404.
+ */
+export async function decideQuotation(db: Database, cqId: number, clientId: number, decision: QuotationDecision) {
+  return db.transaction(async (tx) => {
+    const [owned] = await tx
+      .select({ workRequestId: clientQuotation.Work_request_id })
+      .from(clientQuotation)
+      .innerJoin(workRequest, eq(workRequest.WR_ID, clientQuotation.Work_request_id))
+      .where(and(eq(clientQuotation.CQ_ID, cqId), eq(workRequest.Client_id, clientId)));
+    if (!owned) throw new NotFoundError("You have no quotation with that ID.", "QUOTATION_NOT_FOUND");
+
+    await tx.select({ id: workRequest.WR_ID }).from(workRequest).where(eq(workRequest.WR_ID, owned.workRequestId)).for("update");
+    const [current] = await tx.select().from(clientQuotation).where(eq(clientQuotation.CQ_ID, cqId)).for("update");
+    if (!current) throw new NotFoundError("You have no quotation with that ID.", "QUOTATION_NOT_FOUND");
+    if (current.QCdecision_status !== "Pending") {
+      throw new ConflictError(`This quotation is already ${current.QCdecision_status}.`, "QUOTATION_ALREADY_DECIDED");
+    }
+    if (current.CQvalid_until_date < localIsoDate()) {
+      throw new ConflictError("This quotation has expired.", "QUOTATION_EXPIRED");
+    }
+    if (decision === "Accepted") {
+      const [accepted] = await tx
+        .select({ id: clientQuotation.CQ_ID })
+        .from(clientQuotation)
+        .where(and(eq(clientQuotation.Work_request_id, owned.workRequestId), eq(clientQuotation.QCdecision_status, "Accepted")))
+        .limit(1);
+      if (accepted) throw new ConflictError("Another quotation for this work request has already been accepted.", "QUOTATION_ALREADY_ACCEPTED");
+      await tx
+        .update(clientQuotation)
+        .set({ QCdecision_status: "Rejected" })
+        .where(and(eq(clientQuotation.Work_request_id, owned.workRequestId), eq(clientQuotation.QCdecision_status, "Pending"), ne(clientQuotation.CQ_ID, cqId)));
+    }
+    const [updated] = await tx.update(clientQuotation).set({ QCdecision_status: decision }).where(eq(clientQuotation.CQ_ID, cqId)).returning();
     return toQuotationDto(updated!);
   });
 }

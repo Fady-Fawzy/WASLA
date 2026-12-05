@@ -36,6 +36,13 @@
       "when": 1796426274822,
       "tag": "0004_admin_types",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0005_client_inspection_booking",
+      "breakpoints": true
     }
   ]
 }

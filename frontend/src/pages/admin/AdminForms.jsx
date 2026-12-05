@@ -1,5 +1,5 @@
 // Forms for the admin actions that create or change records: scheduling a site inspection
-// (ADM-006), issuing a company material request (ADM-012), issuing or editing a quotation (ADM-004),
+// (ADM-006), assigning the engineer to a Client's inspection booking, issuing a company material request (ADM-012), issuing or editing a quotation (ADM-004),
 // assigning a worker to a task (ENG-005), creating and updating projects (ADM-005, ENG-001), new
 // material transfers (ADM-010), recording supplier payments (ADM-014) and adding administrator accounts (ADM-018). They all submit through the page's `command`, which
 // resolves once the server has saved the record and rejects with the reason it didn't.
@@ -7,8 +7,10 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Dialog, Select } from "../../components/DashboardUI";
 import { day } from "./demoData";
+import { formatDateTime, localIsoDate } from "../../utils/dateFormat";
 import {
   TRANSFER_ENDS,
+  inspectionConfirmationFrom,
   inspectionInputFrom,
   materialRequestInputFrom,
   paymentInputFrom,
@@ -119,6 +121,93 @@ export function ScheduleInspectionDialog({ db, command, close }) {
           <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Scheduling…" : "Schedule inspection"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Confirms a Client's Requested booking: the admin picks an Active engineer, the assignment date
+ * (today by default, in the admin's own time zone), the estimated cost and optionally a project, and
+ * the inspection becomes Scheduled. The server checks the engineer and the booking's status again.
+ */
+export function AssignInspectionEngineerDialog({ db, inspection, command, close }) {
+  const { busy, error, run } = useSubmit(close);
+  const [formError, setFormError] = useState("");
+  const engineers = (db.users ?? []).filter((u) => u.role === "Engineer" && u.accStatus === "Active");
+  const projects = db.projects.filter((p) => p.numericId != null);
+  const requests = inspection.linkedRequests ?? [];
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    setFormError("");
+    let input;
+    try {
+      input = inspectionConfirmationFrom(Object.fromEntries(new FormData(event.currentTarget)));
+    } catch (problem) {
+      setFormError(problem.message);
+      return;
+    }
+    run(() => command({ action: "confirmInspection", siId: inspection.numericId, input }));
+  }
+
+  return (
+    <Dialog drawer title={`Assign engineer · ${inspection.id}`} close={close}>
+      <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
+        <dl className="ad-facts">
+          <div>
+            <dt>Work request</dt>
+            <dd>{requests.length ? requests.map((wr) => (wr.title ? `${wr.ref} · ${wr.title}` : wr.ref)).join(", ") : "—"}</dd>
+          </div>
+          <div>
+            <dt>Client</dt>
+            <dd>{[...new Set(requests.map((wr) => wr.client).filter(Boolean))].join(", ") || "—"}</dd>
+          </div>
+          <div>
+            <dt>Preferred date</dt>
+            <dd>{formatDateTime(inspection.dateTime ?? inspection.date)}</dd>
+          </div>
+          <div className="ad-fact-text">
+            <dt>What to inspect</dt>
+            <dd>{inspection.description || "—"}</dd>
+          </div>
+        </dl>
+        {!engineers.length && <p className="ad-empty">Assigning needs an Active engineer first.</p>}
+        <label>
+          Conducting engineer
+          <Select
+            name="condEngineerId"
+            label="Conducting engineer"
+            required
+            options={engineers.map((u) => ({ value: u.userId, label: u.specialty ? `${u.name} · ${u.specialty}` : u.name }))}
+          />
+        </label>
+        <div className="ad-form-grid">
+          <label>
+            Assignment date
+            <input name="assignmentDate" type="date" required defaultValue={localIsoDate()} />
+          </label>
+          <label>
+            Estimated cost (EGP)
+            <input name="estimatedCost" type="number" required min="0" step="0.01" inputMode="decimal" />
+          </label>
+        </div>
+        <label>
+          Project (optional)
+          <Select
+            name="projectId"
+            label="Project"
+            defaultValue=""
+            options={[{ value: "", label: "No project yet" }, ...projects.map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }))]}
+          />
+        </label>
+        {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
+        <div className="ad-actions">
+          <button type="button" className="ad-secondary" onClick={close}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={busy || !engineers.length}>
+            {busy ? "Assigning…" : "Assign and schedule"}
           </button>
         </div>
       </form>

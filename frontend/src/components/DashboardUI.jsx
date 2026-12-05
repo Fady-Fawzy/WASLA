@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
 import { DURATION, EASE_OUT, INSTANT, enter, leave } from "../utils/motion";
 import { useFreshKeys, useSettlingRows } from "../hooks/useSettlingRows";
-import { daysBetweenIsoDates, formatDate, localIsoDate, upcomingDayText } from "../utils/dateFormat";
+import { daysBetweenIsoDates, formatDate, formatDateTime, localIsoDate, upcomingDayText } from "../utils/dateFormat";
 import { contactHref, contactKindOf } from "../utils/contact";
 import "./DashboardUI.css";
 
@@ -535,6 +535,7 @@ export function readFormSummary(form) {
     const control = label.querySelector("input:not([type=hidden]):not([type=range]):not([type=checkbox]):not([type=radio]), textarea");
     let value = select ? select.textContent : control ? control.value : "";
     if (control?.type === "date" && value) value = formatDate(value);
+    if (control?.type === "datetime-local" && value) value = formatDateTime(value);
     value = String(value ?? "").trim();
     if (!value) continue;
     const name = [...label.childNodes]

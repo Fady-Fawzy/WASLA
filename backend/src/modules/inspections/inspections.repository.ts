@@ -1,9 +1,10 @@
 import { and, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
-import type { Database } from "../../config/database.js";
+import type { Database, DbTx } from "../../config/database.js";
 import { engineer, project, siteInspection, userAccount, workRequest, workRequestSiteInspection } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
 import { clientProjectIds, ledProjectIds } from "../projects/projects.repository.js";
+import { WORK_REQUEST_APPROVED } from "../work-requests/work-requests.repository.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toIso, toNumber } from "../../shared/utils/dto.js";
 
@@ -14,8 +15,26 @@ export interface InspectionListFilter extends PageFilter {
   status?: string;
 }
 
-/** SiteInspectionDto (ENG-006). `workRequestIds` comes from WorkRequestSiteInspection. */
-function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds: number[]) {
+/**
+ * An inspection's life: a Client books it (Requested), an Administrator assigns an engineer and
+ * cost (Scheduled), the engineer does it (Completed). Cancelled follows a cancelled work request.
+ */
+export const INSPECTION_STATUSES = {
+  requested: "Requested",
+  scheduled: "Scheduled",
+  completed: "Completed",
+  cancelled: "Cancelled",
+} as const;
+
+/** The statuses in which a booking can still be moved: it has not been done or cancelled. */
+const OPEN_INSPECTION_STATUSES = [INSPECTION_STATUSES.requested, INSPECTION_STATUSES.scheduled];
+
+/**
+ * SiteInspectionDto (ENG-006). `workRequestIds` comes from WorkRequestSiteInspection. A booking a
+ * Client made and no administrator has confirmed yet has no engineer, assignment date, project or
+ * cost, so those fields (and `condEngineerName`) can be null.
+ */
+function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds: number[], condEngineerName: string | null) {
   return {
     id: row.SI_ID,
     date: toIso(row.SIdate),
@@ -24,6 +43,7 @@ function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds
     estimatedCost: toNumber(row.SIestimated_cost),
     status: row.SIstatus,
     condEngineerId: row.Cond_Engineer_ID,
+    condEngineerName,
     assignmentDate: row.Assignment_date,
     projectId: row.P_ID,
     workRequestIds,
@@ -76,8 +96,9 @@ export async function listInspections(db: Database, filter: InspectionListFilter
   const [total, rows] = await Promise.all([
     countRows(db, siteInspection, where),
     db
-      .select()
+      .select({ inspection: siteInspection, condEngineerName: userAccount.Uname })
       .from(siteInspection)
+      .leftJoin(userAccount, eq(userAccount.User_ID, siteInspection.Cond_Engineer_ID))
       .where(where)
       .orderBy(siteInspection.SIdate, siteInspection.SI_ID)
       .limit(filter.pageSize)
@@ -89,12 +110,14 @@ export async function listInspections(db: Database, filter: InspectionListFilter
     ? await db
         .select()
         .from(workRequestSiteInspection)
-        .where(inArray(workRequestSiteInspection.SI_ID, rows.map((r) => r.SI_ID)))
+        .where(inArray(workRequestSiteInspection.SI_ID, rows.map((r) => r.inspection.SI_ID)))
         .orderBy(workRequestSiteInspection.WR_ID)
     : [];
   const linksBySi = groupBy(links, (link) => link.SI_ID);
 
-  const items = rows.map((row) => toInspectionDto(row, (linksBySi.get(row.SI_ID) ?? []).map((l) => l.WR_ID)));
+  const items = rows.map((row) =>
+    toInspectionDto(row.inspection, (linksBySi.get(row.inspection.SI_ID) ?? []).map((l) => l.WR_ID), row.condEngineerName),
+  );
   return toPage(items, total, filter);
 }
 
@@ -120,16 +143,7 @@ export async function createInspection(db: Database, input: NewInspection) {
     const [foundProject] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).limit(1);
     if (!foundProject) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
 
-    const [conductor] = await tx
-      .select({ status: userAccount.Uacc_status })
-      .from(engineer)
-      .innerJoin(userAccount, eq(userAccount.User_ID, engineer.User_ID))
-      .where(eq(engineer.User_ID, input.condEngineerId))
-      .limit(1);
-    if (!conductor) throw new NotFoundError("No engineer exists with that ID.", "ENGINEER_NOT_FOUND");
-    if (conductor.status !== "Active") {
-      throw new ConflictError("The conducting engineer's account must be Active.", "ENGINEER_NOT_ACTIVE");
-    }
+    const conductorName = await assertActiveConductor(tx, input.condEngineerId);
 
     const foundRequests = input.workRequestIds.length
       ? await tx.select({ id: workRequest.WR_ID }).from(workRequest).where(inArray(workRequest.WR_ID, input.workRequestIds))
@@ -157,6 +171,151 @@ export async function createInspection(db: Database, input: NewInspection) {
         .insert(workRequestSiteInspection)
         .values(input.workRequestIds.map((WR_ID) => ({ SI_ID: created!.SI_ID, WR_ID })));
     }
-    return toInspectionDto(created!, [...input.workRequestIds].sort((a, b) => a - b));
+    return toInspectionDto(created!, [...input.workRequestIds].sort((a, b) => a - b), conductorName);
+  });
+}
+
+/** Refuses a conducting engineer who is missing or not Active; returns their name. */
+async function assertActiveConductor(tx: DbTx, engineerId: number): Promise<string> {
+  const [conductor] = await tx
+    .select({ status: userAccount.Uacc_status, name: userAccount.Uname })
+    .from(engineer)
+    .innerJoin(userAccount, eq(userAccount.User_ID, engineer.User_ID))
+    .where(eq(engineer.User_ID, engineerId))
+    .limit(1);
+  if (!conductor) throw new NotFoundError("No engineer exists with that ID.", "ENGINEER_NOT_FOUND");
+  if (conductor.status !== "Active") {
+    throw new ConflictError("The conducting engineer's account must be Active.", "ENGINEER_NOT_ACTIVE");
+  }
+  return conductor.name;
+}
+
+/** One inspection as a DTO: its work-request links and the conducting engineer's name (null when unassigned). */
+async function loadInspection(tx: DbTx, siId: number) {
+  const [row] = await tx
+    .select({ inspection: siteInspection, condEngineerName: userAccount.Uname })
+    .from(siteInspection)
+    .leftJoin(userAccount, eq(userAccount.User_ID, siteInspection.Cond_Engineer_ID))
+    .where(eq(siteInspection.SI_ID, siId));
+  const links = await tx.select().from(workRequestSiteInspection).where(eq(workRequestSiteInspection.SI_ID, siId)).orderBy(workRequestSiteInspection.WR_ID);
+  return toInspectionDto(row!.inspection, links.map((l) => l.WR_ID), row!.condEngineerName);
+}
+
+/** An inspection linked to one of this Client's work requests (a subquery for scoping a write). */
+const linkedToClient = (tx: DbTx, clientId: number) =>
+  exists(
+    tx
+      .select({ one: sql`1` })
+      .from(workRequestSiteInspection)
+      .innerJoin(workRequest, eq(workRequest.WR_ID, workRequestSiteInspection.WR_ID))
+      .where(and(eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID), eq(workRequest.Client_id, clientId))),
+  );
+
+export interface NewBooking {
+  clientId: number;
+  workRequestId: number;
+  date: Date;
+  description: string;
+}
+
+/**
+ * D1: a Client books a site inspection for one of their work requests once an Administrator has
+ * Approved it (any other status answers 409 WORK_REQUEST_NOT_APPROVED), before any project
+ * exists. It starts Requested, with no engineer, project, assignment date or cost. The work
+ * request row is locked, so two bookings at once cannot both pass the "one open booking" check.
+ * Someone else's request answers 404, like a missing one.
+ */
+export async function bookInspection(db: Database, input: NewBooking) {
+  return db.transaction(async (tx) => {
+    const [request] = await tx
+      .select({ status: workRequest.WRstatus })
+      .from(workRequest)
+      .where(and(eq(workRequest.WR_ID, input.workRequestId), eq(workRequest.Client_id, input.clientId)))
+      .for("update");
+    if (!request) throw new NotFoundError("You have no work request with that ID.", "WORK_REQUEST_NOT_FOUND");
+    if (request.status !== WORK_REQUEST_APPROVED) {
+      throw new ConflictError("Site inspections can be booked only after WASLA approves the work request.", "WORK_REQUEST_NOT_APPROVED");
+    }
+    const [open] = await tx
+      .select({ id: siteInspection.SI_ID })
+      .from(siteInspection)
+      .innerJoin(workRequestSiteInspection, eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID))
+      .where(and(eq(workRequestSiteInspection.WR_ID, input.workRequestId), inArray(siteInspection.SIstatus, OPEN_INSPECTION_STATUSES)))
+      .limit(1);
+    if (open) throw new ConflictError("This work request already has an inspection booked.", "INSPECTION_ALREADY_BOOKED");
+
+    const [created] = await tx
+      .insert(siteInspection)
+      .values({
+        SIdate: input.date,
+        SIdescription: input.description,
+        SInotes: null,
+        SIestimated_cost: null,
+        SIstatus: INSPECTION_STATUSES.requested,
+        Cond_Engineer_ID: null,
+        Assignment_date: null,
+        P_ID: null,
+      })
+      .returning({ id: siteInspection.SI_ID });
+    await tx.insert(workRequestSiteInspection).values({ SI_ID: created!.id, WR_ID: input.workRequestId });
+    return loadInspection(tx, created!.id);
+  });
+}
+
+/**
+ * A Client moves the date of an inspection linked to one of their work requests, while it is
+ * Requested or Scheduled. The status stays as it is. The row is locked while the state is checked.
+ */
+export async function rescheduleInspection(db: Database, siId: number, clientId: number, date: Date) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: siteInspection.SIstatus })
+      .from(siteInspection)
+      .where(and(eq(siteInspection.SI_ID, siId), linkedToClient(tx, clientId)))
+      .for("update");
+    if (!current) throw new NotFoundError("You have no inspection with that ID.", "INSPECTION_NOT_FOUND");
+    if (!OPEN_INSPECTION_STATUSES.some((status) => status === current.status)) {
+      throw new ConflictError(`Only a Requested or Scheduled inspection can be rescheduled; this one is ${current.status}.`, "INSPECTION_NOT_RESCHEDULABLE");
+    }
+    await tx.update(siteInspection).set({ SIdate: date }).where(eq(siteInspection.SI_ID, siId));
+    return loadInspection(tx, siId);
+  });
+}
+
+export interface InspectionConfirmation {
+  condEngineerId: number;
+  assignmentDate: string;
+  estimatedCost: number;
+  projectId?: number;
+}
+
+/**
+ * An Administrator confirms a Client's booking: they assign an Active engineer, the assignment
+ * date and the estimated cost (and optionally a project), and it becomes Scheduled. Only a
+ * Requested inspection can be confirmed; the row is locked while that is checked.
+ */
+export async function confirmInspection(db: Database, siId: number, input: InspectionConfirmation) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ status: siteInspection.SIstatus }).from(siteInspection).where(eq(siteInspection.SI_ID, siId)).for("update");
+    if (!current) throw new NotFoundError("No inspection exists with that ID.", "INSPECTION_NOT_FOUND");
+    if (current.status !== INSPECTION_STATUSES.requested) {
+      throw new ConflictError(`Only a Requested inspection can be confirmed; this one is ${current.status}.`, "INSPECTION_NOT_REQUESTED");
+    }
+    await assertActiveConductor(tx, input.condEngineerId);
+    if (input.projectId !== undefined) {
+      const [foundProject] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).limit(1);
+      if (!foundProject) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
+    }
+    await tx
+      .update(siteInspection)
+      .set({
+        Cond_Engineer_ID: input.condEngineerId,
+        Assignment_date: input.assignmentDate,
+        SIestimated_cost: input.estimatedCost.toFixed(2),
+        SIstatus: INSPECTION_STATUSES.scheduled,
+        ...(input.projectId !== undefined ? { P_ID: input.projectId } : {}),
+      })
+      .where(eq(siteInspection.SI_ID, siId));
+    return loadInspection(tx, siId);
   });
 }

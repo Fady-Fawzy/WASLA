@@ -122,13 +122,13 @@ function ProfileEditor({ model }) {
       <Control name={key} value={value(key)} type={type === "textarea" ? undefined : type}
         autoComplete={autoComplete} maxLength={maxLength} min={type === "number" ? 0 : undefined}
         max={type === "number" ? 2147483647 : undefined} step={type === "number" ? 1 : undefined}
-        required={!["phone", "skills"].includes(key)} onChange={(event) => update(key, event.target.value)} />
+        required={!["phone", "skills"].includes(key)} readOnly={key === "email" && !isPreview} onChange={(event) => update(key, event.target.value)} />
     </label>;
   }
   return <><form ref={form} className="acct-sheet" onSubmit={event => { event.preventDefault(); save(); }}>
     <fieldset disabled={busy}>
       <legend>Profile details</legend>
-      <div className="acct-photo-row" data-edited={Object.hasOwn(changes, "avatar") || undefined} data-saved={savedKeys.includes("avatar") || undefined}>
+      {isPreview && <div className="acct-photo-row" data-edited={Object.hasOwn(changes, "avatar") || undefined} data-saved={savedKeys.includes("avatar") || undefined}>
         <span className="acct-photo">{portrait(account, value("avatar"))}</span>
         <div><strong>Profile photo</strong><small>JPG, PNG or WebP · Up to 5 MB</small>
           <div className="acct-inline">
@@ -137,7 +137,7 @@ function ProfileEditor({ model }) {
           </div>
           <input hidden ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Profile photo file" onChange={choosePhoto} />
         </div>
-      </div>
+      </div>}
       <div className="acct-fields">{["name", "email", "phone", ...workFields[role]].map(field)}</div>
     </fieldset>
     <div className="acct-footer" data-dirty={dirty}>

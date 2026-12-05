@@ -7,8 +7,8 @@ import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/
 import { toNumber } from "../../shared/utils/dto.js";
 import { localIsoDate } from "../../shared/utils/dates.js";
 
-/** ProjectDto (API-DATA-CONTRACTS, CLIENT-005). DATE columns are already YYYY-MM-DD strings. */
-function toProjectDto(row: typeof project.$inferSelect) {
+/** ProjectDto (API-DATA-CONTRACTS, CLIENT-005), with the lead engineer's name. DATE columns are already YYYY-MM-DD strings. */
+function toProjectDto(row: typeof project.$inferSelect, leaderEngName: string | null) {
   return {
     id: row.P_ID,
     name: row.Pname,
@@ -20,6 +20,7 @@ function toProjectDto(row: typeof project.$inferSelect) {
     targetDate: row.Ptarget_date,
     actualEndDate: row.Pactual_end_date,
     leaderEngId: row.Leader_eng_id,
+    leaderEngName,
     assignmentDate: row.Assignment_date,
     clientQuotationId: row.Client_quotation_id,
   };
@@ -73,9 +74,16 @@ export async function listProjects(db: Database, filter: PageFilter & { status?:
   const where = and(projectScope(db, viewer), filter.status ? eq(project.Pstatus, filter.status) : undefined);
   const [total, rows] = await Promise.all([
     countRows(db, project, where),
-    db.select().from(project).where(where).orderBy(project.P_ID).limit(filter.pageSize).offset(offsetOf(filter)),
+    db
+      .select({ project, leaderEngName: userAccount.Uname })
+      .from(project)
+      .leftJoin(userAccount, eq(userAccount.User_ID, project.Leader_eng_id))
+      .where(where)
+      .orderBy(project.P_ID)
+      .limit(filter.pageSize)
+      .offset(offsetOf(filter)),
   ]);
-  return toPage(rows.map(toProjectDto), total, filter);
+  return toPage(rows.map((row) => toProjectDto(row.project, row.leaderEngName)), total, filter);
 }
 
 /** The statuses an administrator can set on a project (BD-15 default, approved). */
@@ -83,6 +91,11 @@ export const PROJECT_STATUSES = ["In progress", "On hold", "Completed"] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+async function leaderNameOf(tx: Tx, engineerId: number): Promise<string | null> {
+  const [row] = await tx.select({ name: userAccount.Uname }).from(userAccount).where(eq(userAccount.User_ID, engineerId));
+  return row?.name ?? null;
+}
 
 /** Refuses a leader who is not an Active Engineer; the engineer row is share-locked until commit. */
 async function assertActiveEngineer(tx: Tx, engineerId: number) {
@@ -143,7 +156,7 @@ export async function createProject(db: Database, input: NewProject) {
         Client_quotation_id: input.clientQuotationId,
       })
       .returning();
-    return toProjectDto(created!);
+    return toProjectDto(created!, await leaderNameOf(tx, created!.Leader_eng_id));
   });
 }
 
@@ -188,8 +201,8 @@ export async function updateProject(db: Database, projectId: number, patch: Proj
       }
     }
 
-    if (!Object.keys(changes).length) return toProjectDto(current);
+    if (!Object.keys(changes).length) return toProjectDto(current, await leaderNameOf(tx, current.Leader_eng_id));
     const [updated] = await tx.update(project).set(changes).where(eq(project.P_ID, projectId)).returning();
-    return toProjectDto(updated!);
+    return toProjectDto(updated!, await leaderNameOf(tx, updated!.Leader_eng_id));
   });
 }

@@ -23,8 +23,8 @@ interface AssignedWorker {
   assignmentDate: string | null;
 }
 
-/** ProjectTaskDto (ENG-002), with the workers currently assigned to the task. */
-function toTaskDto(row: typeof projectTask.$inferSelect, assignedWorkers: AssignedWorker[]) {
+/** ProjectTaskDto (ENG-002), with the supervising engineer's name and the workers currently assigned to the task. */
+function toTaskDto(row: typeof projectTask.$inferSelect, supervisorName: string | null, assignedWorkers: AssignedWorker[]) {
   return {
     id: row.PT_ID,
     name: row.PTname,
@@ -33,6 +33,7 @@ function toTaskDto(row: typeof projectTask.$inferSelect, assignedWorkers: Assign
     deadlineDate: row.PTdeadline_date,
     taskStatus: row.PTtask_status,
     supervisorEngId: row.Supervisor_eng_id,
+    supervisorName,
     projectId: row.Project_ID,
     assignedWorkers,
   };
@@ -67,8 +68,9 @@ export async function listTasks(db: Database, filter: TaskListFilter, viewer: Au
   const [total, rows] = await Promise.all([
     countRows(db, projectTask, where),
     db
-      .select()
+      .select({ task: projectTask, supervisorName: userAccount.Uname })
       .from(projectTask)
+      .leftJoin(userAccount, eq(userAccount.User_ID, projectTask.Supervisor_eng_id))
       .where(where)
       .orderBy(projectTask.PTdeadline_date, projectTask.PT_ID)
       .limit(filter.pageSize)
@@ -87,13 +89,13 @@ export async function listTasks(db: Database, filter: TaskListFilter, viewer: Au
         })
         .from(worker)
         .innerJoin(userAccount, eq(userAccount.User_ID, worker.User_ID))
-        .where(inArray(worker.Task_ID, rows.map((r) => r.PT_ID)))
+        .where(inArray(worker.Task_ID, rows.map((r) => r.task.PT_ID)))
         .orderBy(worker.User_ID)
     : [];
   const byTask = groupBy(assigned, (w) => w.taskId);
 
   const items = rows.map((row) =>
-    toTaskDto(row, (byTask.get(row.PT_ID) ?? []).map(({ taskId: _taskId, ...w }) => w)),
+    toTaskDto(row.task, row.supervisorName, (byTask.get(row.task.PT_ID) ?? []).map(({ taskId: _taskId, ...w }) => w)),
   );
   return toPage(items, total, filter);
 }

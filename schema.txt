@@ -304,11 +304,11 @@ CREATE TABLE dbo.SiteInspection
     SIdate DATETIME2(0) NOT NULL,
     SIdescription NVARCHAR(MAX) NOT NULL,
     SInotes NVARCHAR(MAX) NULL,
-    SIestimated_cost DECIMAL(18,2) NOT NULL,
+    SIestimated_cost DECIMAL(18,2) NULL, -- NULL until an administrator confirms a client-booked inspection
     SIstatus NVARCHAR(50) NOT NULL,
-    Cond_Engineer_ID INT NOT NULL,
-    Assignment_date DATE NOT NULL,
-    P_ID INT NOT NULL,
+    Cond_Engineer_ID INT NULL, -- NULL until an administrator assigns an engineer (client-booked inspection)
+    Assignment_date DATE NULL, -- NULL until an engineer is assigned
+    P_ID INT NULL, -- NULL while the inspection belongs only to a work request (no project yet)
 
     CONSTRAINT PK_SiteInspection PRIMARY KEY (SI_ID),
     CONSTRAINT FK_SiteInspection_Engineer

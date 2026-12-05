@@ -425,6 +425,7 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
   // The General Admin sees client payments, the Material Admin supplier payments, the Super Admin both.
   const tabs = financeTabs.filter(([, kind]) => (profile?.paymentKinds ?? ["supplier", "client"]).includes(kind)).map(([label]) => label);
   const [tab, setTab] = useState(tabs[0]);
+  const [chosenStatus, setChosenStatus] = useState({});
   const activeTab = tabs.includes(tab) ? tab : tabs[0];
   const payments = db.records.filter((r) => r.kind === "payment");
   const clientTab = activeTab === "Client payments";
@@ -450,6 +451,8 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
         open={open}
         profile={profile}
         showSummary={detailed}
+        chosenStatus={chosenStatus[activeTab]}
+        onStatusChange={(status) => setChosenStatus((current) => ({ ...current, [activeTab]: status }))}
       />
     </Panel>
   );

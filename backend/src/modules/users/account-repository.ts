@@ -2,7 +2,7 @@ import { and, count, eq, exists, ilike, inArray, or, sql, type SQL } from "drizz
 import type { Database, DbTx } from "../../config/database.js";
 import { administrator, client, engineer, supplier, userAccount, worker } from "../../db/index.js";
 import type { AccountStatus, UserRole } from "../../shared/constants/domain.js";
-import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 
 const withSubtypes = {
   administrator: true,
@@ -248,4 +248,32 @@ export async function deleteApplicantAccount(db: Database, userId: number, delet
     }
     throw error;
   }
+}
+
+export interface ProfileChanges {
+  name?: string;
+  phone?: string | null;
+  address?: string;
+}
+
+/**
+ * `PATCH /auth/me/profile`: a signed-in user changes their own name or phone, and a Client also
+ * their address. The account is always the session's, never one named in the request. The change
+ * is written in one transaction and the updated account is returned in the `GET /auth/me` shape.
+ */
+export async function updateOwnProfile(db: Database, userId: number, role: UserRole, changes: ProfileChanges) {
+  if (changes.address !== undefined && role !== "Client") {
+    throw new ValidationError({ address: ["Only a Client has an address on their profile."] });
+  }
+  return db.transaction(async (tx) => {
+    const account: Partial<typeof userAccount.$inferInsert> = {};
+    if (changes.name !== undefined) account.Uname = changes.name;
+    if (changes.phone !== undefined) account.Uphone_number = changes.phone;
+    if (Object.keys(account).length) await tx.update(userAccount).set(account).where(eq(userAccount.User_ID, userId));
+    if (changes.address !== undefined) await tx.update(client).set({ Caddress: changes.address }).where(eq(client.User_ID, userId));
+
+    const updated = await findAccountById(tx, userId);
+    if (!updated) throw new NotFoundError("No account exists with that ID.", "ACCOUNT_NOT_FOUND");
+    return toAccountDto(updated);
+  });
 }

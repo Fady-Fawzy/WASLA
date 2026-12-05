@@ -92,7 +92,7 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
     check(Boolean(q && q.decisionStatus === "Accepted"), "PR-" + row.id + ": accepted quote");
     check(Number.isInteger(row.leaderEngId) && row.leaderEngId > 0, "PR-" + row.id + ": engineer");
   });
-  client.inspections.forEach(row => check(row.projectId != null && client.projects.some(p => p.id === row.projectId), "SI-" + row.id + ": project"));
+  client.inspections.forEach(row => check(row.projectId == null || client.projects.some(p => p.id === row.projectId), "SI-" + row.id + ": project"));
   client.messages.forEach(row => check(clientUsers.includes(row.senderId) && clientUsers.includes(row.recipientId) && Boolean(row.subject?.trim()), "MSG-" + row.id + ": participants"));
   if (engineer) {
     const engineerIds = engineerAccounts.map(e => e.userId);

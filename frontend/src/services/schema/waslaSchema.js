@@ -406,6 +406,43 @@ export function validateSiteInspectionInput(input) {
   return { projectId, condEngineerId, assignmentDate, date, description, notes, estimatedCost, status, workRequestIds };
 }
 
+/**
+ * An Administrator confirms a Client's booking: an engineer, the assignment date, the estimated cost
+ * and optionally a project. The result is the body of PATCH /inspections/:siId/confirm.
+ */
+export function validateInspectionConfirmation(input) {
+  const condEngineerId = requirePositiveId(input?.condEngineerId, "Conducting engineer");
+  const assignmentDate = requireIsoDate(input?.assignmentDate, "Assignment date");
+  const estimatedCost = requireNonNegativeNumber(input?.estimatedCost, "Estimated cost");
+  const clean = { condEngineerId, assignmentDate, estimatedCost };
+  if (input?.projectId != null && input.projectId !== "") clean.projectId = requirePositiveId(input.projectId, "Project (P_ID)");
+  return clean;
+}
+
+/**
+ * A preferred inspection time: a date-time that is still in the future. A form's `datetime-local`
+ * value (no offset) is read in the browser's time zone; the result is the ISO string the server takes.
+ */
+export function requireFutureDateTime(value, label, now = Date.now()) {
+  const text = requireNonEmptyString(value, label);
+  const time = new Date(text);
+  if (Number.isNaN(time.getTime())) throw Error(`${label} must be a valid date and time.`);
+  if (time.getTime() <= now) throw Error(`${label} must be in the future.`);
+  return time.toISOString();
+}
+
+/** A Client's inspection booking: one of their work requests, a preferred time and what to look at. */
+export function validateInspectionBooking(input, now = Date.now()) {
+  const workRequestId = requirePositiveId(input?.workRequestId, "Work request");
+  const date = requireFutureDateTime(input?.date, "Preferred inspection time", now);
+  const description = requireNonEmptyString(input?.description, "Inspection description");
+  return { workRequestId, date, description };
+}
+
+export function validateInspectionReschedule(input, now = Date.now()) {
+  return { date: requireFutureDateTime(input?.date, "New inspection time", now) };
+}
+
 function requireUniqueMaterialLines(items, label, mapLine) {
   if (!Array.isArray(items) || !items.length) {
     throw Error(`Include at least one material line for ${label}.`);

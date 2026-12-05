@@ -1,5 +1,5 @@
 // Pure grouping, filtering, and sorting helpers for Admin Client & Supplier Payments.
-import { siteName } from "./operations.js";
+import { paymentsWithStatus, safeExternalUrl, siteName } from "./operations.js";
 
 /**
  * Groups payment records so related installments live under a single card:
@@ -56,6 +56,8 @@ export function buildPaymentGroups(db, paymentRows = [], { kind = "supplier" } =
       recordedBy,
       amount,
       date: payDate,
+      validationLink: safeExternalUrl(row.validationLink ?? row.fields?.["Validation link"]),
+      verificationDate: status === "Pending" ? null : row.verificationDate,
       status,
       reviewer: status === "Verified" ? row.reviewer ?? "—" : "—",
       isPending: status === "Pending",
@@ -121,10 +123,7 @@ export function filterAndSortPaymentGroups(
 
   const filtered = groups
     .map((group) => {
-      const statusMatching =
-        status === "All statuses"
-          ? group.payments
-          : group.payments.filter((p) => p.status === status);
+      const statusMatching = paymentsWithStatus(group.payments, status === "All statuses" ? "All" : status);
 
       if (status !== "All statuses" && statusMatching.length === 0) return null;
 

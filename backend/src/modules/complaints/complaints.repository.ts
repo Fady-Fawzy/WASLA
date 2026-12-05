@@ -50,3 +50,24 @@ export async function updateComplaintStatus(db: Database, complaintId: number, s
   if (!updated) throw new NotFoundError("No complaint exists with that ID.", "COMPLAINT_NOT_FOUND");
   return toComplaintDto(updated);
 }
+
+export interface NewComplaint {
+  compUserId: number;
+  subject: string;
+  body: string;
+}
+
+/** COMM-004: a Client files a complaint. It is sent now and starts as the first status (Open). */
+export async function createComplaint(db: Database, input: NewComplaint) {
+  const [created] = await db
+    .insert(complaint)
+    .values({
+      COMsubject: input.subject,
+      COMbody: input.body,
+      COMsent_date: new Date(),
+      COMstatus: COMPLAINT_STATUSES[0],
+      Comp_User_ID: input.compUserId,
+    })
+    .returning();
+  return toComplaintDto(created!);
+}
