@@ -1,7 +1,7 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { useState } from "react";
-import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouse, warehouses as defaultWarehouses } from "./demoData";
-import { available, dateText, profiles, siteName } from "./operations";
+import { clients, inspections as defaultInspections, materials, suppliers as defaultSuppliers, tasks as defaultTasks, warehouses as defaultWarehouses } from "./demoData";
+import { ADMIN_TYPES, available, dateText, isWarehouseStock, siteName } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -13,8 +13,26 @@ import Reports from "./Reports";
 import JobApplications from "./JobApplications";
 import { Badge, ContactLink, DataTable, Dialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
+import {
+  AssignWorkerDialog,
+  CreateProjectDialog,
+  PaymentDialog,
+  AdminAccountDialog,
+  QuotationDialog,
+  ScheduleInspectionDialog,
+  TransferDialog,
+  UpdateProjectDialog,
+} from "./AdminForms";
 
-function UserAccountsDirectory({ users, profile, command }) {
+// What each admin type may see, for the access table on the accounts page.
+const ADMIN_TYPE_SCOPES = [
+  [ADMIN_TYPES.super.title, "Everything, and the only one who creates administrators"],
+  [ADMIN_TYPES.general.title, "Everything except material handling and creating administrators; verifies client payments"],
+  [ADMIN_TYPES.material.title, "Materials, warehouses, stock, material requests, transfers, supplier offers and supplier payments; messages and complaints"],
+];
+
+function UserAccountsDirectory({ db, users, profile, live, command }) {
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("All roles");
   const [statusFilter, setStatusFilter] = useState("All statuses");
@@ -31,11 +49,11 @@ function UserAccountsDirectory({ users, profile, command }) {
   );
   const hasFilters = Boolean(term) || roleFilter !== "All roles" || statusFilter !== "All statuses";
 
-  function confirmStatusChange() {
+  async function confirmStatusChange() {
     if (!pendingChange) return;
     setError("");
     try {
-      command({ action: "setAccountStatus", id: pendingChange.user.userId, status: pendingChange.nextStatus });
+      await command({ action: "setAccountStatus", id: pendingChange.user.userId, status: pendingChange.nextStatus });
       setPendingChange(null);
     } catch (problem) {
       setError(problem?.message || "Unable to update account status.");
@@ -47,10 +65,18 @@ function UserAccountsDirectory({ users, profile, command }) {
     <>
       <Panel
         title="User account directory (Active / Pending / Inactive)"
-        extra={<span className="ad-count">{filtered.length} of {users.length}</span>}
+        extra={
+          <>
+            <span className="ad-count">{filtered.length} of {users.length}</span>
+            {live && profile?.createsAdmins && (
+              <button type="button" className="ad-primary" onClick={() => setAdding(true)}>Add administrator</button>
+            )}
+          </>
+        }
       >
         <p className="ad-note">
-          Roles and workspace access follow each user’s assigned role and administrator department. Deactivating a user preserves historical records and clears active worker task assignments.
+          Workspace access follows each user’s role, and for administrators their admin type. Only the Super Admin changes an
+          administrator’s status. Deactivating a user preserves historical records and clears active worker task assignments.
         </p>
         <div className="ad-filters ad-module-filters">
           <input
@@ -87,14 +113,18 @@ function UserAccountsDirectory({ users, profile, command }) {
           rows={filtered.map((u) => {
             const isSelf = u.name === profile?.name;
             const nextStatus = u.accStatus === "Active" ? "Inactive" : "Active";
+            // Nobody changes the Super Admin's status; only the Super Admin changes another admin's.
+            const locked = u.role === "Administrator" && (u.title === ADMIN_TYPES.super.title || !profile?.createsAdmins);
             return [
               u.displayRef ?? `USR-${u.userId}`,
               u.name,
-              u.role,
+              u.role === "Administrator" && u.title ? `Administrator · ${u.title}` : u.role,
               <ContactLink kind="email" value={u.email} />,
               <Badge>{u.accStatus}</Badge>,
               isSelf ? (
                 <Badge>Current session</Badge>
+              ) : locked ? (
+                "—"
               ) : (
                 <button
                   type="button"
@@ -109,12 +139,10 @@ function UserAccountsDirectory({ users, profile, command }) {
           empty="No user accounts match your search or role filter."
         />
       </Panel>
-      <Panel title="Administrator access scopes">
-        <DataTable
-          headers={["Administrator", "Title", "Visible workspace groups"]}
-          rows={Object.values(profiles).map((p) => [p.name, p.role, p.groups?.join(", ") ?? "Full workspace"])}
-        />
+      <Panel title="Administrator types">
+        <DataTable headers={["Admin type", "Can see and do"]} rows={ADMIN_TYPE_SCOPES} />
       </Panel>
+      {adding && <AdminAccountDialog db={db} command={command} close={() => setAdding(false)} />}
       {pendingChange && (
         <Dialog
           compact
@@ -144,31 +172,263 @@ function UserAccountsDirectory({ users, profile, command }) {
   );
 }
 
-export function Module({ name, db, open, profile, command }) {
+/** Site inspections, with a scheduling form when the page is connected to the server. */
+function SiteInspections({ db, live, command }) {
+  const [scheduling, setScheduling] = useState(false);
+  const inspList = db.inspections ?? defaultInspections;
+  return (
+    <>
+      <Panel
+        title="Site Inspections"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setScheduling(true)}>
+            Schedule inspection
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Inspection", "Project", "Description", "Work requests", "Conductor", "Scheduled", "Estimated cost", "Status"]}
+          rows={inspList.map((si) => [
+            si.id,
+            siteName(db, si.project),
+            si.description,
+            // Server rows list every link; demo rows carry one `workRequestId`.
+            (si.workRequests ?? (si.workRequestId ? [si.workRequestId] : [])).join(", ") || "—",
+            si.engineer,
+            dateText(si.date),
+            `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
+            <Badge>{si.status}</Badge>,
+          ])}
+        />
+      </Panel>
+      {scheduling && <ScheduleInspectionDialog db={db} command={command} close={() => setScheduling(false)} />}
+    </>
+  );
+}
+
+function TasksAndAssignments({ db, live, command }) {
+  const [assigning, setAssigning] = useState(false);
+  const taskList = db.tasks ?? defaultTasks;
+  return (
+    <>
+      <Panel
+        title="Tasks & Assignments"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setAssigning(true)}>
+            Assign worker
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"]}
+          rows={taskList.map((t) => [
+            `${t.id} · ${t.name}`,
+            siteName(db, t.project),
+            t.supervisor,
+            // Server tasks list every assigned worker; demo tasks carry one.
+            t.workers?.length ? t.workers.join(", ") : t.worker ?? "Unassigned",
+            <Badge>{t.status}</Badge>,
+            t.assigned ? dateText(t.assigned) : "—",
+            dateText(t.due),
+          ])}
+        />
+      </Panel>
+      {assigning && <AssignWorkerDialog db={db} command={command} close={() => setAssigning(false)} />}
+    </>
+  );
+}
+
+/** Quotations; in live mode the admin can issue one and edit those the client has not decided. */
+function Quotations({ db, open, live, command }) {
+  // null: closed; "new": issuing; otherwise the quotation being edited.
+  const [editing, setEditing] = useState(null);
+  const [starting, setStarting] = useState(null);
+  return (
+    <>
+      <Panel
+        title="Quotations"
+        extra={live && (
+          <button type="button" className="ad-primary" onClick={() => setEditing("new")}>
+            Issue quotation
+          </button>
+        )}
+      >
+        <DataTable
+          headers={["Quotation", "Summary / Brief", "Client", "Valid until", "Status", "Project", ...(live ? [""] : [])]}
+          rows={db.quotations.map((q) => [
+            <OpenLink onClick={() => open("quotation", q.id)}>{q.id}</OpenLink>,
+            q.name,
+            q.client,
+            dateText(q.end),
+            <Badge>{q.status}</Badge>,
+            q.project ?? "Awaiting creation",
+            ...(live
+              ? [
+                  q.status === "Pending" ? (
+                    <button type="button" className="ad-secondary" onClick={() => setEditing(q)}>
+                      Edit
+                    </button>
+                  ) : q.status === "Accepted" && !q.project ? (
+                    <button type="button" className="ad-secondary" onClick={() => setStarting(q)}>
+                      Create project
+                    </button>
+                  ) : (
+                    ""
+                  ),
+                ]
+              : []),
+          ])}
+        />
+      </Panel>
+      {editing && (
+        <QuotationDialog
+          db={db}
+          command={command}
+          quotation={editing === "new" ? null : editing}
+          close={() => setEditing(null)}
+        />
+      )}
+      {starting && <CreateProjectDialog db={db} command={command} quotation={starting} close={() => setStarting(null)} />}
+    </>
+  );
+}
+
+/** Projects, with create and update forms when the page is connected to the server. */
+function ProjectsModule({ db, open, live, command }) {
+  const [form, setForm] = useState(null);
+  const action = live && (
+    <>
+      <button type="button" className="ad-secondary" onClick={() => setForm("update")}>Update project</button>
+      <button type="button" className="ad-primary" onClick={() => setForm("create")}>Create project</button>
+    </>
+  );
+  return (
+    <>
+      <Projects db={db} open={open} action={action} />
+      {form === "create" && <CreateProjectDialog db={db} command={command} close={() => setForm(null)} />}
+      {form === "update" && <UpdateProjectDialog db={db} command={command} close={() => setForm(null)} />}
+    </>
+  );
+}
+
+function PaymentsModule({ db, open, profile, live, command }) {
+  const [recording, setRecording] = useState(false);
+  // Admins record supplier payments only, so only the types that pay suppliers get the button.
+  const action = live && (profile?.paymentKinds ?? []).includes("supplier") && (
+    <button type="button" className="ad-primary" onClick={() => setRecording(true)}>Record payment</button>
+  );
+  return (
+    <>
+      <Finance db={db} open={open} profile={profile} action={action} />
+      {recording && <PaymentDialog db={db} command={command} close={() => setRecording(false)} />}
+    </>
+  );
+}
+
+function TransfersModule({ db, open, live, command }) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      {live && (
+        <Panel
+          title="Material transfers"
+          extra={<button type="button" className="ad-primary" onClick={() => setCreating(true)}>New transfer</button>}
+        >
+          <p className="ad-note">Pending transfers wait for approval. Stock moves once an approved transfer is completed.</p>
+        </Panel>
+      )}
+      <ReviewQueue records={db.records.filter((r) => r.kind === "transfer")} open={open} />
+      {creating && <TransferDialog db={db} command={command} close={() => setCreating(false)} />}
+    </>
+  );
+}
+
+const REQUEST_NEXT = { Pending: [["Approve", "Approved"], ["Reject", "Rejected"]], Approved: [["Mark fulfilled", "Fulfilled"]] };
+const REQUEST_CONFIRM = {
+  Approved: "Approving it accepts the engineer’s request for these materials.",
+  Rejected: "Rejecting it closes the request; the engineer will need to send a new one.",
+  Fulfilled: "Mark it fulfilled only once the project has received all of its materials. This cannot be undone.",
+};
+
+/** The decision buttons for one project material request, each confirmed first, with its own busy state and error. */
+function RequestDecision({ request, command }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(null);
+  const choices = REQUEST_NEXT[request.status] ?? [];
+  if (!choices.length || request.numericId == null) return "—";
+  async function decide(status) {
+    setConfirming(null);
+    setBusy(true);
+    setError("");
+    try {
+      await command({ action: "setRequestStatus", pmrId: request.numericId, status });
+    } catch (problem) {
+      setError(problem?.message || "The server could not save this.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="ad-actions ad-applicant-actions">
+      {choices.map(([label, status]) => (
+        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "ad-primary"} disabled={busy} onClick={() => setConfirming([label, status])}>
+          {label}
+        </button>
+      ))}
+      {error && <span role="alert" className="cl-error">{error}</span>}
+      {confirming && (
+        <Dialog compact title={`${confirming[0]} ${request.id}?`} close={() => setConfirming(null)}>
+          <div className="ad-detail-body">
+            <p>{REQUEST_CONFIRM[confirming[1]]}</p>
+            <div className="ad-actions">
+              <button type="button" className="ad-secondary" onClick={() => setConfirming(null)}>
+                Cancel
+              </button>
+              <button type="button" className="ad-primary" onClick={() => decide(confirming[1])}>
+                Confirm
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </span>
+  );
+}
+
+export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Job Applications") return <JobApplications />;
   const kind = {
     "Work Requests": "work",
     "Pending Accounts": "account",
-    "Material Transfers": "transfer",
   };
+  if (name === "Material Transfers") return <TransfersModule db={db} open={open} live={live} command={command} />;
   if (kind[name])
     return <ReviewQueue key={name} records={db.records.filter((r) => r.kind === kind[name])} open={open} />;
-  if (name === "Projects") return <Projects db={db} open={open} />;
+  if (name === "Projects") return <ProjectsModule db={db} open={open} live={live} command={command} />;
   if (name === "Staff") return <StaffDirectory db={db} open={open} />;
-  if (name === "Payments") return <Finance db={db} open={open} />;
-  if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} />;
+  if (name === "Payments") return <PaymentsModule db={db} open={open} profile={profile} live={live} command={command} />;
+  if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} live={live} command={command} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
-  if (name === "Reports") return <Reports db={db} />;
+  if (name === "Reports") return <Reports db={db} profile={profile} />;
   if (name === "Project Material Requests")
-    return <Inventory key={name} db={db} open={open} initialTab="Material requests" />;
+    return (
+      <Inventory
+        key={name}
+        db={db}
+        open={open}
+        initialTab="Material requests"
+        requestAction={live ? (request) => <RequestDecision request={request} command={command} /> : null}
+      />
+    );
 
   let headers, rows;
   switch (name) {
     case "Clients": {
       const clientUsers = (db.users ?? []).filter((u) => u.role === "Client");
-      const clientList = clientUsers.length ? clientUsers : clients;
+      const clientList = db.users ? clientUsers : clients;
       headers = ["Client", "Address", "Email", "Phone", "Status"];
       rows = clientList.map((c) => [
         <OpenLink onClick={() => open("client", c.name)}>{c.name}</OpenLink>,
@@ -181,7 +441,7 @@ export function Module({ name, db, open, profile, command }) {
     }
     case "Suppliers": {
       const supplierList = (db.users ?? []).filter((u) => u.role === "Supplier");
-      const list = supplierList.length ? supplierList : defaultSuppliers;
+      const list = db.users ? supplierList : defaultSuppliers;
       return (
         <>
           <Panel title="Supplier directory">
@@ -202,7 +462,7 @@ export function Module({ name, db, open, profile, command }) {
     }
     case "Materials":
       headers = ["Material", "Code", "Unit"];
-      rows = materials.map((m) => [
+      rows = (db.materials ?? materials).map((m) => [
         <OpenLink onClick={() => open("material", m.code)}>{m.name}</OpenLink>,
         m.code,
         m.unit,
@@ -210,7 +470,7 @@ export function Module({ name, db, open, profile, command }) {
       break;
     case "Warehouses": {
       const warRows = db.warehouses ?? defaultWarehouses;
-      const stockRows = db.stocks.filter((s) => s.site === warehouse);
+      const stockRows = db.stocks.filter(isWarehouseStock);
       return (
         <>
           <Panel title="Warehouses">
@@ -235,7 +495,7 @@ export function Module({ name, db, open, profile, command }) {
     case "Project Stock":
       headers = ["Project", "Material", "Allocated", "Consumed", "Remaining"];
       rows = db.stocks
-        .filter((s) => s.site !== warehouse)
+        .filter((s) => !isWarehouseStock(s))
         .map((s) => [
           siteName(db, s.site),
           <OpenLink onClick={() => open("material", s.code)}>{s.code}</OpenLink>,
@@ -244,47 +504,14 @@ export function Module({ name, db, open, profile, command }) {
           available(s),
         ]);
       break;
-    case "Site Inspections": {
-      const inspList = db.inspections ?? defaultInspections;
-      headers = ["Inspection", "Project", "Description", "Conductor", "Scheduled", "Estimated cost", "Status"];
-      rows = inspList.map((si) => [
-        si.id,
-        siteName(db, si.project),
-        si.description,
-        si.engineer,
-        dateText(si.date),
-        `EGP ${Number(si.estimatedCost ?? 0).toLocaleString("en-GB")}`,
-        <Badge>{si.status}</Badge>,
-      ]);
-      break;
-    }
-    case "Tasks & Assignments": {
-      const taskList = db.tasks ?? defaultTasks;
-      headers = ["Task", "Project", "Supervisor", "Worker", "Status", "Assigned", "Deadline"];
-      rows = taskList.map((t) => [
-        `${t.id} · ${t.name}`,
-        siteName(db, t.project),
-        t.supervisor,
-        t.worker ?? "Unassigned",
-        <Badge>{t.status}</Badge>,
-        t.assigned ? dateText(t.assigned) : "—",
-        dateText(t.due),
-      ]);
-      break;
-    }
+    case "Site Inspections":
+      return <SiteInspections db={db} live={live} command={command} />;
+    case "Tasks & Assignments":
+      return <TasksAndAssignments db={db} live={live} command={command} />;
     case "Quotations":
-      headers = ["Quotation", "Summary / Brief", "Client", "Valid until", "Status", "Project"];
-      rows = db.quotations.map((q) => [
-        <OpenLink onClick={() => open("quotation", q.id)}>{q.id}</OpenLink>,
-        q.name,
-        q.client,
-        dateText(q.end),
-        <Badge>{q.status}</Badge>,
-        q.project ?? "Awaiting creation",
-      ]);
-      break;
+      return <Quotations db={db} open={open} live={live} command={command} />;
     case "User Accounts & Permissions":
-      return <UserAccountsDirectory users={db.users ?? []} profile={profile} command={command} />;
+      return <UserAccountsDirectory db={db} users={db.users ?? []} profile={profile} live={live} command={command} />;
     default:
       return (
         <Panel title="Page unavailable">

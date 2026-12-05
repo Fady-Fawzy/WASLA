@@ -50,12 +50,13 @@ export function executeDemoCommand(role, state, actor, command) {
 
 export function procurementView(db) {
   const requests = db.companyRequests.map(request => ({ ...request,
-    status: db.records.find(row => row.id === request.reviewId)?.status ?? "Unavailable" }));
+    status: db.records.find(row => row.id === request.reviewId)?.status ?? request.status ?? "Unavailable" }));
   const offers = db.supplierOffers.map(offer => {
     const request = requests.find(row => row.id === offer.requestId);
     const review = db.records.find(row => row.id === request?.reviewId);
     const expired = offer.valid < day();
-    return { ...offer, status: review?.offer === offer.id ? "Selected" : expired ? "Expired" : "Submitted" };
+    // Server offers carry their stored status; demo offers derive it from the review record.
+    return { ...offer, status: review?.offer === offer.id ? "Selected" : offer.status ?? (expired ? "Expired" : "Submitted") };
   });
   return { requests, offers };
 }

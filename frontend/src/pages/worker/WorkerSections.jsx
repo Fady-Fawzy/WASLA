@@ -10,26 +10,10 @@ import { workerPolicy } from "./workerState";
 
 const dateOf = (value) => formatDate(value);
 
-export function Overview({ account, data, open, pathFor, apply, showHomeActivity }) {
-  const [starting, setStarting] = useState(false);
-  const [actionError, setActionError] = useState("");
+export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const task = data.assignedTask;
   const project = data.projectContext;
   const operational = workerPolicy.isTaskOperational(task, project, account);
-  const canStart = workerPolicy.canStartTask(task, project, account);
-
-  async function handleStartTask() {
-    if (starting || !task) return;
-    setStarting(true);
-    setActionError("");
-    try {
-      await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} marked In progress.`);
-    } catch (problem) {
-      setActionError(problem?.message || "Unable to start task right now.");
-    } finally {
-      setStarting(false);
-    }
-  }
 
   const kpis = [
     ["Assigned task", task ? task.displayRef : "Unassigned", ListChecks, "tasks"],
@@ -53,20 +37,9 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
               Assigned task {task.displayRef} is read-only while its project is {project?.status ?? "inactive"} or the task is Completed.
             </p>
           )}
-          {actionError && <p className="cl-error" role="alert">{actionError}</p>}
           <div className="ws-portal-actions-row">
-            {canStart && (
-              <button
-                type="button"
-                className="ad-primary"
-                disabled={starting}
-                onClick={handleStartTask}
-              >
-                {starting ? "Starting…" : "Start assigned task"}
-              </button>
-            )}
             {data.recipients.length > 0 && (
-              <button type="button" className={canStart ? "ad-secondary" : "ad-primary"} onClick={() => open("newMessageForm", undefined, true)}>
+              <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
                 <Plus size={18} aria-hidden="true" /> Message supervisor
               </button>
             )}
@@ -183,26 +156,10 @@ export function Overview({ account, data, open, pathFor, apply, showHomeActivity
   );
 }
 
-export function Tasks({ account, data, open, apply }) {
-  const [starting, setStarting] = useState(false);
-  const [actionError, setActionError] = useState("");
+export function Tasks({ account, data, open }) {
   const task = data.assignedTask;
   const project = data.projectContext;
   const operational = workerPolicy.isTaskOperational(task, project, account);
-  const canStart = workerPolicy.canStartTask(task, project, account);
-
-  async function handleStartTask() {
-    if (starting || !task) return;
-    setStarting(true);
-    setActionError("");
-    try {
-      await apply({ action: "startTask", id: task.id }, `Task ${task.displayRef} started.`);
-    } catch (problem) {
-      setActionError(problem?.message || "Unable to start task right now.");
-    } finally {
-      setStarting(false);
-    }
-  }
 
   return (
     <>
@@ -218,7 +175,6 @@ export function Tasks({ account, data, open, apply }) {
         )}
       </header>
       <Panel title="Current assignment" icon={ListChecks}>
-        {actionError && <p className="cl-error" role="alert">{actionError}</p>}
         {task ? (
           <DataTable
             headers={["Task", "Project & Site", "Supervisor", "Assigned on", "Deadline", "Status", "Action"]}
@@ -239,11 +195,7 @@ export function Tasks({ account, data, open, apply }) {
                 {operational && task.isOverdue && <span className="wk-overdue-tag">Overdue</span>}
               </>,
               <Badge>{task.taskStatus}</Badge>,
-              canStart ? (
-                <OpenLink onClick={handleStartTask}>{starting ? "Starting…" : "Start task"}</OpenLink>
-              ) : (
-                <OpenLink onClick={() => open("tasks", task.id)}>View task details</OpenLink>
-              ),
+              <OpenLink onClick={() => open("tasks", task.id)}>View task details</OpenLink>,
             ]]}
           />
         ) : (

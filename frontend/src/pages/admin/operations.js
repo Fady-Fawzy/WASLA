@@ -2,12 +2,47 @@
 import { formatDate } from "../../utils/dateFormat.js";
 import { clients, day, kinds, materials, staff, suppliers, warehouse } from "./demoData.js";
 
+/**
+ * Admin types, stored in Administrator.Atitle. The Super Admin sees everything and is the only one
+ * who creates admins. The General Admin sees everything except material handling; the Material Admin
+ * sees material handling plus messages and complaints. Payments split the same way: the General
+ * Admin verifies client payments, the Material Admin pays suppliers. The server enforces the same.
+ */
+export const ADMIN_TYPES = {
+  super: { title: "Super Admin", groups: null, paymentKinds: ["supplier", "client"], createsAdmins: true },
+  general: {
+    title: "General Admin",
+    groups: ["Operations", "Projects", "People", "Finance", "Communication", "Management"],
+    paymentKinds: ["client"],
+    createsAdmins: false,
+  },
+  material: { title: "Material Admin", groups: ["Inventory", "Procurement", "Finance", "Communication"], paymentKinds: ["supplier"], createsAdmins: false },
+};
+export const ADMIN_TITLES = Object.values(ADMIN_TYPES).map((t) => t.title);
+export const adminTypeForTitle = (title) => Object.keys(ADMIN_TYPES).find((type) => ADMIN_TYPES[type].title === title) ?? null;
+
+/** What an admin of `type` may see; an unknown type sees nothing. */
+export function adminAccess(type) {
+  const access = ADMIN_TYPES[type];
+  return access
+    ? { type, groups: access.groups, paymentKinds: access.paymentKinds, createsAdmins: access.createsAdmins }
+    : { type: null, groups: [], paymentKinds: [], createsAdmins: false };
+}
+
+// The preview's built-in admins, one per type.
 export const profiles = {
-  ceo: { name: "Nour Hassan", role: "CEO / Super Admin", initials: "NH", groups: null },
-  finance: { name: "Dina Amin", role: "Finance administrator", initials: "DA", groups: ["Finance"] },
+  super: { name: "Nour Hassan", role: "Super Admin", initials: "NH", ...adminAccess("super") },
+  general: { name: "Dina Amin", role: "General Admin", initials: "DA", ...adminAccess("general") },
+  material: { name: "Karim Nabil", role: "Material Admin", initials: "KN", ...adminAccess("material") },
 };
 export const can = (profile, group) => profile.groups === null || profile.groups.includes(group);
-export const pending = (item) => ["Pending", "Open"].includes(item.status);
+/** Whether the profile sees a review record: its group, and for payments its payment kind. */
+export const canSeeRecord = (profile, record) =>
+  Boolean(kinds[record.kind]) &&
+  can(profile, kinds[record.kind][1]) &&
+  (record.kind !== "payment" || (profile.paymentKinds ?? ADMIN_TYPES.super.paymentKinds).includes(record.paymentKind ?? "supplier"));
+// Waiting for this admin's decision. A supplier payment waits for its supplier, not for an admin.
+export const pending = (item) => ["Pending", "Open"].includes(item.status) && item.decider !== "supplier";
 export const reviewOrder = (a, b) =>
   Number(b.priority === "High") - Number(a.priority === "High") || a.date.localeCompare(b.date);
 
@@ -17,10 +52,34 @@ export const available = (s) => {
   return Number((Number(s.allocated ?? 0) - Number(s.consumed ?? 0)).toFixed(3));
 };
 
-export const material = (code) => materials.find((m) => m.code === code);
+// The live admin page registers the server's catalog here (see buildAdminWorkspace), so every panel
+// that looks a code up by name or unit sees real materials; preview mode keeps the demo catalog.
+let liveCatalog = null;
+export function setMaterialCatalog(list) {
+  liveCatalog = list ?? null;
+}
+export const material = (code) => (liveCatalog ?? materials).find((m) => m.code === code);
+/** The materials the page knows: the server's catalog when live, else the demo one. */
+export const materialCatalog = () => liveCatalog ?? materials;
+/** Stock rows are warehouse balances (warehouseId) or project allocations (projectId). */
+export const isWarehouseStock = (s) => s.warehouseId != null;
+
 export const money = (n) => "EGP " + Number(n).toLocaleString("en-GB");
 export const dateText = (d, fallback = "—") => formatDate(d, fallback);
 export const siteName = (db, id) => db.projects.find((p) => p.id === id)?.name ?? id;
+
+/**
+ * A company request's materials as table lines: [name, "code · target / unit"]. Requests from the
+ * server list every material in `items` and use the catalog the page loaded; demo requests carry a
+ * single `code` and `target` and use the demo catalog.
+ */
+export function requestMaterialLines(db, request) {
+  const lines = request.items ?? [{ code: request.code, target: request.target }];
+  return lines.map(({ code, target }) => {
+    const known = db.materials?.find((m) => m.code === code) ?? material(code);
+    return [known?.name ?? code, `${code} · Target ${money(target)} / ${known?.unit ?? "unit"}`];
+  });
+}
 
 export function workerAvailabilityLabel(user) {
   if (!user || user.role !== "Worker") return "—";
@@ -39,9 +98,9 @@ export function buildAdminSearchRows(db, records, profile) {
   const clientRows = userList.filter((u) => u.role === "Client");
   const staffRows = userList.filter((u) => ["Engineer", "Worker"].includes(u.role));
   const supplierRows = userList.filter((u) => u.role === "Supplier");
-  const activeClients = clientRows.length ? clientRows : clients;
-  const activeStaff = staffRows.length ? staffRows : staff;
-  const activeSuppliers = supplierRows.length ? supplierRows : suppliers;
+  const activeClients = db?.users ? clientRows : clients;
+  const activeStaff = db?.users ? staffRows : staff;
+  const activeSuppliers = db?.users ? supplierRows : suppliers;
 
   // [open type, id, detail, title (optional), what kind of thing it is — shown on the result and searchable]
   return [
@@ -54,7 +113,7 @@ export function buildAdminSearchRows(db, records, profile) {
           ...activeSuppliers.map((s) => ["supplier", s.name, `${s.taxRegNo ?? ""} · ${s.address ?? ""}`, undefined, "Supplier"]),
         ]
       : []),
-    ...(can(profile, "Inventory") ? materials.map((m) => ["material", m.code, m.name, undefined, "Material"]) : []),
+    ...(can(profile, "Inventory") ? (db?.materials ?? materials).map((m) => ["material", m.code, m.name, undefined, "Material"]) : []),
   ];
 }
 
@@ -69,7 +128,8 @@ export function stockAt(db, site, code) {
 }
 
 export function actions(item) {
-  if (item.kind === "transfer" && item.status === "Approved") return ["Dispatch"];
+  // Server transfers (they carry `mtId`) move their stock in one step; demo ones dispatch, then receive.
+  if (item.kind === "transfer" && item.status === "Approved") return [item.mtId != null ? "Complete transfer" : "Dispatch"];
   if (item.kind === "transfer" && item.status === "Dispatched") return ["Confirm receipt"];
   if (!pending(item)) return [];
   if (item.kind === "complaint") return ["Resolve"];

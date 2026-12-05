@@ -6,6 +6,7 @@ import {
   activeStaffList,
   applyAction,
   available,
+  requestMaterialLines,
   buildAdminSearchRows,
   profiles,
   resolveDetailTarget,
@@ -13,7 +14,7 @@ import {
   workerAvailabilityLabel,
 } from "./operations.js";
 
-const move = (db, action) => applyAction(db, profiles.ceo, "MT-028", action);
+const move = (db, action) => applyAction(db, profiles.super, "MT-028", action);
 
 test("transfer approval, dispatch and receipt update exact source and destination balances without reservations", () => {
   const db = initialData();
@@ -41,27 +42,27 @@ test("invalid quantities, stock deficits, stages and finance role boundaries rej
   }
   const db = initialData();
   assert.throws(() => move(db, "Dispatch"));
-  assert.throws(() => applyAction(db, profiles.finance, "MT-028", "Approve"));
+  assert.throws(() => applyAction(db, profiles.general, "MT-028", "Approve"));
   assert.equal(available(stockAt(db, warehouse, "CM-042")), 120);
 });
 
 test("account lifecycle activates Pending users and clears Worker Task_ID on deactivation", () => {
   const db = initialData();
-  const activated = applyAction(db, profiles.ceo, "ACC-010", "Activate");
+  const activated = applyAction(db, profiles.super, "ACC-010", "Activate");
   assert.equal(activated.users.find((u) => u.userId === 10).accStatus, "Active");
 
-  const deactivated = applyAction(activated, profiles.ceo, 11, "Set account status", "Inactive");
+  const deactivated = applyAction(activated, profiles.super, 11, "Set account status", "Inactive");
   const tarek = deactivated.users.find((u) => u.userId === 11);
   assert.equal(tarek.accStatus, "Inactive");
   assert.equal(tarek.taskId, null);
   assert.equal(tarek.available, false);
   assert.equal(deactivated.tasks.find((t) => t.id === "PT-101").worker, null);
-  assert.throws(() => applyAction(db, profiles.finance, 11, "Set account status", "Inactive"));
+  assert.throws(() => applyAction(db, profiles.material, 11, "Set account status", "Inactive"));
 });
 
 test("a new project needs an accepted quotation that has not already been used", () => {
   const db = initialData();
-  const create = (state) => applyAction(state, profiles.ceo, "QT-019", "Create project");
+  const create = (state) => applyAction(state, profiles.super, "QT-019", "Create project");
   assert.throws(() => create({ ...db, quotations: [{ ...db.quotations[0], status: "Pending" }] }));
   const next = create(db);
   assert.equal(next.projects.at(-1).id, next.quotations[0].project);
@@ -89,7 +90,7 @@ test("ISS-01: client deactivation syncs to live Users, Clients detail lookup and
   assert.ok(northline);
   assert.equal(northline.accStatus, "Active");
 
-  const deactivated = applyAction(db, profiles.ceo, northline.userId, "Set account status", "Inactive");
+  const deactivated = applyAction(db, profiles.super, northline.userId, "Set account status", "Inactive");
   const updatedClient = deactivated.users.find((u) => u.userId === northline.userId);
   assert.equal(updatedClient.accStatus, "Inactive");
 
@@ -97,7 +98,7 @@ test("ISS-01: client deactivation syncs to live Users, Clients detail lookup and
   assert.equal(clientDetail.found, true);
   assert.equal(clientDetail.item.accStatus, "Inactive");
 
-  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.ceo);
+  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.super);
   const clientSearchRow = searchRows.find(([type, id]) => type === "client" && id === northline.name);
   assert.ok(clientSearchRow);
   assert.match(clientSearchRow[2], /Inactive/);
@@ -107,27 +108,37 @@ test("ISS-01: worker deactivation and reactivation sync staff directory, active 
   const db = initialData();
 
   // Pending supplier ACC-010 (userId 10) updated via User Accounts syncs the Pending account record too.
-  const viaUserAccounts = applyAction(db, profiles.ceo, 10, "Set account status", "Active");
+  const viaUserAccounts = applyAction(db, profiles.super, 10, "Set account status", "Active");
   assert.equal(viaUserAccounts.users.find((u) => u.userId === 10).accStatus, "Active");
   assert.equal(viaUserAccounts.records.find((r) => r.id === "ACC-010").status, "Approved");
 
   // Deactivating worker Tarek Zaki (11) removes him from active staff reports and marks availability as Inactive.
-  const deactivated = applyAction(viaUserAccounts, profiles.ceo, 11, "Set account status", "Inactive");
+  const deactivated = applyAction(viaUserAccounts, profiles.super, 11, "Set account status", "Inactive");
   const tarekInactive = deactivated.users.find((u) => u.userId === 11);
   assert.equal(workerAvailabilityLabel(tarekInactive), "Inactive");
   assert.equal(activeStaffList(deactivated).some((s) => s.name === "Tarek Zaki"), false);
   assert.equal(resolveDetailTarget({ type: "staff", id: "Tarek Zaki" }, deactivated).item.accStatus, "Inactive");
 
   // Reactivating unassigned worker restores available = true and returns them to active staff reports.
-  const reactivated = applyAction(deactivated, profiles.ceo, 11, "Set account status", "Active");
+  const reactivated = applyAction(deactivated, profiles.super, 11, "Set account status", "Active");
   const tarekActive = reactivated.users.find((u) => u.userId === 11);
   assert.equal(tarekActive.available, true);
   assert.equal(workerAvailabilityLabel(tarekActive), "Available");
   assert.equal(activeStaffList(reactivated).some((s) => s.name === "Tarek Zaki"), true);
 
   // Global search includes Hany Samir and live staff statuses.
-  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.ceo);
+  const searchRows = buildAdminSearchRows(deactivated, deactivated.records, profiles.super);
   assert.ok(searchRows.some(([type, id]) => type === "staff" && id === "Hany Samir"));
   const tarekRow = searchRows.find(([type, id]) => type === "staff" && id === "Tarek Zaki");
   assert.match(tarekRow[2], /Inactive/);
+});
+
+test("lists every material of a server request and the single material of a demo request", () => {
+  const db = { materials: [{ code: "ST-016", name: "Steel", unit: "t" }, { code: "CM-042", name: "Cement", unit: "bags" }] };
+  const server = { items: [{ code: "CM-042", target: 95 }, { code: "ST-016", target: 39500 }] };
+  assert.deepEqual(requestMaterialLines(db, server), [
+    ["Cement", "CM-042 · Target EGP 95 / bags"],
+    ["Steel", "ST-016 · Target EGP 39,500 / t"],
+  ]);
+  assert.equal(requestMaterialLines({}, { code: "XX-1", target: 5 })[0][1], "XX-1 · Target EGP 5 / unit");
 });

@@ -10,12 +10,13 @@ import {
   dateText,
   material,
   money,
+  requestMaterialLines,
   resolveDetailTarget,
   siteName,
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -79,6 +80,7 @@ function TransferJourney({ db, row }) {
 
 function Receipt({ row }) {
   const [visible, setVisible] = useState(false);
+  const client = row.paymentKind === "client";
   return (
     <div className="ad-proof">
       <button type="button" className="ad-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
@@ -89,15 +91,15 @@ function Receipt({ row }) {
           className="ad-payment-summary"
           aria-label={"Payment verification summary for " + (row.fields?.["Transaction reference"] ?? row.id)}
         >
-          <h3>Supplier payment record</h3>
+          <h3>{client ? "Client payment record" : "Supplier payment record"}</h3>
           <strong>{money(row.amount)}</strong>
           <Facts
-            textKeys={["Reference", "Supplier"]}
+            textKeys={["Reference", "Supplier", "Client"]}
             values={{
               Reference: row.fields?.["Transaction reference"] ?? row.id,
-              "Supplier offer": row.supplierOfferId,
+              ...(client ? { Project: row.project ?? "—" } : { "Supplier offer": row.supplierOfferId }),
               "Payment date": dateText(row.fields?.["Payment date"] ?? row.date),
-              Supplier: row.who,
+              [client ? "Client" : "Supplier"]: row.who,
             }}
           />
         </section>
@@ -161,19 +163,26 @@ function ProjectDetails({ db, p }) {
           ])}
         empty="No material requests recorded for this project."
       />
-      <h3>Linked supplier payments</h3>
+      <h3>Linked payments</h3>
       <DataTable
-        headers={["Payment", "Supplier", "Offer", "Amount", "Status"]}
+        headers={["Payment", "Kind", "Paid by / to", "Offer", "Amount", "Status"]}
         rows={db.records
           .filter((r) => r.kind === "payment" && r.project === p.id)
-          .map((r) => [r.fields?.["Transaction reference"] ?? r.id, r.who, r.supplierOfferId ?? "—", money(r.amount), <Badge>{r.status}</Badge>])}
-        empty="No supplier payments linked to this project."
+          .map((r) => [
+            r.fields?.["Transaction reference"] ?? r.id,
+            r.paymentKind === "client" ? "Client" : "Supplier",
+            r.who,
+            r.supplierOfferId ?? "—",
+            money(r.amount),
+            <Badge>{r.status}</Badge>,
+          ])}
+        empty="No payments linked to this project."
       />
     </>
   );
 }
 
-export function Details({ selection, db, onClose, commit, notice, open }) {
+export function Details({ selection, db, onClose, commit, notice, open, onCreateProject }) {
   const [confirm, setConfirm] = useState(null),
     [error, setError] = useState(""),
     [offer, setOffer] = useState("");
@@ -197,14 +206,16 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
   let confirmationText = "Apply this decision to " + id + "?";
   let title = id,
     body,
-    availableActions = [];
+    availableActions = [],
+    rejectsOneOffer = false;
   if (type === "record") {
     const r = target.item;
     const req = r.kind === "offer" ? db.companyRequests.find((request) => request.reviewId === r.id) : null;
-    if (confirm === "Reject") confirmationText = "Mark “" + r.title + "” (" + id + ") as rejected / inactive?";
+    const choice = r.kind === "offer" ? db.supplierOffers.find((option) => option.id === offer) : null;
+    if (confirm === "Reject" && choice) confirmationText = "Reject " + choice.supplier + "'s offer (" + choice.id + ")?";
+    else if (confirm === "Reject") confirmationText = "Mark “" + r.title + "” (" + id + ") as rejected / inactive?";
     else if (confirm === "Activate") confirmationText = "Activate " + r.who + " so this account can sign in and access WASLA?";
     else if (confirm === "Select offer") {
-      const choice = db.supplierOffers.find((option) => option.id === offer);
       if (choice)
         confirmationText =
           "Select " +
@@ -218,9 +229,11 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           "?";
     } else if (confirm === "Verify")
       confirmationText =
-        "Mark supplier payment " +
+        "Mark " +
+        (r.paymentKind === "client" ? "client" : "supplier") +
+        " payment " +
         money(r.amount) +
-        " to " +
+        (r.paymentKind === "client" ? " from " : " to ") +
         r.who +
         " as verified against reference " +
         (r.fields?.["Transaction reference"] ?? id) +
@@ -234,6 +247,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           Approve: "Approve transfer of " + amount + " from " + source + " to " + destination + "?",
           Dispatch: "Dispatch " + amount + " and deduct it from " + source + "?",
           "Confirm receipt": "Confirm receipt and add " + amount + " to " + destination + "?",
+          "Complete transfer": "Complete the transfer: take " + amount + " from " + source + " and add it to " + destination + "?",
         }[confirm] ?? confirmationText;
     }
     title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
@@ -263,6 +277,8 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     if (r.reviewer) fields["Reviewed by"] = r.reviewer;
     if (r.offer) fields["Selected offer"] = r.offer;
     availableActions = actions(r);
+    // Server offers (they carry `offerRef`) are rejected one at a time, so Reject needs a chosen offer.
+    rejectsOneOffer = r.kind === "offer" && db.supplierOffers.some((o) => o.requestId === r.who && o.offerRef);
     body = (
       <>
         <DrawerSummary
@@ -281,6 +297,9 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
             ...fields,
           }}
         />
+        {r.kind === "payment" && r.decider === "supplier" && r.status === "Pending" && (
+          <p className="ad-note">Waiting for {r.who} to verify that this payment arrived.</p>
+        )}
         {r.kind === "payment" && <Receipt row={r} />}
         {r.kind === "offer" && (
           <>
@@ -315,7 +334,7 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     const unit = mat?.unit ?? "";
     const offerStatus = offerRow
       ? procurementView(db).offers.find((o) => o.id === offerRow.id)?.status ?? "Submitted"
-      : review?.status ?? "Open";
+      : review?.status ?? request.status ?? "Open";
     title = (offerRow ? "Supplier offer · " : "Company request · ") + id;
     body = (
       <>
@@ -324,9 +343,14 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
           values={{
             Request: request.id,
             Warehouse: request.warehouse ?? "Central warehouse",
-            Material: mat?.name ?? request.code,
-            Code: request.code,
-            "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+            // An offer is for one material; a request can list several.
+            ...(offerRow
+              ? {
+                  Material: mat?.name ?? request.code,
+                  Code: request.code,
+                  "Target unit price": money(request.target) + (unit ? ` / ${unit}` : ""),
+                }
+              : { Materials: <CellLines lines={requestMaterialLines(db, request)} /> }),
             "Requested by": request.requestedBy,
             Issued: dateText(request.date),
             Closing: request.closingDate ? dateText(request.closingDate) : "Open",
@@ -475,9 +499,9 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
     }
   }
 
-  function execute() {
+  async function execute() {
     try {
-      commit(id, confirm, offer);
+      await commit(id, confirm, offer);
       setConfirm(null);
       setError("");
     } catch (e) {
@@ -526,8 +550,8 @@ export function Details({ selection, db, onClose, commit, notice, open }) {
                 key={action}
                 type="button"
                 className={action === "Reject" ? "ad-secondary" : "ad-primary"}
-                disabled={action === "Select offer" && !offer}
-                onClick={() => setConfirm(action)}
+                disabled={!offer && (action === "Select offer" || (action === "Reject" && rejectsOneOffer))}
+                onClick={() => (action === "Create project" && onCreateProject ? onCreateProject(target.item) : setConfirm(action))}
               >
                 {action}
               </button>

@@ -1,5 +1,5 @@
 -- =============================================================================
--- WASLA PostgreSQL 17 Initial Schema Migration
+-- WASLA PostgreSQL 17 Initial Schema Migration (Drizzle migration 0000; snapshot in meta/)
 -- Converted strictly from authoritative SQL Server DDL: schema.txt
 -- Scope: Empty-database schema creation ONLY (no ETL or SQL Server record transfer).
 --

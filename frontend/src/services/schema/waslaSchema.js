@@ -225,6 +225,65 @@ export function validateClientSignUp(input) {
   return { name, email, password, phone, address };
 }
 
+/**
+ * A job applicant signs up as a Worker or an Engineer. The account starts Pending with salary 0;
+ * an administrator sets the salary when activating it, or deletes the account to reject it.
+ */
+export function validateApplicantSignUp(input) {
+  const position = input?.position;
+  if (!["Worker", "Engineer"].includes(position)) throw Error("Choose Worker or Engineer.");
+  const base = {
+    name: requireNonEmptyString(input?.name, "Full name", FIELD_LIMITS.Uname),
+    email: requireEmail(input?.email),
+    password: requirePassword(input?.password),
+    phone: optionalString(input?.phone, "Phone number", FIELD_LIMITS.Uphone_number),
+  };
+  if (position === "Worker") {
+    return { position, body: { ...base, skills: optionalString(input?.skills, "Skills", 4000) } };
+  }
+  const years = input?.yearsOfExp === "" || input?.yearsOfExp == null ? NaN : Number(input.yearsOfExp);
+  if (!Number.isInteger(years) || years < 0 || years > 80) throw Error("Enter whole years of experience between 0 and 80.");
+  return {
+    position,
+    body: { ...base, specialization: requireNonEmptyString(input?.specialization, "Specialization", FIELD_LIMITS.ENGspecialization), yearsOfExp: years },
+  };
+}
+
+function requireNewAdminType(title) {
+  if (!["General Admin", "Material Admin"].includes(title)) throw Error("Choose General Admin or Material Admin.");
+  return title;
+}
+
+function requireSalary(value) {
+  const salary = value === "" || value == null ? NaN : Number(value);
+  if (!Number.isFinite(salary) || salary < 0) throw Error("Enter a salary of 0 or more.");
+  return salary;
+}
+
+/**
+ * ADM-018: the Super Admin creates a General or Material admin (the type is stored as the title).
+ * It starts Active, with the initial password given here. Engineers and workers apply through
+ * sign-up. Returns the request body.
+ */
+export function validateStaffInput(input) {
+  if (input?.role != null && input.role !== "Administrator") {
+    throw Error("Only administrator accounts can be created here; engineers and workers apply through sign-up.");
+  }
+  const salary = requireSalary(input?.salary);
+  return {
+    role: "Administrator",
+    name: requireNonEmptyString(input?.name, "Full name", FIELD_LIMITS.Uname),
+    email: requireEmail(input?.email),
+    password: requirePassword(input?.password, "Initial password"),
+    phone: optionalString(input?.phone, "Phone number", FIELD_LIMITS.Uphone_number),
+    administrator: {
+      title: requireNewAdminType(input?.title),
+      department: requireNonEmptyString(input?.department, "Department", FIELD_LIMITS.Adepartment),
+      salary,
+    },
+  };
+}
+
 export function validateSupplierSignUp(input) {
   rejectUnsupportedApplicant(input);
   const name = requireNonEmptyString(input?.name, "Supplier name", FIELD_LIMITS.Uname);
@@ -261,7 +320,7 @@ export function validateProjectInput(input) {
   const name = requireNonEmptyString(input?.name, "Project name", FIELD_LIMITS.Pname);
   const location = requireNonEmptyString(input?.location, "Project location", FIELD_LIMITS.Plocation);
   const approvedBudget = requireNonNegativeNumber(input?.approvedBudget, "Approved budget");
-  const status = requireNonEmptyString(input?.status ?? "Planning", "Project status", FIELD_LIMITS.Pstatus);
+  const status = requireNonEmptyString(input?.status ?? "In progress", "Project status", FIELD_LIMITS.Pstatus);
   const completionPercent = requireNonNegativeNumber(input?.completionPercent ?? 0, "Completion percentage");
   if (completionPercent > 100) {
     throw Error("Completion percentage must be between 0 and 100.");
@@ -292,6 +351,9 @@ export function validateProjectInput(input) {
   };
 }
 
+/** A task is either being worked on or done; it starts In progress (there is no Pending state). */
+export const TASK_STATUSES = ["In progress", "Completed"];
+
 export function validateProjectTaskInput(input) {
   const projectId = requirePositiveId(input?.projectId, "Project");
   const name = requireNonEmptyString(input?.name, "Task name", FIELD_LIMITS.PTname);
@@ -301,7 +363,10 @@ export function validateProjectTaskInput(input) {
   if (deadlineDate < startDate) {
     throw Error("Task deadline cannot precede the start date.");
   }
-  const taskStatus = requireNonEmptyString(input?.taskStatus ?? "Pending", "Task status", FIELD_LIMITS.PTtask_status);
+  const taskStatus = input?.taskStatus ?? TASK_STATUSES[0];
+  if (!TASK_STATUSES.includes(taskStatus)) {
+    throw Error(`Task status must be ${TASK_STATUSES.join(" or ")}.`);
+  }
   const supervisorEngId = requirePositiveId(input?.supervisorEngId, "Task supervisor");
   return { projectId, name, description, startDate, deadlineDate, taskStatus, supervisorEngId };
 }
@@ -457,16 +522,40 @@ export function validateMaterialTransferInput(input) {
   return { type, adminId, sourceProjectId, destinationProjectId, involvedWarehouseId, items };
 }
 
-export function validatePaymentInput(input) {
+/**
+ * Two kinds of payment, recorded and verified by opposite sides:
+ * - supplier payment: an Administrator records it for a supplier offer; that offer's supplier verifies it.
+ * - client payment: a Client records it for one of their projects; an Administrator verifies it.
+ */
+export const PAYMENT_KINDS = ["supplier", "client"];
+
+const given = (value) => value != null && value !== "";
+
+function paymentFields(input) {
   const payRef = requireNonEmptyString(input?.payRef, "Payment reference", FIELD_LIMITS.PAY_ref);
   const amount = requireNonNegativeNumber(input?.amount, "Payment amount");
   const date = requireNonEmptyString(input?.date, "Payment date");
   requireIsoDate(date.slice(0, 10), "Payment date");
-  const supplierOfferId = requirePositiveId(input?.supplierOfferId, "Supplier offer");
-  const adminId = requirePositiveId(input?.adminId, "Verifying administrator");
+  if (date.slice(0, 10) > new Date().toISOString().slice(0, 10)) throw Error("The payment date cannot be in the future.");
   const validationLink = optionalString(input?.validationLink, "Validation link", FIELD_LIMITS.PAYvalidation_link);
-  const projectId = input?.projectId != null && input?.projectId !== "" ? requirePositiveId(input.projectId, "Linked project") : null;
-  return { payRef, amount, date, supplierOfferId, adminId, validationLink, projectId };
+  return { payRef, amount, date, validationLink };
+}
+
+/** A supplier payment, recorded by an Administrator for a supplier offer (project link optional). */
+export function validatePaymentInput(input) {
+  if (input?.kind === "client") throw Error("Client payments are recorded by the client who paid.");
+  const adminId = requirePositiveId(input?.adminId, "Recording administrator");
+  const supplierOfferId = requirePositiveId(input?.supplierOfferId, "Supplier offer");
+  const projectId = given(input?.projectId) ? requirePositiveId(input.projectId, "Linked project") : null;
+  return { ...paymentFields(input), supplierOfferId, adminId, projectId };
+}
+
+/** A client payment, recorded by the Client for one of their own projects; it has no supplier offer. */
+export function validateClientPaymentInput(input) {
+  if (given(input?.supplierOfferId)) throw Error("A client payment has no supplier offer.");
+  if (!given(input?.projectId)) throw Error("Choose the project this payment is for.");
+  const projectId = requirePositiveId(input.projectId, "Project");
+  return { ...paymentFields(input), projectId };
 }
 
 export function validateMessageInput(input) {

@@ -1,5 +1,5 @@
 // This page connects the schema-aligned admin navigation, auth/API gates, overview and local demo state.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -20,6 +20,7 @@ import {
   paymentService,
   procurementService,
   projectService,
+  taskService,
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand } from "../../services/demoWorkspace";
 import AccountPage from "../../components/AccountPage";
@@ -28,8 +29,9 @@ import { useAccountProfile } from "../../hooks/useAccountProfile";
 import DashboardHeader, { WorkspaceBrand } from "../../components/DashboardHeader";
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
-import { day, kinds } from "./demoData";
-import { buildAdminSearchRows, can, dateText, pending, profiles } from "./operations";
+import { adminProfileFor, buildAdminWorkspace, dispatchAdminCommand } from "./apiWorkspace";
+import { day } from "./demoData";
+import { adminTypeForTitle, buildAdminSearchRows, can, canSeeRecord, dateText, pending, profiles } from "./operations";
 import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
 import { ReviewQueue } from "./Reviews";
 import {
@@ -44,6 +46,7 @@ import Reports from "./Reports";
 import { Module } from "./Modules";
 import JobApplications from "./JobApplications";
 import { Details } from "./Details";
+import { CreateProjectDialog } from "./AdminForms";
 import OverviewNavigation from "./OverviewNavigation";
 import SiteSchedule from "./SiteSchedule";
 import ReviewInbox from "./ReviewInbox";
@@ -146,10 +149,10 @@ export default function AdminPage() {
   const applications = pathname.replace(/\/$/, "") === adminPath("Job Applications");
   return (
     <ProtectedRoute expectedRole="Administrator" allowDevUnauthenticated>
-      {auth.mode !== "api" ? <AdminPreviewShell auth={auth} />
+      {auth.mode !== "api" ? <AdminWorkspace auth={auth} />
         : accountSection ? <AdminAccount section={accountSection} user={auth.user} />
         : !applications ? <AdminApiShell auth={auth} />
-        : auth.user?.administrator?.department === "Finance" ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
+        : !can(adminProfileFor(auth.user), "People") ? <WorkspaceGate kind="role-restricted" primaryTo="/admin" primaryLabel="Return to Admin overview" />
         : <main className="ws-app acct-admin-main"><Link to="/admin">Admin overview</Link><h1>Job Applications</h1><JobApplications /></main>}
     </ProtectedRoute>
   );
@@ -157,31 +160,49 @@ export default function AdminPage() {
 
 function AdminApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [accounts, projPage, inspPage, matPage, warPage, cmrPage, payPage, cmpPage, threads] = await Promise.all([
-      accountService.listAccounts({ mode: "api", signal }),
-      projectService.listProjects({ mode: "api", signal }),
-      inspectionService.listInspections({ mode: "api", signal }),
-      inventoryService.listMaterials({ mode: "api", signal }),
-      inventoryService.listWarehouses({ mode: "api", signal }),
-      procurementService.listCompanyMaterialRequests({ mode: "api", signal }),
-      paymentService.listPayments({ mode: "api", signal }),
-      complaintService.listComplaints({ mode: "api", signal }),
-      messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
-    ]);
-    return {
-      users: accounts.items,
-      projects: projPage.items,
-      inspections: inspPage.items,
-      materials: matPage.items,
-      warehouses: warPage.items,
-      companyRequests: cmrPage.items,
-      payments: payPage.items,
-      complaints: cmpPage.items,
-      conversations: threads,
+    const api = { mode: "api", signal };
+    // Names, projects and the lists the forms pick from come from these, so load the most a page
+    // allows (100), not the default 20. The lists without a pageSize default to 100 on the server.
+    const most = { ...api, pageSize: 100 };
+    // Each admin type loads only the lists of its own pages (the server refuses the others); the
+    // lookups every page needs (accounts, projects, materials, warehouses) load for everyone.
+    const access = adminProfileFor(auth.user);
+    const none = Promise.resolve({ items: [], total: 0 });
+    const ifCan = (group, load) => (can(access, group) ? load() : none);
+    const loads = {
+      users: accountService.listAccounts(most),
+      projects: projectService.listProjects(most),
+      inspections: ifCan("Operations", () => inspectionService.listInspections(most)),
+      materials: inventoryService.listMaterials(api),
+      warehouses: inventoryService.listWarehouses(api),
+      companyRequests: ifCan("Procurement", () => procurementService.listCompanyMaterialRequests(api)),
+      payments: paymentService.listPayments(api),
+      complaints: complaintService.listComplaints(api),
+      conversations: messageService.listThreadsForUser(auth.user.userId, api),
+      workRequests: ifCan("Operations", () => projectService.listWorkRequests(most)),
+      quotations: ifCan("Operations", () => projectService.listQuotations(most)),
+      tasks: ifCan("Projects", () => taskService.listTasks(most)),
+      supplierOffers: ifCan("Procurement", () => procurementService.listSupplierOffers(api)),
+      warehouseStock: ifCan("Inventory", () => inventoryService.listWarehouseStock(api)),
+      projectStock: ifCan("Inventory", () => inventoryService.listProjectStock(api)),
+      projectRequests: ifCan("Inventory", () => inventoryService.listProjectMaterialRequests(api)),
+      transfers: ifCan("Inventory", () => inventoryService.listMaterialTransfers(api)),
     };
+    const results = await Promise.all(Object.values(loads));
+    // Every load is a page except the conversations, which arrive as a plain list. A page holds at
+    // most 100 rows; the lists that have more are named in `truncated`, so reports can say so.
+    const keys = Object.keys(loads);
+    const truncated = keys.filter((key, i) => !Array.isArray(results[i]) && results[i].total > results[i].items.length);
+    return { ...Object.fromEntries(keys.map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items])), truncated };
   }, [auth.user.userId]);
 
-  if (resource.loading) return <WorkspaceGate kind="loading" />;
+  const profile = useMemo(() => adminProfileFor(auth.user), [auth.user]);
+  const db = useMemo(() => (resource.data ? buildAdminWorkspace(resource.data, profile) : null), [resource.data, profile]);
+  const account = useMemo(() => ({ ...auth.user, ...auth.user?.administrator }), [auth.user]);
+  const api = useMemo(() => liveAdminApi(auth.user.userId), [auth.user.userId]);
+
+  // Keep the loaded workspace on screen while a reload after an action is in flight.
+  if (!db && resource.loading) return <WorkspaceGate kind="loading" />;
   if (resource.error) {
     return (
       <WorkspaceGate
@@ -191,7 +212,46 @@ function AdminApiShell({ auth }) {
       />
     );
   }
-  return <WorkspaceGate kind="pending-backend" detail="This administration workspace is awaiting full service integration. No changes can be saved yet." />;
+  return (
+    <AdminWorkspace
+      auth={auth}
+      live={{
+        db,
+        profile,
+        account,
+        dispatch: (command, state) => dispatchAdminCommand(command, state, api),
+        reload: resource.reload,
+      }}
+    />
+  );
+}
+
+/**
+ * The admin actions the server supports. The frontend validators still ask for the acting admin's
+ * ID, so it is filled in here; the server checks it against the session.
+ */
+function liveAdminApi(userId) {
+  const options = { mode: "api" };
+  return {
+    updateAccountStatus: (id, status) => accountService.updateAccountStatus(id, status, options),
+    createStaff: (input) => accountService.createStaffAccount(input, options),
+    updateComplaintStatus: (comId, status) => complaintService.updateComplaintStatus(comId, status, options),
+    decidePayment: (payRef, status) => paymentService.verifyPayment(payRef, userId, status, options),
+    recordPayment: (input) => paymentService.createPayment({ ...input, adminId: userId }, options),
+    decideSupplierOffer: (soId, status) => procurementService.decideSupplierOffer(soId, status, options),
+    createTransfer: (input) => inventoryService.createMaterialTransfer({ ...input, adminId: userId }, options),
+    setTransferStatus: (mtId, status) => inventoryService.updateMaterialTransferStatus(mtId, status, options),
+    setRequestStatus: (pmrId, status) => inventoryService.updateProjectMaterialRequestStatus(pmrId, status, options),
+    createProject: (input) => projectService.createProject(input, options),
+    updateProject: (projectId, patch) => projectService.updateProject(projectId, patch, options),
+    sendMessage: (input) => messageService.sendMessage({ ...input, senderId: userId }, options),
+    createInspection: (input) => inspectionService.createInspection(input, options),
+    createCompanyMaterialRequest: (input) => procurementService.createCompanyMaterialRequest({ ...input, adminId: userId }, options),
+    decideWorkRequest: (wrId, decision) => projectService.decideWorkRequest(wrId, decision, options),
+    createQuotation: (input) => projectService.createQuotation(userId, input, options),
+    updateQuotation: (cqId, patch) => projectService.updateQuotation(cqId, patch, options),
+    assignWorker: (workerUserId, input) => taskService.assignWorkerTask(workerUserId, input, options),
+  };
 }
 
 function adminSearchRows(db, records, profile) {
@@ -270,22 +330,32 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
   );
 }
 
-function AdminPreviewShell({ auth }) {
+/**
+ * The admin dashboard. Without `live` it runs on local demo data (dev preview). With `live` it renders
+ * the API-backed workspace from AdminApiShell and sends actions to the server through `live.dispatch`.
+ */
+function AdminWorkspace({ auth, live }) {
   const { pathname } = useLocation();
   const navigate = useNavigate(),
     reduced = useReducedMotion();
   const requestExit = useAccountExit();
   const compact = useSyncExternalStore(subscribeScreen, () => compactScreen.matches);
-  const initialProfileKey = auth.user?.role === "Administrator" && auth.user?.administrator?.department === "Finance" ? "finance" : "ceo";
-  const [db, setDb] = useState(() => createDemoWorkspace("admin")),
+  const initialProfileKey = (auth.user?.role === "Administrator" && adminTypeForTitle(auth.user?.administrator?.title)) || "super";
+  // Live mode renders the server's workspace as-is; only preview mode keeps (and edits) its own copy.
+  const [demoDb, setDemoDb] = useState(() => (live ? null : createDemoWorkspace("admin"))),
     [profileKey, setProfileKey] = useState(initialProfileKey),
     [selection, setSelection] = useState(null),
     [mobile, setMobile] = useState(false),
     [notice, setNotice] = useState("");
+  // The accepted quotation a "Create project" in its drawer is starting a project from (live only).
+  const [projectFrom, setProjectFrom] = useState(null);
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
-  const profile = profiles[profileKey];
-  const source = db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
+  const db = live ? live.db : demoDb;
+  const profile = live ? live.profile : profiles[profileKey];
+  const source = live
+    ? live.account
+    : db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
   const model = useAccountProfile("Administrator", source);
   const normalizedPath = pathname.replace(/\/$/, "");
   const accountSection = normalizedPath.match(/^\/admin\/(profile|settings)$/)?.[1];
@@ -298,7 +368,7 @@ function AdminPreviewShell({ auth }) {
     overview ||
     Boolean(legacyNotice) ||
     (!isUnknownPage && groups.some(([g, , labels]) => labels.includes(current) && can(profile, g)));
-  const records = db.records.filter((r) => kinds[r.kind] && can(profile, kinds[r.kind][1]));
+  const records = db.records.filter((r) => canSeeRecord(profile, r));
 
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1));
@@ -334,9 +404,24 @@ function AdminPreviewShell({ auth }) {
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
     });
   }
+  /**
+   * Runs an admin action: preview mode applies it to the local demo state; live mode sends it to the
+   * server and reloads. Resolves once it is saved, and rejects with the reason it wasn't (including
+   * actions the server can't do yet), so the caller can show why.
+   */
+  async function runCommand(command, previewNotice) {
+    if (!live) {
+      setDemoDb(executeDemoCommand("admin", db, profile, command));
+      if (previewNotice) setNotice(previewNotice);
+      return;
+    }
+    const message = await live.dispatch(command, db);
+    if (!message) return; // Nothing was saved, so there is nothing to reload.
+    setNotice(message);
+    live.reload();
+  }
   function commit(id, action, offer) {
-    setDb(executeDemoCommand("admin", db, profile, { id, action, offer }));
-    setNotice(id + " updated.");
+    return runCommand({ id, action, offer }, id + " updated.");
   }
   function jump(id) {
     if (!overview) navigate("/admin");
@@ -457,9 +542,9 @@ function AdminPreviewShell({ auth }) {
                 {can(profile, "Projects") && <Projects db={db} open={open} />}
                 {can(profile, "Inventory") && <Inventory db={db} open={open} />}
                 {can(profile, "Procurement") && <Procurement db={db} open={open} />}
-                {can(profile, "Finance") && <Finance db={db} open={open} />}
+                {can(profile, "Finance") && <Finance db={db} open={open} profile={profile} />}
                 {can(profile, "Communication") && <Communication db={db} open={open} />}
-                {can(profile, "Management") && <Reports db={db} />}
+                {can(profile, "Management") && <Reports db={db} profile={profile} />}
               </div>
             </>
           ) : legacyNotice ? (
@@ -487,13 +572,13 @@ function AdminPreviewShell({ auth }) {
                     db={db}
                     open={open}
                     profile={profile}
-                    command={(command) => {
-                      const next = executeDemoCommand("admin", db, profile, command);
-                      setDb(next);
-                      if (command.action === "setAccountStatus") {
-                        setNotice(`Account #${command.id} set to ${command.status}.`);
-                      }
-                    }}
+                    live={Boolean(live)}
+                    command={(command) =>
+                      runCommand(
+                        command,
+                        command.action === "setAccountStatus" ? `Account #${command.id} set to ${command.status}.` : "",
+                      )
+                    }
                   />
                 ) : (
                   <Panel title="403 · Section restricted">
@@ -537,8 +622,12 @@ function AdminPreviewShell({ auth }) {
             onClose={closeDetails}
             commit={commit}
             notice={notice}
+            onCreateProject={live ? (quotation) => { setSelection(null); setProjectFrom(quotation); } : undefined}
           />
         )
+      )}
+      {projectFrom && (
+        <CreateProjectDialog db={db} quotation={projectFrom} command={(command) => runCommand(command)} close={() => setProjectFrom(null)} />
       )}
       {!selection && (
         <div role="status" aria-live="polite" className="ad-toast-region">

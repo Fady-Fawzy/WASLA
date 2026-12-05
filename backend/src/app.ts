@@ -2,16 +2,21 @@ import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import type { Logger } from "pino";
+import { getDatabase, type Database } from "./config/database.js";
 import { parseEnv, type AppEnv } from "./config/env.js";
 import { createLogger } from "./config/logger.js";
 import { createErrorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
+import type { SignInLimiter } from "./modules/auth/rate-limit.js";
 import { createRootRouter } from "./routes/index.js";
 import { resolveTraceId } from "./shared/utils/trace-id.js";
 
 export interface CreateAppOptions {
   env?: AppEnv;
   logger?: Logger;
+  /** Database accessor; defaults to the shared pool built from DATABASE_URL on first use. */
+  getDb?: () => Database;
+  signInLimiter?: SignInLimiter;
   configureRoutes?: (app: Express) => void;
 }
 
@@ -51,7 +56,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(express.json({ limit: "1mb" }));
 
-  app.use(createRootRouter());
+  app.use(
+    createRootRouter({
+      env,
+      getDb: options.getDb ?? (() => getDatabase(env)),
+      signInLimiter: options.signInLimiter,
+    }),
+  );
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

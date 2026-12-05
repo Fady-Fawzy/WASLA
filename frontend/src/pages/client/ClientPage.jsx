@@ -1,8 +1,8 @@
 // This page connects schema-aligned Client routes, auth/API gating, navigation and state.
 import { useEffect, useId, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import {
-  Building2, CalendarDays, ChevronsLeft, ClipboardList, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, Settings, UserRound,
+  Building2, CalendarDays, ChevronsLeft, ClipboardList, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, Settings, UserRound,
 } from "lucide-react";
 import AccountPage from "../../components/AccountPage";
 import { useAccountProfile } from "../../hooks/useAccountProfile";
@@ -10,7 +10,7 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, OpenLink, Panel, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
@@ -19,6 +19,7 @@ import {
   complaintService,
   inspectionService,
   messageService,
+  paymentService,
   projectService,
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewClientWorkspace } from "../../services/demoWorkspace";
@@ -36,6 +37,7 @@ const navigation = [
     ["inspections", "Site Inspections", "/inspections", CalendarDays],
     ["quotes", "Quotations", "/quotations", FileCheck2],
     ["projects", "My Projects", "/projects", Building2],
+    ["payments", "Payments", "/payments", Coins],
   ]],
   ["Communication", [
     ["messages", "Messages", "/messages", Mail],
@@ -93,6 +95,7 @@ function searchRows(data) {
     ...data.inspections.map((record) => ["inspections", record.id, record.description, record.displayRef]),
     ...data.quotations.map((record) => ["quotes", record.id, record.summary ?? "", record.displayRef]),
     ...data.projects.map((record) => ["projects", record.id, record.name, record.displayRef]),
+    ...data.payments.map((record) => ["payments", record.id, record.payRef, "Payment"]),
     ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
     ...data.complaints.map((record) => ["complaints", record.id, record.subject, record.displayRef]),
   ];
@@ -109,13 +112,14 @@ export default function ClientPage() {
 
 function ClientApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [reqPage, quotePage, projPage, inspPage, threads, cmpPage] = await Promise.all([
+    const [reqPage, quotePage, projPage, inspPage, threads, cmpPage, payPage] = await Promise.all([
       projectService.listWorkRequests({ mode: "api", signal }),
       projectService.listQuotations({ mode: "api", signal }),
       projectService.listProjects({ mode: "api", signal }),
       inspectionService.listInspections({ mode: "api", signal }),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
       complaintService.listComplaints({ mode: "api", signal }),
+      paymentService.listPayments({ mode: "api", signal }),
     ]);
     const acceptedWrIds = new Set(
       quotePage.items.filter((q) => q.decisionStatus === "Accepted").map((q) => q.workRequestId),
@@ -134,6 +138,7 @@ function ClientApiShell({ auth }) {
         canRespond: q.canRespond && !(q.decisionStatus !== "Accepted" && acceptedWrIds.has(q.workRequestId)),
       })),
       projects: projPage.items.map((p) => ({ ...p, tasks: [], team: [], stocks: [] })),
+      payments: payPage.items.map((p) => ({ ...p, id: p.payRef })),
       inspections: inspPage.items,
       conversations: threads,
       complaints: cmpPage.items,
@@ -171,6 +176,8 @@ function ClientApiShell({ auth }) {
         subject: command.values?.subject,
         body: command.values?.text,
       }, { mode: "api" });
+    } else if (command.action === "payment") {
+      await paymentService.createClientPayment(command.values, { mode: "api" });
     } else if (command.action === "complaint") {
       await complaintService.createComplaint({
         compUserId: auth.user.userId,
@@ -227,11 +234,8 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
   const { account, showHomeActivity } = model;
 
   const normalizedPath = pathname.replace(/\/$/, "");
-  const isUnsupportedPayments = normalizedPath === "/client/payments";
   const destination = destinations.find(([, , suffix]) => "/client" + suffix === normalizedPath);
-  const [section, title] = isUnsupportedPayments
-    ? ["unsupported-payments", "Payments Unavailable"]
-    : (destination ?? ["unknown", "Page not found"]);
+  const [section, title] = destination ?? ["unknown", "Page not found"];
 
   useEffect(() => {
     document.title = title + " · WASLA Client Portal";
@@ -290,24 +294,6 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
             {section === "overview" ? <Overview {...props} /> :
               section === "messages" ? <Messages {...props} /> :
               ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
-              section === "unsupported-payments" ? (
-                <>
-                  <header className="cl-page-title">
-                    <div>
-                      <h1>Payments unavailable</h1>
-                      <p>Client payment submissions are not handled in this portal.</p>
-                    </div>
-                  </header>
-                  <Panel title="Section unavailable">
-                    <div className="ad-detail-body">
-                      <p>
-                        Client payment submissions are not handled in this portal. Contact WASLA Administration for billing or contract payment inquiries.
-                      </p>
-                      <Link className="ad-primary cl-fit" to="/client">Return to overview</Link>
-                    </div>
-                  </Panel>
-                </>
-              ) :
               section === "unknown" ? <NestedNotFoundPanel homeTo="/client" homeLabel="Return to Client overview" /> :
               <Records section={section} title={title} {...props} />}
           </div>

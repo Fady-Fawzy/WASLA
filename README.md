@@ -1,11 +1,11 @@
 # WASLA
 
-WASLA is a construction company management system. This repository contains the completed React Frontend, the authoritative 29-table SQL Server schema reference (`schema.txt`), and the **PERN Backend foundation** (Node.js, Express 5, strict TypeScript, PostgreSQL 17, Prisma 7, Zod, Vitest, Supertest).
+WASLA is a construction company management system. This repository contains the completed React Frontend, the authoritative 29-table SQL Server schema reference (`schema.txt`), and the **PERN Backend foundation** (Node.js, Express 5, strict TypeScript, PostgreSQL 17, Drizzle ORM, Zod, Vitest, Supertest).
 
 > **Development Baseline Status:** Published to `main` as the approved PERN development baseline. Live PostgreSQL 17 migration verification and BD-11/BD-12 approval remain pending. This baseline is not yet production-database verified.
 >
-> - **Completed:** Legacy ASP.NET Core scaffold replaced with Node.js / Express 5 / TypeScript / Prisma 7 Backend foundation (`GET /health` implemented); complete 29-table PostgreSQL schema (`backend/prisma/schema.prisma`), PostgreSQL migration SQL (`backend/prisma/migrations/20261201000000_initial_wasla/migration.sql`), static schema parity verification (`npm run verify:schema`), Prisma validation, and Prisma Client generation; existing React Frontend preserved unchanged.
-> - **Pending Backend Team Verification:** PostgreSQL 17 runtime provisioning, applying migrations to an empty PostgreSQL 17 database (`prisma migrate deploy`), live schema catalog verification (`verify:schema -- --live`), `SQLSTATE` constraint probes, identity generation verification, PostgreSQL integration tests, and `/api/v1/*` business module implementation.
+> - **Completed:** Legacy ASP.NET Core scaffold replaced with Node.js / Express 5 / TypeScript / Drizzle ORM Backend foundation (`GET /health` implemented); complete 29-table PostgreSQL schema (`backend/src/db/schema.ts`), PostgreSQL migration SQL (`backend/drizzle/0000_initial_wasla.sql`), and static schema parity verification (`npm run verify:schema`); existing React Frontend preserved unchanged.
+> - **Pending Backend Team Verification:** PostgreSQL 17 runtime provisioning, applying migrations to an empty PostgreSQL 17 database (`npm run db:migrate`), live schema catalog verification (`verify:schema -- --live`), `SQLSTATE` constraint probes, identity generation verification, PostgreSQL integration tests, and `/api/v1/*` business module implementation.
 > - **Owner Decisions Still Open:** `BD-11` (timestamp/timezone convention) and `BD-12` (collation/string equality), plus module-level business decisions in `docs/Backend-Migration-Plan/BUSINESS-DECISIONS-REGISTER.md`.
 
 ## Technology stack
@@ -14,7 +14,7 @@ WASLA is a construction company management system. This repository contains the 
 | --- | --- |
 | Frontend | React 19, JavaScript / JSX, Vite 8, React Router 8 |
 | Backend | Node.js 24, Express 5, TypeScript (strict mode), Zod, Pino |
-| Data access | Prisma 7 (`@prisma/adapter-pg`) |
+| Data access | Drizzle ORM (`drizzle-orm/node-postgres`) + drizzle-kit migrations |
 | Database | PostgreSQL 17 (converted from authoritative `schema.txt`; empty-DB initialization, no existing-record transfer) |
 | Testing | Built-in Node test runner (Frontend); Vitest + Supertest (Backend) |
 | Version control | Git and GitHub |
@@ -35,14 +35,13 @@ frontend/
     services/
     styles/
 backend/
-  prisma/
-    schema.prisma
-    migrations/
-    seed.ts
+  drizzle/         # SQL migrations + drizzle-kit snapshot
   scripts/
+    seed.ts
     verify-schema.ts
   src/
     config/
+    db/            # Drizzle schema + relations
     middleware/
     modules/       # 19 domain module ownership scaffolds (A/B/C)
     routes/
@@ -55,7 +54,7 @@ backend/
   docker-compose.yml
   Dockerfile
   package.json
-  prisma.config.ts
+  drizzle.config.ts
   tsconfig.json
   vitest.config.ts
   README.md
@@ -105,12 +104,12 @@ npm ci
 cp .env.example .env
 # Start PostgreSQL 17 when Docker is available:
 # docker compose up -d postgres
-# npm run prisma:migrate:deploy
+# npm run db:migrate
 npm run build
 npm run start
 ```
 
-Open `http://localhost:5080/health`. The endpoint returns `200 OK` with plain-text `"Healthy"` when the API process is running (process liveness only). See [backend/README.md](backend/README.md) for full Prisma, schema verification, and test commands.
+Open `http://localhost:5080/health`. The endpoint returns `200 OK` with plain-text `"Healthy"` when the API process is running (process liveness only). See [backend/README.md](backend/README.md) for full Drizzle, schema verification, and test commands.
 
 ## Team workflow
 

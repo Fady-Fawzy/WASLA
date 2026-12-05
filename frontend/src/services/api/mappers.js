@@ -144,8 +144,9 @@ export function mapProjectDto(dto) {
 export function mapProjectTaskDto(dto, { workers = [], today = localIsoDate() } = {}) {
   const id = pick(dto, "PT_ID", "ptId", "id");
   const deadlineDate = pick(dto, "PTdeadline_date", "deadlineDate") ?? "";
-  const taskStatus = pick(dto, "PTtask_status", "taskStatus", "status") ?? "Pending";
-  const assignedWorkers = workers
+  const taskStatus = pick(dto, "PTtask_status", "taskStatus", "status") ?? "In progress";
+  // The API sends the assigned workers inline; the demo store passes its worker directory instead.
+  const assignedWorkers = Array.isArray(dto?.assignedWorkers) ? dto.assignedWorkers : workers
     .filter((entry) => (entry.worker?.taskId ?? entry.Task_ID ?? entry.taskId) === id)
     .map((entry) => ({
       userId: entry.userId ?? entry.User_ID,
@@ -346,15 +347,18 @@ export function mapMaterialTransferDto(dto, detailsRow = null, lines = []) {
   };
 }
 
+/** A client payment has no supplier offer (migration 0002); `kind` says which one a payment is. */
 export function mapPaymentDto(dto, paymentProjectRow = null) {
   const payRef = pick(dto, "PAY_ref", "payRef") ?? "";
+  const supplierOfferId = pick(dto, "Supplier_offer_id", "supplierOfferId") ?? null;
   return {
     payRef,
+    kind: pick(dto, "kind") ?? (supplierOfferId == null ? "client" : "supplier"),
     amount: Number(pick(dto, "PAYamount", "amount") ?? 0),
     date: pick(dto, "PAYdate", "date") ?? null,
     status: pick(dto, "PAYstatus", "status") ?? "Pending",
     validationLink: pick(dto, "PAYvalidation_link", "validationLink") ?? null,
-    supplierOfferId: pick(dto, "Supplier_offer_id", "supplierOfferId") ?? null,
+    supplierOfferId,
     adminId: pick(dto, "Admin_id", "adminId") ?? null,
     verificationDate: pick(dto, "Verification_date", "verificationDate") ?? null,
     projectId: pick(paymentProjectRow ?? dto, "Project_ID", "projectId") ?? null,

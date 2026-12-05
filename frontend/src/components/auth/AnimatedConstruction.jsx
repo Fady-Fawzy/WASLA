@@ -458,27 +458,10 @@ function AnimatedConstruction({
 
     let rafId = 0;
     let lastTs = performance.now();
-    let onScreen = true;
-
-    // Stop the frame loop entirely while the scene is scrolled out of view
-    // (common on phones once the keyboard opens) and restart it on return.
-    const observer = typeof IntersectionObserver === "function" && sceneRef.current
-      ? new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting === onScreen) return;
-        onScreen = entry.isIntersecting;
-        if (onScreen) {
-          lastTs = performance.now();
-          rafId = window.requestAnimationFrame(step);
-        } else {
-          window.cancelAnimationFrame(rafId);
-        }
-      })
-      : null;
 
     const step = (now) => {
       const dt = Math.min(0.04, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      if (!onScreen) return;
       if (document.hidden) {
         rafId = window.requestAnimationFrame(step);
         return;
@@ -888,9 +871,7 @@ function AnimatedConstruction({
     };
 
     rafId = window.requestAnimationFrame(step);
-    observer?.observe(sceneRef.current);
     return () => {
-      observer?.disconnect();
       window.cancelAnimationFrame(rafId);
       motionQuery.removeEventListener("change", onMotionChange);
     };

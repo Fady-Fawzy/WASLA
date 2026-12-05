@@ -6,8 +6,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.json prisma.config.ts ./
-COPY prisma ./prisma
+COPY tsconfig.json drizzle.config.ts ./
+COPY drizzle ./drizzle
 COPY src ./src
 COPY scripts ./scripts
 
@@ -22,7 +22,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/drizzle ./drizzle
 
 EXPOSE 5080
 

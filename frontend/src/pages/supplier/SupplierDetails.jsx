@@ -401,7 +401,8 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     Amount: money(record.amount),
                     Date: dateOf(record.date),
                     Status: record.status,
-                    "Verified by": record.verifierName,
+                    "Recorded by": record.recorderName,
+                    "Verified by": record.status === "Pending" ? "Awaiting your verification" : "You",
                     "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Pending verification",
                     "Validation link": /^https?:\/\//i.test(String(record.validationLink ?? "")) ? (
                       <a

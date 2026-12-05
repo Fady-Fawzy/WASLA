@@ -8,6 +8,7 @@ import {
   mapWorkRequestDto,
 } from "../../services/api/mappers.js";
 import {
+  validateClientPaymentInput,
   validateComplaintInput,
   validateMessageInput,
   validateWorkRequestInput,
@@ -131,11 +132,17 @@ export function clientView(state, clientId, today = localIsoDate()) {
       .map((c) => ({ id: `act-c-${c.id}`, kind: "complaints", recordId: c.id, title: `${c.displayRef} · ${c.subject}`, date: c.sentDate })),
   ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
+  // Client payments: recorded by the client for one of their projects, verified by WASLA administrators.
+  const payments = (state.payments ?? [])
+    .filter((p) => p.supplierOfferId == null && ownProjectIds.has(p.projectId))
+    .map((p) => ({ ...p, id: p.payRef }));
+
   return {
     account,
     requests,
     quotations,
     projects,
+    payments,
     inspections,
     conversations,
     complaints,
@@ -279,8 +286,27 @@ export function updateDemo(state, clientId, { action, id, values = {}, decision 
       return { ...state, complaints: [nextCmp, ...state.complaints] };
     }
 
-    case "payment":
-      throw Error("Client payments are not supported by the approved database schema.");
+    case "payment": {
+      const clean = validateClientPaymentInput(values);
+      if (!clientView(state, clientId).projects.some((p) => p.id === clean.projectId)) {
+        throw Error("You have no project with that ID.");
+      }
+      const payments = state.payments ?? [];
+      if (payments.some((p) => p.payRef === clean.payRef)) throw Error("A payment with this reference already exists.");
+      const created = {
+        payRef: clean.payRef,
+        kind: "client",
+        amount: clean.amount,
+        date: clean.date,
+        status: "Pending",
+        validationLink: clean.validationLink,
+        supplierOfferId: null,
+        adminId: null,
+        verificationDate: null,
+        projectId: clean.projectId,
+      };
+      return { ...state, payments: [created, ...payments] };
+    }
 
     case "inspection":
     case "confirmInspection":

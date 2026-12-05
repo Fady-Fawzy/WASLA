@@ -127,3 +127,15 @@ export async function updateMaterialTransferStatus(mtId, status, options = {}) {
     },
   });
 }
+
+/** ADM-017: Pending → Approved or Rejected, then Approved → Fulfilled. */
+export async function updateProjectMaterialRequestStatus(pmrId, status, options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapProjectMaterialRequestDto(await http.request(`/api/v1/project-material-requests/${pmrId}/status`, { method: "PATCH", body: { status }, signal: options.signal })),
+    devCall: (store) => {
+      const snap = store.setProjectMaterialRequestStatus(pmrId, status);
+      return mapProjectMaterialRequestDto(snap.projectMaterialRequests.find((r) => r.PMR_ID === pmrId), snap.projectMaterialRequestsMaterials);
+    },
+  });
+}

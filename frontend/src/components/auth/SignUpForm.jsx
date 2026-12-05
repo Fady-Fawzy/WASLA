@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, Check, FileText, Loader2, LockKeyhole, Mail, MapPin, Phone, Truck, UserRound } from "lucide-react";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { Select } from "../DashboardUI";
+import { useShake } from "../../hooks/useShake";
 import PasswordToggle from "./PasswordToggle";
 
 const PASSWORD_GUIDANCE = "Use 10–128 characters, including at least one letter and one number.";
@@ -11,8 +12,26 @@ const NON_BLANK = String.raw`.*\S.*`;
 const ACCOUNT_TYPES = [
   { value: "Client", label: "Client", description: "Submit work requests and manage approved construction projects.", icon: Building2 },
   { value: "Supplier", label: "Supplier", description: "Respond to company material requests with formal supplier offers.", icon: Truck },
-  { value: "Applicant", label: "Job applicant", description: "Apply to join a WASLA project as a worker or engineer.", icon: BriefcaseBusiness },
+  { value: "Applicant", label: "Job applicant", description: "Apply to join WASLA as a worker or engineer. An administrator reviews your account.", icon: BriefcaseBusiness },
 ];
+const SUBMIT_LABELS = {
+  Client: "Create client account",
+  Supplier: "Submit supplier registration",
+  Applicant: "Submit job application",
+};
+// Used only when onSubmit doesn't return its own message.
+const DEFAULT_SUCCESS = {
+  Client: "Client registration submitted with Pending status.",
+  Supplier: "Supplier registration submitted with Pending status.",
+  Applicant: "Your application was received. Your account is pending administrator approval.",
+};
+
+function withoutError(errors, name) {
+  if (!errors[name]) return errors;
+  const next = { ...errors };
+  delete next[name];
+  return next;
+}
 
 function RegistrationField({
   name, label, as: Control = "input", icon: Icon, optional, trailing, children, error, shaking,
@@ -44,7 +63,8 @@ function registrationDetails(form, accountType) {
   if (accountType === "Applicant") {
     return {
       type: accountType, position: text("position"), name: text("name"), email: text("email"),
-      phone: text("phone"), skills: text("skills"), experience: text("experience"),
+      password: fields.get("password"), phone: text("phone"),
+      skills: text("skills"), specialization: text("specialization"), yearsOfExp: text("yearsOfExp"),
     };
   }
   const base = {
@@ -114,14 +134,13 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [shaking, setShaking] = useState(false);
+  const [shaking, triggerShake] = useShake();
   const [notice, setNotice] = useState(null);
   const [errors, setErrors] = useState({});
   const headingRef = useRef(null);
   const errorSummaryRef = useRef(null);
   const pendingInvalidField = useRef(null);
   const previousStep = useRef(step);
-  const shakeTimerRef = useRef(null);
   const choosingType = step === "type";
   const isSupplier = accountType === "Supplier";
   const isApplicant = accountType === "Applicant";
@@ -151,19 +170,6 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
     }
   }, [selectedAccountType, accountType, choosingType]);
 
-  useEffect(() => () => {
-    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
-  }, []);
-
-  function triggerShake() {
-    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
-    setShaking(false);
-    requestAnimationFrame(() => {
-      setShaking(true);
-      shakeTimerRef.current = window.setTimeout(() => setShaking(false), 360);
-    });
-  }
-
   useLayoutEffect(() => {
     if (previousStep.current !== step) {
       previousStep.current = step;
@@ -183,12 +189,10 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
     if (name === "password") setPasswordValue(value);
     if (name === "confirmPassword") setConfirmValue(value);
     setNotice(null);
+    // Editing the password also invalidates any "passwords do not match" error.
     setErrors((current) => {
-      if (!current[name] && !(name === "password" && current.confirmPassword)) return current;
-      const next = { ...current };
-      delete next[name];
-      if (name === "password") delete next.confirmPassword;
-      return next;
+      const next = withoutError(current, name);
+      return name === "password" ? withoutError(next, "confirmPassword") : next;
     });
   }
 
@@ -231,6 +235,8 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
       const result = await onSubmit(details);
       form.reset();
       setAccountType("");
+      // Reset the parent's selection too; otherwise the sync effect re-selects the old type and clears the success notice.
+      onSelectAccountType?.("");
       setPosition("");
       setPasswordValue("");
       setConfirmValue("");
@@ -238,15 +244,7 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
       setShowConfirmPassword(false);
       setStepDir("back");
       setStep("type");
-      setNotice({
-        message: typeof result?.message === "string"
-          ? result.message
-          : isApplicant
-            ? "Your job application has been submitted for review."
-            : isSupplier
-            ? "Supplier registration submitted with Pending status."
-            : "Client registration submitted with Pending status.",
-      });
+      setNotice({ message: typeof result?.message === "string" ? result.message : DEFAULT_SUCCESS[accountType] });
     } catch (error) {
       setNotice({
         error: true,
@@ -337,31 +335,31 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
 
       <fieldset className="signup-fields" hidden={choosingType} disabled={choosingType || isSubmitting}>
         <div className="signup-pair">
-            <RegistrationField
-              name="name"
-              label={isSupplier ? "Supplier name" : "Full name"}
-              icon={UserRound}
-              autoComplete={isSupplier ? "organization" : "name"}
-              maxLength={FIELD_LIMITS.Uname}
-              pattern={NON_BLANK}
-              error={errors.name}
-              shaking={shaking}
-              required
-            />
-            <RegistrationField
-              name="email"
-              label="Email address"
-              icon={Mail}
-              type="email"
-              autoComplete="email"
-              maxLength={FIELD_LIMITS.Uemail}
-              error={errors.email}
-              shaking={shaking}
-              required
-            />
+          <RegistrationField
+            name="name"
+            label={isSupplier ? "Supplier name" : "Full name"}
+            icon={UserRound}
+            autoComplete={isSupplier ? "organization" : "name"}
+            maxLength={FIELD_LIMITS.Uname}
+            pattern={NON_BLANK}
+            error={errors.name}
+            shaking={shaking}
+            required
+          />
+          <RegistrationField
+            name="email"
+            label="Email address"
+            icon={Mail}
+            type="email"
+            autoComplete="email"
+            maxLength={FIELD_LIMITS.Uemail}
+            error={errors.email}
+            shaking={shaking}
+            required
+          />
         </div>
 
-        {isApplicant ? (
+        {isApplicant && (
           <div className="signup-role-details">
             <div className="field-group">
               <label htmlFor="signup-position">Position</label>
@@ -373,12 +371,7 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
                   onChange={(nextValue) => {
                     setPosition(nextValue);
                     setNotice(null);
-                    setErrors((current) => {
-                      if (!current.position) return current;
-                      const next = { ...current };
-                      delete next.position;
-                      return next;
-                    });
+                    setErrors((current) => withoutError(current, "position"));
                   }}
                   placeholder="Select a position"
                   options={["Worker", "Engineer"]}
@@ -390,68 +383,76 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
               </div>
               {errors.position && <p className="field-error" id="signup-position-error">{errors.position.message}</p>}
             </div>
-            <RegistrationField name="skills" label="Skills or specialization" optional maxLength={500} error={errors.skills} />
-            <RegistrationField name="experience" label="Years of experience" optional type="number" min={0} max={60} step={1} error={errors.experience} />
+            {position === "Engineer" && (
+              <>
+                <RegistrationField name="specialization" label="Specialization" maxLength={FIELD_LIMITS.ENGspecialization} pattern={NON_BLANK} error={errors.specialization} shaking={shaking} required />
+                <RegistrationField name="yearsOfExp" label="Years of experience" type="number" min={0} max={80} step={1} error={errors.yearsOfExp} shaking={shaking} required />
+              </>
+            )}
+            {position === "Worker" && (
+              <RegistrationField name="skills" label="Skills" optional maxLength={4000} error={errors.skills} />
+            )}
           </div>
-        ) : (
-          <>
-            <div className="signup-pair">
-              <RegistrationField
-                name="password"
-                label="Password"
-                icon={LockKeyhole}
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                maxLength={FIELD_LIMITS.UpasswordMax}
-                pattern={PASSWORD_PATTERN}
-                title={PASSWORD_GUIDANCE}
-                aria-describedby="signup-password-hint"
-                error={errors.password}
-                shaking={shaking}
-                required
-                trailing={(
-                  <PasswordToggle
-                    visible={showPassword}
-                    onToggle={() => setShowPassword((visible) => !visible)}
-                    disabled={isSubmitting}
-                    label="password"
-                  />
-                )}
+        )}
+        <div className="signup-pair">
+          <RegistrationField
+            name="password"
+            label="Password"
+            icon={LockKeyhole}
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            maxLength={FIELD_LIMITS.UpasswordMax}
+            pattern={PASSWORD_PATTERN}
+            title={PASSWORD_GUIDANCE}
+            aria-describedby="signup-password-hint"
+            error={errors.password}
+            shaking={shaking}
+            required
+            trailing={(
+              <PasswordToggle
+                visible={showPassword}
+                onToggle={() => setShowPassword((visible) => !visible)}
+                disabled={isSubmitting}
+                label="password"
               />
-              <RegistrationField
-                name="confirmPassword"
-                label="Confirm password"
-                icon={LockKeyhole}
-                type={showConfirmPassword ? "text" : "password"}
-                autoComplete="new-password"
-                maxLength={FIELD_LIMITS.UpasswordMax}
-                error={errors.confirmPassword}
-                shaking={shaking}
-                required
-                trailing={(
-                  <PasswordToggle
-                    visible={showConfirmPassword}
-                    onToggle={() => setShowConfirmPassword((visible) => !visible)}
-                    disabled={isSubmitting}
-                    label="confirm password"
-                  />
-                )}
+            )}
+          />
+          <RegistrationField
+            name="confirmPassword"
+            label="Confirm password"
+            icon={LockKeyhole}
+            type={showConfirmPassword ? "text" : "password"}
+            autoComplete="new-password"
+            maxLength={FIELD_LIMITS.UpasswordMax}
+            error={errors.confirmPassword}
+            shaking={shaking}
+            required
+            trailing={(
+              <PasswordToggle
+                visible={showConfirmPassword}
+                onToggle={() => setShowConfirmPassword((visible) => !visible)}
+                disabled={isSubmitting}
+                label="confirm password"
               />
-            </div>
-            <div className="signup-pw-meter" id="signup-password-hint">
-              <div className="signup-pw-bars" data-score={passwordValue ? strengthScore : 0} aria-hidden="true">
-                <span /><span /><span />
-              </div>
-              <ul className="signup-pw-checks" aria-label="Password requirements">
-                <li data-met={hasMinLength}><Check size={12} aria-hidden="true" /> 10+ chars</li>
-                <li data-met={hasLetter}><Check size={12} aria-hidden="true" /> Letter</li>
-                <li data-met={hasDigit}><Check size={12} aria-hidden="true" /> Number</li>
-                {confirmValue && (
-                  <li data-met={passwordsMatch}><Check size={12} aria-hidden="true" /> {passwordsMatch ? "Matched" : "Mismatch"}</li>
-                )}
-              </ul>
-            </div>
+            )}
+          />
+        </div>
+        <div className="signup-pw-meter" id="signup-password-hint">
+          <div className="signup-pw-bars" data-score={passwordValue ? strengthScore : 0} aria-hidden="true">
+            <span /><span /><span />
+          </div>
+          <ul className="signup-pw-checks" aria-label="Password requirements">
+            <li data-met={hasMinLength}><Check size={12} aria-hidden="true" /> 10+ chars</li>
+            <li data-met={hasLetter}><Check size={12} aria-hidden="true" /> Letter</li>
+            <li data-met={hasDigit}><Check size={12} aria-hidden="true" /> Number</li>
+            {confirmValue && (
+              <li data-met={passwordsMatch}><Check size={12} aria-hidden="true" /> {passwordsMatch ? "Matched" : "Mismatch"}</li>
+            )}
+          </ul>
+        </div>
 
+        {!isApplicant && (
+          <>
             {isSupplier && (
               <RegistrationField
                 name="taxRegNo"
@@ -480,9 +481,9 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
 
           </>
         )}
-        {isApplicant ? <p className="signup-hint">WASLA reviews applications before inviting new staff to a workspace.</p> : <p className="signup-hint">
+        <p className="signup-hint">
           New registrations start in <strong>Pending</strong> status until reviewed by a WASLA Administrator.
-        </p>}
+        </p>
 
         <details className="signup-additional">
           <summary>Additional details <span className="signup-optional">Optional</span></summary>
@@ -510,7 +511,7 @@ export default function SignUpForm({ onSubmit, selectedAccountType = "", onSelec
           {isSubmitting ? (
             <><Loader2 size={18} className="signin-spinner" aria-hidden="true" /> Submitting…</>
           ) : (
-            <>{choosingType ? "Continue" : isApplicant ? "Submit job application" : isSupplier ? "Submit supplier registration" : "Create client account"} <ArrowRight size={18} aria-hidden="true" /></>
+            <>{choosingType ? "Continue" : SUBMIT_LABELS[accountType]} <ArrowRight size={18} aria-hidden="true" /></>
           )}
         </button>
       </div>

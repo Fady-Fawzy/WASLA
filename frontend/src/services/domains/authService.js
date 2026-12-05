@@ -1,5 +1,5 @@
 // This service manages schema-aligned authentication, registration and health checks.
-import { canAccountAuthenticate, requireEmail, requirePassword, validateClientSignUp, validateSupplierSignUp } from "../schema/waslaSchema.js";
+import { canAccountAuthenticate, requireEmail, requirePassword, validateApplicantSignUp, validateClientSignUp, validateSupplierSignUp } from "../schema/waslaSchema.js";
 import { apiClient, PendingBackendError } from "../api/apiClient.js";
 import { mapUserAccountDto } from "../api/mappers.js";
 import { buildDirectoryMap, runDomainOperation } from "./serviceRuntime.js";
@@ -70,6 +70,19 @@ export async function registerSupplier(input, options = {}) {
     apiCall: (http) => http.request("/api/v1/auth/register/supplier", { method: "POST", body: clean, signal: options.signal }),
     devCall: (store) => {
       const res = store.registerSupplier(clean);
+      return { userId: res.userId, accStatus: res.accStatus, role: res.role, meta: store.meta };
+    },
+  });
+}
+
+/** A job applicant: a Pending Worker or Engineer account that an administrator approves or deletes. */
+export async function registerApplicant(input, options = {}) {
+  const { position, body } = validateApplicantSignUp(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request(`/api/v1/auth/register/${position.toLowerCase()}`, { method: "POST", body, signal: options.signal }),
+    devCall: (store) => {
+      const res = store.registerApplicant(position, body);
       return { userId: res.userId, accStatus: res.accStatus, role: res.role, meta: store.meta };
     },
   });

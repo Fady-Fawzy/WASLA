@@ -163,7 +163,8 @@ function SupplierApiShell({ auth }) {
         id: p.payRef,
         offerRef: offerById[p.supplierOfferId]?.displayRef ?? `SO-${p.supplierOfferId}`,
         projectRef: p.projectId != null ? `PR-${p.projectId}` : null,
-        verifierName: "Finance Admin",
+        // The recording administrator; the supplier is the one who verifies.
+        recorderName: adminPage.items.find((a) => a.userId === p.adminId)?.name ?? "WASLA Administration",
       })),
       complaints: cmpPage.items,
       conversations: threads,
@@ -198,6 +199,8 @@ function SupplierApiShell({ auth }) {
       }, { mode: "api" });
     } else if (command.action === "complaint") {
       await complaintService.createComplaint({ ...command.values, compUserId: auth.user.userId }, { mode: "api" });
+    } else if (command.action === "verifyPayment") {
+      await paymentService.verifyPayment(command.id, auth.user.userId, command.status, { mode: "api" });
     } else {
       throw new PendingBackendError("This action is not available yet.");
     }

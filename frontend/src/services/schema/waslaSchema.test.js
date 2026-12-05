@@ -13,6 +13,8 @@ import {
   validateComplaintInput,
   validateMaterialTransferInput,
   validateMessageInput,
+  validateClientPaymentInput,
+  validateStaffInput,
   validatePaymentInput,
   validateProjectInput,
   validateProjectMaterialRequestInput,
@@ -177,9 +179,16 @@ test("Inventory, Procurement and Payment validators enforce exact schema boundar
   // MaterialTransfer requires non-identical valid endpoints
   assert.throws(() => validateMaterialTransferInput({ type: "Project to Project", adminId: 1, sourceProjectId: 101, destinationProjectId: 101, items: [{ materialCode: "ST-016", quantity: 2 }] }), /must differ/);
 
-  // Payment requires SupplierOffer and Administrator
+  // A supplier payment (recorded by an admin) requires SupplierOffer and Administrator
   assert.throws(() => validatePaymentInput({ payRef: "PAY-1", amount: 1000, date: "2026-11-27", adminId: 2 }), /Supplier offer/);
   assert.equal(validatePaymentInput({ payRef: "PAY-9", amount: 5000, date: "2026-11-27", supplierOfferId: 42, adminId: 2, projectId: 101 }).supplierOfferId, 42);
+  assert.throws(() => validatePaymentInput({ kind: "client", payRef: "PAY-9", amount: 5, date: "2026-11-27", adminId: 2, projectId: 101 }), /recorded by the client/);
+  assert.throws(() => validatePaymentInput({ payRef: "PAY-9", amount: 5, date: "2999-01-01", supplierOfferId: 42, adminId: 2 }), /future/);
+  // A client payment (recorded by the client) has no offer and no admin, and always names its project
+  const clientPayment = { payRef: "PAY-C", amount: 9000, date: "2026-11-27", projectId: "101" };
+  assert.deepEqual(validateClientPaymentInput(clientPayment), { payRef: "PAY-C", amount: 9000, date: "2026-11-27", validationLink: null, projectId: 101 });
+  assert.throws(() => validateClientPaymentInput({ ...clientPayment, projectId: "" }), /Choose the project/);
+  assert.throws(() => validateClientPaymentInput({ ...clientPayment, supplierOfferId: 42 }), /no supplier offer/);
 
   // ClientQuotation date bounds & Project completion bounds
   assert.throws(() => validateClientQuotationInput({ workRequestId: 15, issueDate: "2026-11-27", validUntilDate: "2026-11-20", proposedTotalAmount: 100 }), /validity date/);
@@ -190,6 +199,9 @@ test("Inventory, Procurement and Payment validators enforce exact schema boundar
   assert.throws(() => validateProjectTaskInput({
     projectId: 101, name: "X", startDate: "2026-11-27", deadlineDate: "2026-11-20", supervisorEngId: 3,
   }), /deadline/);
+  const task = { projectId: 101, name: "X", startDate: "2026-11-20", deadlineDate: "2026-11-27", supervisorEngId: 3 };
+  assert.equal(validateProjectTaskInput(task).taskStatus, "In progress");
+  assert.throws(() => validateProjectTaskInput({ ...task, taskStatus: "Pending" }), /In progress or Completed/);
 });
 
 test("Messages derive presentation threads and enforce required Msubject; Complaints validate fields", () => {
@@ -204,4 +216,26 @@ test("Messages derive presentation threads and enforce required Msubject; Compla
   assert.equal(threads[0].contact, "Lina Ali");
   assert.equal(threads[0].messages.length, 2);
   assert.equal(threads[0].messages[0].subject, "Slab reinforcement inspection alignment");
+});
+
+test("the Super Admin creates General or Material admin accounts only", () => {
+  const base = { name: " Laila ", email: "Laila@Wasla.test", password: "Secret12345", phone: "", salary: "9000", title: "Material Admin", department: "Procurement" };
+  assert.deepEqual(validateStaffInput({ ...base, role: "Administrator" }), {
+    role: "Administrator",
+    name: "Laila",
+    email: "Laila@Wasla.test",
+    password: "Secret12345",
+    phone: null,
+    administrator: { title: "Material Admin", department: "Procurement", salary: 9000 },
+  });
+  assert.equal(validateStaffInput({ ...base, title: "General Admin" }).administrator.title, "General Admin");
+  for (const title of ["Super Admin", "Accountant", ""]) {
+    assert.throws(() => validateStaffInput({ ...base, title }), /General Admin or Material Admin/);
+  }
+  for (const role of ["Engineer", "Worker", "Client"]) {
+    assert.throws(() => validateStaffInput({ ...base, role }), /Only administrator accounts/);
+  }
+  assert.throws(() => validateStaffInput({ ...base, salary: "" }), /salary/);
+  assert.throws(() => validateStaffInput({ ...base, department: " " }), /Department/);
+  assert.throws(() => validateStaffInput({ ...base, password: "short" }), /Initial password/);
 });

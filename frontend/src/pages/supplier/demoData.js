@@ -76,8 +76,8 @@ export const materialsCatalog = [
 ];
 
 export const adminContacts = [
-  { userId: 1, displayRef: "ADM-01", name: "Nour Hassan", role: "Administrator", title: "CEO / Super Admin" },
-  { userId: 2, displayRef: "ADM-02", name: "Dina Amin", role: "Administrator", title: "Finance administrator" },
+  { userId: 1, displayRef: "ADM-01", name: "Nour Hassan", role: "Administrator", title: "Super Admin" },
+  { userId: 2, displayRef: "ADM-02", name: "Dina Amin", role: "Administrator", title: "General Admin" },
 ];
 
 export function createSupplierDemo() {

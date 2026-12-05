@@ -4,9 +4,10 @@ import { Mail } from "lucide-react";
 import Conversation, { initialsOf } from "../../components/Conversation";
 import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
-import { dateText, material, money } from "./operations";
+import { dateText, material, money, requestMaterialLines } from "./operations";
 import { OfferComparison } from "./OverviewPanels";
-import { Badge, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { IssueMaterialRequestDialog } from "./AdminForms";
 
 function useFilters(rows, fields) {
   const [{ query, status, sort }, setFilters] = useState({ query: "", status: "All statuses", sort: "Newest first" });
@@ -45,27 +46,39 @@ function Filters({ filters, rows, search, price = false }) {
   );
 }
 
-export function CompanyRequests({ db, open }) {
+/** Company procurement requests, with an issuing form when the page is connected to the server. */
+export function CompanyRequests({ db, open, live = false, command }) {
+  const [issuing, setIssuing] = useState(false);
   const { requests } = procurementView(db);
-  const rows = requests.map((r) => ({ ...r, materialName: material(r.code)?.name }));
-  const filters = useFilters(rows, ["id", "code", "materialName", "warehouse", "requestedBy"]);
+  const rows = requests.map((r) => {
+    const lines = requestMaterialLines(db, r);
+    // Search matches any of the request's materials, by name or code.
+    return { ...r, lines, materialsText: lines.flat().join(" ") };
+  });
+  const filters = useFilters(rows, ["id", "materialsText", "warehouse", "requestedBy"]);
+  const issueButton = live && (
+    <button type="button" className="ad-primary" onClick={() => setIssuing(true)}>
+      Issue request
+    </button>
+  );
   return (
-    <Panel title="Company procurement requests">
-      <Filters filters={filters} rows={rows} search="Search company requests" />
-      <DataTable
-        headers={["Request reference", "Warehouse", "Material", "Code", "Target unit price", "Issued", "Closing", "Status"]}
-        rows={filters.rows.map((r) => [
-          <OpenLink onClick={() => open("companyRequest", r.id)}>{r.id}</OpenLink>,
-          r.warehouse ?? "Central warehouse",
-          r.materialName,
-          r.code,
-          money(r.target) + " / " + (material(r.code)?.unit ?? "unit"),
-          dateText(r.date),
-          !r.closingDate ? "—" : r.status === "Open" ? <DueDate value={r.closingDate} /> : dateText(r.closingDate),
-          <Badge>{r.status}</Badge>,
-        ])}
-      />
-    </Panel>
+    <>
+      <Panel title="Company procurement requests" extra={issueButton}>
+        <Filters filters={filters} rows={rows} search="Search company requests" />
+        <DataTable
+          headers={["Request reference", "Warehouse", "Materials and target prices", "Issued", "Closing", "Status"]}
+          rows={filters.rows.map((r) => [
+            <OpenLink onClick={() => open("companyRequest", r.id)}>{r.id}</OpenLink>,
+            r.warehouse ?? "Central warehouse",
+            <CellLines lines={r.lines} />,
+            dateText(r.date),
+            !r.closingDate ? "—" : r.status === "Open" ? <DueDate value={r.closingDate} /> : dateText(r.closingDate),
+            <Badge>{r.status}</Badge>,
+          ])}
+        />
+      </Panel>
+      {issuing && <IssueMaterialRequestDialog db={db} command={command} close={() => setIssuing(false)} />}
+    </>
   );
 }
 
@@ -174,7 +187,11 @@ export function MessageInbox({ db, profile, command, open }) {
                   type="button"
                   className="ws-thread-btn"
                   aria-pressed={active === m.id}
-                  onClick={() => { command({ action: "readMessage", id: m.id }); setActive(m.id); }}
+                  onClick={() => {
+                    // Marking a conversation read is cosmetic; a refusal must not block opening it.
+                    command({ action: "readMessage", id: m.id }).catch(() => {});
+                    setActive(m.id);
+                  }}
                 >
                   <span className="ws-thread-avatar" aria-hidden="true">{initialsOf(contact)}</span>
                   <span className="ws-thread-meta">

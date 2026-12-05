@@ -13,6 +13,7 @@ const nameOf = (choices, id, key = "title") => choices.find((item) => item.id ==
 
 const forms = {
   requestForm: { title: "Submit work request", action: "saveRequest", submit: "Review submission", confirm: "Confirm work request submission", success: "Work request recorded." },
+  paymentForm: { title: "Record payment", action: "payment", submit: "Review payment", confirm: "Confirm payment record", success: "Payment recorded. WASLA Administration will verify it." },
   complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", success: "Complaint submitted." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
 };
@@ -59,7 +60,8 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
     setError("");
     const fields = new FormData(event.currentTarget);
     const values = Object.fromEntries(fields);
-    if (Object.values(values).some((val) => typeof val === "string" && !val.trim())) {
+    const optional = new Set(["validationLink"]);
+    if (Object.entries(values).some(([name, val]) => !optional.has(name) && typeof val === "string" && !val.trim())) {
       setError("Complete all required fields before continuing.");
       return;
     }
@@ -81,6 +83,24 @@ function RecordForm({ kind, record, data, apply, close, subject }) {
             <label>Request title<input name="title" required maxLength={FIELD_LIMITS.WRtitle} defaultValue={record?.title ?? ""} /></label>
             <label>Description<textarea name="description" rows={4} required maxLength={2000} defaultValue={record?.description ?? ""} /></label>
             <label>Site address<input name="siteAddress" required maxLength={FIELD_LIMITS.WRsite_address} defaultValue={record?.siteAddress ?? ""} /></label>
+          </>
+        )}
+        {kind === "paymentForm" && (
+          <>
+            {!data.projects.length && <p className="ad-empty">You can record a payment once you have a project.</p>}
+            <label>
+              Project
+              <Select
+                name="projectId"
+                label="Project"
+                required
+                options={data.projects.map((p) => ({ value: p.id, label: `${p.displayRef} · ${p.name}` }))}
+              />
+            </label>
+            <label>Transaction reference<input name="payRef" required maxLength={FIELD_LIMITS.PAY_ref} autoComplete="off" /></label>
+            <label>Amount (EGP)<input name="amount" type="number" required min="0" step="0.01" inputMode="decimal" /></label>
+            <label>Payment date<input name="date" type="date" required max={localIsoDate()} defaultValue={localIsoDate()} /></label>
+            <label>Receipt link (optional)<input name="validationLink" type="url" maxLength={FIELD_LIMITS.PAYvalidation_link} placeholder="https://" /></label>
           </>
         )}
         {kind === "complaintForm" && (
@@ -228,6 +248,23 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
   if (kind === "projects") return <ProjectDetail record={record} account={account} data={data} open={open} />;
   if (kind === "conversations") return <Conversation thread={record} apply={apply} />;
 
+  if (kind === "payments") {
+    const project = data.projects.find((p) => p.id === record.projectId);
+    return (
+      <Facts
+        values={{
+          "Transaction reference": record.payRef,
+          Project: project ? `${project.displayRef} · ${project.name}` : "—",
+          Amount: money(record.amount),
+          "Payment date": dateOf(record.date),
+          Status: record.status,
+          "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Awaiting WASLA verification",
+          "Receipt link": record.validationLink ?? "Not attached",
+        }}
+      />
+    );
+  }
+
   if (kind === "requests") {
     const editable = clientPolicy.requestEditable(record, data.quotations);
     return (
@@ -345,6 +382,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
     quotes: data.quotations,
     projects: data.projects,
     complaints: data.complaints,
+    payments: data.payments,
     conversations: data.conversations,
   };
   const record = kind in formRecords
@@ -451,7 +489,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
     );
   }
 
-  const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
+  const title = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef ?? record.payRef) : "Record unavailable";
   const summaryTitle = record && kind === "quotes"
     ? `${nameOf(data.requests, record.workRequestId)}`
     : title;
@@ -467,7 +505,9 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
             ? `${record.displayRef} · ${money(record.proposedTotalAmount)}`
             : kind === "complaints"
               ? `${record.displayRef} · ${dateOf(record.sentDate)}`
-              : record.displayRef
+              : kind === "payments"
+                ? `${money(record.amount)} · ${dateOf(record.date)}`
+                : record.displayRef
     : null;
   return (
     <>

@@ -48,7 +48,7 @@ describe("Backend foundation HTTP pipeline", () => {
 
   it("returns 404 ProblemDetails for unknown routes", async () => {
     const app = buildTestApp();
-    const res = await request(app).get("/api/v1/does-not-exist");
+    const res = await request(app).get("/does-not-exist");
 
     expect(res.status).toBe(404);
     expect(res.headers["content-type"]).toContain("application/problem+json");
@@ -58,6 +58,15 @@ describe("Backend foundation HTTP pipeline", () => {
       code: "NOT_FOUND",
     });
     expect(typeof res.body.traceId).toBe("string");
+  });
+
+  it("returns 501 ProblemDetails for /api/v1 endpoints that are not built yet", async () => {
+    const app = buildTestApp();
+    const res = await request(app).get("/api/v1/does-not-exist");
+
+    expect(res.status).toBe(501);
+    expect(res.headers["content-type"]).toContain("application/problem+json");
+    expect(res.body).toMatchObject({ status: 501, code: "NOT_IMPLEMENTED" });
   });
 
   it("returns 400 ProblemDetails for malformed JSON payloads", async () => {

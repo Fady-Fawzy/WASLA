@@ -156,7 +156,8 @@ export default function OperationsBriefing({ db, profile, records, jump, open })
       </div>
       {can(profile, "Projects") ? (
         <ProjectBrief projects={db.projects} taskList={db.tasks ?? defaultTasks} open={open} />
-      ) : (
+      ) : !(profile?.paymentKinds ?? ["client"]).includes("client") ? null : (
+        // Only client payments wait on an admin; the Material Admin's supplier payments wait on suppliers.
         <section className="ad-site-brief ad-finance-brief" aria-label="Payment briefing">
           <small>Awaiting verification</small>
           <h2>{money(payments.reduce((total, r) => total + r.amount, 0))}</h2>

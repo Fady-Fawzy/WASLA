@@ -36,10 +36,6 @@ test("Mona availability=false does not block her assigned active task while On h
   };
   const onHoldView = workerView(onHoldState, KARIM);
   assert.equal(workerPolicy.isTaskOperational(onHoldView.assignedTask, onHoldView.projectContext, onHoldView.worker), false);
-  assert.throws(
-    () => updateWorkerDemo(onHoldState, KARIM, { action: "startTask", id: 104 }),
-    /active project/,
-  );
 
   const completedState = {
     ...state,
@@ -47,24 +43,15 @@ test("Mona availability=false does not block her assigned active task while On h
   };
   const completedView = workerView(completedState, KARIM);
   assert.equal(completedView.isReadOnly, true);
-  assert.throws(
-    () => updateWorkerDemo(completedState, KARIM, { action: "startTask", id: 105 }),
-    /active project/,
-  );
 });
 
-test("worker can start Pending task on In progress project but cannot mark Completed or submit fake logs", () => {
-  const base = createWorkerDemo();
-  const assignedPending = {
-    ...base,
-    workers: base.workers.map((w) => (w.userId === KARIM ? { ...w, taskId: 102, availability: false, assignmentDate: "2026-11-20" } : w)),
-  };
-  const started = updateWorkerDemo(assignedPending, KARIM, { action: "startTask", id: 102 });
-  assert.equal(workerView(started, KARIM).assignedTask.taskStatus, "In progress");
-
-  assert.throws(() => updateWorkerDemo(started, TAREK, { action: "completeTask", id: 101 }), /Supervisor|Main Engineer/);
+test("workers cannot change task status or submit fake logs", () => {
+  const state = createWorkerDemo();
+  // Tasks are In progress or Completed only, so there is nothing for a worker to start.
+  assert.throws(() => updateWorkerDemo(state, TAREK, { action: "startTask", id: 101 }), /unavailable for worker accounts/);
+  assert.throws(() => updateWorkerDemo(state, TAREK, { action: "completeTask", id: 101 }), /Supervisor|Main Engineer/);
   for (const unsupported of ["submitWorkUpdate", "reportObstacle", "submitCompletionRequest"]) {
-    assert.throws(() => updateWorkerDemo(started, TAREK, { action: unsupported, id: 101, values: {} }), /approved schema/);
+    assert.throws(() => updateWorkerDemo(state, TAREK, { action: unsupported, id: 101, values: {} }), /approved schema/);
   }
 });
 

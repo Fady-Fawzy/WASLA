@@ -169,7 +169,7 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 
 ## BD-07 — Revocable sessions, password recovery and delivery
 
-**Status:** Awaiting decision.
+**Status:** Partially decided (2026-12-04). Sessions: option B, PostgreSQL persistence in a separate `auth."Session"` table (outside the 29 dbo tables) with opaque HttpOnly cookies, token digests, absolute TTL and password-hash fingerprint binding. Password recovery and mail delivery remain undecided.
 
 **Existing behavior:** HTTP uses credentialed cookies; signOut clears local state even after failure. Recovery routes exist in services but have no Backend.
 
@@ -235,7 +235,12 @@ Resolve BD-07/10/11/12/13 and the technical contracts in BD-18 before declaring 
 
 ## BD-10 — Admin authority, account transitions and staff provisioning
 
-**Status:** Awaiting decision.
+**Status:** Decided (2026-12-05). Three admin types, stored in `Administrator.Atitle` (no schema change; migration 0004 turns every existing admin into a General Admin):
+- **Super Admin** — exactly one, created with `npm run admin:create`; sees and does everything; the only one who creates admins (General or Material, default `Active`) or changes another admin's status. Nobody changes the Super Admin's status.
+- **General Admin** — everything except creating admins and material handling; verifies client payments.
+- **Material Admin** — materials, warehouses, stock, project material requests, transfers, company material requests, supplier offers and recording supplier payments; plus messages and complaints.
+- Every type may read the lookups pages need (accounts, projects, materials, warehouses). An admin whose title is not one of the three types is refused everywhere (`ADMIN_TYPE_UNKNOWN`).
+- Engineers and Workers join only through the job application sign-up; public sign-up stays Client/Supplier (`Pending`).
 
 **Existing behavior:** Admin preview defaults non-Finance to CEO and permits UI sections through profiles. Accounts accept three literals, but allowed transitions and staff initial status are unsettled.
 
