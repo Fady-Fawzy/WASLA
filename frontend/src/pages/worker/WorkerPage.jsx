@@ -31,7 +31,7 @@ const navigation = [
   ["My Work", [["tasks", "My Assigned Task", "/tasks", ListChecks]]],
   ["Communication", [["messages", "Messages", "/messages", Mail]]],
   ["Account", [
-    ["profile", "My Profile", "/profile", UserRound],
+    ["profile", "My profile", "/profile", UserRound],
     ["settings", "Settings", "/settings", Settings],
   ]],
 ];

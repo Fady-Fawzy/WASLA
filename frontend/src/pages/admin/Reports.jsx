@@ -1,6 +1,7 @@
 // This panel renders schema-aligned operational charts without fabricated surplus or reservation metrics.
 import { useId, useMemo, useState } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { BarChart3 } from "lucide-react";
 import { EASE_OUT, staggerDelay } from "../../utils/motion";
 import { tasks as defaultTasks } from "./demoData";
 import { activeStaffList, available, can, canSeeRecord, isWarehouseStock, materialCatalog, overdue, siteName } from "./operations";
@@ -111,8 +112,8 @@ function buildSeries(db, profile, topic) {
   }
   return [
     ["Projects by status", counts(db.projects.map((p) => p.status))],
-    ["Project completion (%)", db.projects.map((p) => [p.id, p.completion])],
-    ["Overdue tasks", db.projects.map((p) => [p.id, taskList.filter((t) => t.project === p.id && overdue(t)).length])],
+    ["Project completion (%)", db.projects.map((p) => [p.name ?? p.id, p.completion])],
+    ["Overdue tasks", db.projects.map((p) => [p.name ?? p.id, taskList.filter((t) => t.project === p.id && overdue(t)).length])],
     [
       "Active staff assignments",
       activeStaffList(db).map((s) => [
@@ -134,7 +135,7 @@ export default function Reports({ db, profile = null }) {
   // series cross every catalog item with every stock row, which is too much to redo on each render.
   const charts = useMemo(() => buildSeries(db, profile, activeTopic), [db, profile, activeTopic]);
   return (
-    <Panel title="Management reports" id="reports">
+    <Panel title="Management reports" icon={BarChart3} id="reports">
       <div className="ad-tabs" role="group" aria-label="Report topics">
         {topics.map((label) => (
           <TabButton

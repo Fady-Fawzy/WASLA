@@ -398,7 +398,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 function ProjectDetail({ project, account, data, open }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Tasks & Crew", "Site Stock", "Inspections", "Transfers"];
+  const tabs = ["Overview", "Tasks & crew", "Site stock", "Inspections", "Transfers"];
   const canManage = engineerPolicy.canManageProject(project, account.userId);
   const projectTasks = data.tasks.filter((t) => t.projectId === project.id);
   const projectStocks = data.stocks.filter((s) => s.projectId === project.id);
@@ -453,7 +453,7 @@ function ProjectDetail({ project, account, data, open }) {
         </>
       )}
 
-      {tab === "Tasks & Crew" && (
+      {tab === "Tasks & crew" && (
         <>
           {canManage && (
             <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("taskForm", project.id)}>
@@ -474,7 +474,7 @@ function ProjectDetail({ project, account, data, open }) {
         </>
       )}
 
-      {tab === "Site Stock" && (
+      {tab === "Site stock" && (
         <>
           {canManage && (
             <div className="ws-portal-actions-row">

@@ -149,7 +149,7 @@ export function Badge({ children, stamp = false }) {
   // Work under way is blue, so it never looks the same as work that is finished (green).
   const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock"].includes(children)
     ? "red"
-    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting your decision"].includes(children)
+    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting you"].includes(children)
       ? "amber"
       : ["In progress", "Assigned"].includes(children)
         ? "info"
@@ -603,8 +603,9 @@ export function ReviewSummary({ items }) {
 // corner and the action becomes the card's button; dates never break across lines.
 function cellRole(header, value) {
   if (/status|decision/i.test(header) && isValidElement(value) && value.type === Badge) return "status";
-  if (/^(actions?|next step)$/i.test(header)) return "action";
+  if (/^(actions?|next step|compare)$/i.test(header)) return "action";
   if (/date|issued|closing|submitted|deadline|due|valid until|scheduled|needed by/i.test(header)) return "date";
+  if (/^(summary|notes?|description|scope|materials?.*)$/i.test(header) || (isValidElement(value) && value.type === CellLines)) return "text";
   return undefined;
 }
 

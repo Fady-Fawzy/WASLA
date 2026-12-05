@@ -383,7 +383,7 @@ function AdminWorkspace({ auth, live }) {
   const legacyNotice = legacyUnsupportedPaths[normalizedPath];
   const matchedPage = groups.flatMap((g) => g[2]).find((l) => adminPath(l) === normalizedPath);
   const isUnknownPage = !matchedPage && !legacyNotice && !accountSection;
-  const current = accountSection ? (accountSection === "profile" ? "My Profile" : "Settings") : matchedPage ?? (legacyNotice ? legacyNotice.title : "Page not found");
+  const current = accountSection ? (accountSection === "profile" ? "My profile" : "Settings") : matchedPage ?? (legacyNotice ? legacyNotice.title : "Page not found");
   const overview = current === "Overview";
   const permitted =
     overview ||
@@ -489,7 +489,7 @@ function AdminWorkspace({ auth, live }) {
           activityLabel="Open review inbox" onActivity={() => open("inbox", "reviews")} hasActivity={records.some(pending)}
           profile={{ ...model.account, subtitle: profile.role }} profileLabel="Profile menu" profileRef={profileMenu}
         >
-            <Link to="/admin/profile" onClick={() => { profileMenu.current.open = false; }}>My Profile</Link>
+            <Link to="/admin/profile" onClick={() => { profileMenu.current.open = false; }}>My profile</Link>
             <Link to="/admin/settings" onClick={() => { profileMenu.current.open = false; }}>Settings</Link>
             {auth.isDevPreview && (
               <>

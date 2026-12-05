@@ -103,7 +103,7 @@ export function ReviewQueue({ records, open, compact = false }) {
             <p>Highest priority first, then longest waiting.</p>
           </div>
         </div>
-        <span className="ad-count">
+        <span className="ad-count" data-tone="pending">
           <AnimatedNumber value={records.filter(pending).length} /> pending
         </span>
       </header>

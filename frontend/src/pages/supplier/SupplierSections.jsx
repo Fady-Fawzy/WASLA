@@ -47,7 +47,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
               disabled={!openRequests.length}
               onClick={() => open("offerForm", nextRequest?.id)}
             >
-              <Plus size={18} aria-hidden="true" /> Submit supplier offer
+              <Plus size={18} aria-hidden="true" /> Submit offer
             </button>
             <button type="button" className="ad-secondary" onClick={() => open("complaintForm")}>
               Submit complaint
@@ -151,7 +151,7 @@ export function CompanyRequests({ data, open }) {
           <p>Materials WASLA is buying, with its target price for each. Send an offer with the quantities you can supply.</p>
         </div>
       </header>
-      <Panel title="Company material requests" icon={PackageSearch}>
+      <Panel title="Open requests" icon={PackageSearch}>
         <DataTable
           headers={["Request", "Receiving warehouse", "Materials & target unit price", "Issued", "Closing", "Status", "Action"]}
           rowKeys={data.companyRequests.map((r) => r.id)}
@@ -180,12 +180,12 @@ export function Offers({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>My Offers</h1>
+          <h1>My offers</h1>
           <p>The offers you’ve sent. WASLA Administration accepts or declines each one.</p>
         </div>
         {openRequests.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("offerForm", openRequests[0].id)}>
-            <Plus size={18} aria-hidden="true" /> Submit supplier offer
+            <Plus size={18} aria-hidden="true" /> Submit offer
           </button>
         )}
       </header>

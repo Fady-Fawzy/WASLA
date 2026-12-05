@@ -135,7 +135,7 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
       ) : (
         <GroupTable
           label={`Site inspections at ${group.name}`}
-          headers={["Inspection", "Work requests", "Conductor", dateHeading, ["Estimated cost", true], "Status"]}
+          headers={["Inspection", "Work requests", "Engineer", dateHeading, ["Estimated cost", true], "Status"]}
         >
           {group.inspections.map((si) => (
             <tr key={si.id} role="row" data-match={matchedSet.has(si.id) || undefined}>
@@ -144,7 +144,7 @@ function ProjectInspectionsCard({ group, expanded, onToggle, open, canOpenProjec
                 <small>{si.id}</small>
               </Cell>
               <Cell label="Work requests">{si.workRequestsText}</Cell>
-              <Cell label="Conductor">{si.engineer || "—"}</Cell>
+              <Cell label="Engineer">{si.engineer || "—"}</Cell>
               <Cell label={si.status === "Requested" ? "Preferred date" : "Scheduled"} role="date">{si.dateTime ? formatDateTime(si.dateTime) : dateText(si.date)}</Cell>
               <Cell label="Estimated cost" numeric>{money(si.estimatedCost)}</Cell>
               <Cell label="Status" role="status">

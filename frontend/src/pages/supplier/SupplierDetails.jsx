@@ -86,7 +86,7 @@ function OfferForm({ openRequests, prefillCmrId, apply, close }) {
 
   return (
     <Dialog
-      title={pending ? "Confirm supplier offer submission?" : "Submit supplier offer"}
+      title={pending ? "Send this offer?" : "Submit offer"}
       close={pending ? () => { if (!submitting) setPending(null); } : close}
     >
       <form className="ad-detail-body ws-portal-form" onSubmit={handleReview} hidden={Boolean(pending)}>
@@ -357,7 +357,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                 />
                 {record.canSubmitOffer && (
                   <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerForm", record.id)}>
-                    Submit supplier offer
+                    Submit offer
                   </button>
                 )}
               </>

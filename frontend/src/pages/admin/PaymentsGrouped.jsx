@@ -26,7 +26,7 @@ const SORT_OPTIONS = [
   "Name (A–Z)",
 ];
 
-function PaymentSummaryStrip({ summary, kind, statusFilter, onTogglePending }) {
+export function PaymentSummaryStrip({ summary, kind, statusFilter, onTogglePending }) {
   const isClient = kind === "client";
   const pendingActive = statusFilter === "Pending";
   return (
@@ -142,7 +142,7 @@ function PaymentGroupCard({ group, expanded, onToggle, open, canOpenProject }) {
               </a>
             ) : "—"}</Cell>
             <Cell label="Status" role="status"><Badge>{p.status}</Badge></Cell>
-            <Cell label="Verified by">{p.reviewer}</Cell>
+            <Cell label="Verified by">{p.reviewer || "—"}</Cell>
             <Cell label="Verification date" role="date">{dateText(p.verificationDate)}</Cell>
           </tr>
         ))}
@@ -151,12 +151,12 @@ function PaymentGroupCard({ group, expanded, onToggle, open, canOpenProject }) {
   );
 }
 
-export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenStatus, onStatusChange, showSummary = false }) {
+export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenStatus, onStatusChange, defaultPending = false }) {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState("Pending first");
   const [expandedKeys, setExpandedKeys] = useState(() => new Set());
 
-  const { groups, summary } = useMemo(
+  const { groups } = useMemo(
     () => buildPaymentGroups(db, rows, { kind }),
     [db, rows, kind],
   );
@@ -166,7 +166,7 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenS
     return ["All statuses", ...new Set([...PAYMENT_STATUS_FILTERS.slice(1), ...unique])];
   }, [groups]);
 
-  const statusFilter = chosenStatus ?? (showSummary && defaultPaymentFilter(rows) === "Pending" ? "Pending" : "All statuses");
+  const statusFilter = chosenStatus ?? (defaultPending && defaultPaymentFilter(rows) === "Pending" ? "Pending" : "All statuses");
   const activeStatus = statusOptions.includes(statusFilter) ? statusFilter : "All statuses";
 
   const visibleGroups = useMemo(
@@ -218,19 +218,6 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenS
 
   return (
     <div className="ad-pay-wrap">
-      {showSummary && (
-        <div className="ad-pay-summary-pad">
-          <PaymentSummaryStrip
-            summary={summary}
-            kind={kind}
-            statusFilter={activeStatus}
-            onTogglePending={() =>
-              onStatusChange(activeStatus === "Pending" ? "All statuses" : "Pending")
-            }
-          />
-        </div>
-      )}
-
       <div className="ad-filters ad-module-filters ad-pstock-filters">
         <input
           type="search"

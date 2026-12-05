@@ -1,5 +1,5 @@
 // These panels display schema-aligned projects, site/warehouse stock, supplier offers, finance and staff metrics.
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isValidElement, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { adminPath } from "./navigation";
 import {
@@ -21,6 +21,7 @@ import { day, offers as defaultOffers, procurement, staff, tasks as defaultTasks
 import {
   can,
   dateText,
+  defaultPaymentFilter,
   material,
   money,
   overdue,
@@ -30,7 +31,8 @@ import {
 } from "./operations";
 import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
 import StockBalancesGrouped from "./StockBalancesGrouped";
-import PaymentsGrouped from "./PaymentsGrouped";
+import PaymentsGrouped, { PaymentSummaryStrip } from "./PaymentsGrouped";
+import { buildPaymentGroups } from "./paymentsModel";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -319,18 +321,21 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
     [
       "Against target",
       (o) =>
-        o.price === request.target
-          ? "At target"
-          : money(Math.abs(o.price - request.target)) +
-            (o.price < request.target ? " below" : " above") +
-            " / " +
-            unit,
+        o.price === request.target ? (
+          "At target"
+        ) : (
+          <span className="ws-vs-target" data-tone={o.price < request.target ? "below" : "above"}>
+            {money(Math.abs(o.price - request.target))} {o.price < request.target ? "below" : "above"} / {unit}
+          </span>
+        ),
     ],
     ["Total price", (o) => money(o.qty * o.price)],
     ["Valid from", (o) => dateText(o.issued)],
     ["Valid until", (o) => dateText(o.valid)],
   ];
-  const visible = fields.filter(([, value]) => !differences || new Set(offers.map(value)).size > 1);
+  // Compared by what they show, so a styled cell counts as the same when its text is.
+  const shown = (value, o) => { const v = value(o); return isValidElement(v) ? JSON.stringify(v.props) : v; };
+  const visible = fields.filter(([, value]) => !differences || new Set(offers.map((o) => shown(value, o))).size > 1);
   const prices = offers.map((o) => o.price);
   const min = prices.length ? Math.min(...prices) : 0,
     max = prices.length ? Math.max(...prices) : 0;
@@ -462,31 +467,55 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
     () => db.records.filter((r) => r.kind === "payment" && (r.paymentKind === "client") === clientTab),
     [db.records, clientTab],
   );
-  return (
-    <Panel title="Finance overview" icon={CircleDollarSign} id="finance" extra={!clientTab && action}>
-      <div className="ad-tabs" role="group" aria-label="Payment kinds">
-        {tabs.map((t) => (
-          <TabButton key={t} active={activeTab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
-            {t}
-          </TabButton>
-        ))}
-      </div>
-      <p className="ad-note">
-        {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
-        {rows.filter((p) => p.status === "Verified").length} verified
-      </p>
+  const kind = clientTab ? "client" : "supplier";
+  // The Payments page leads with the summary tiles, outside the panel like the other modules; the overview
+  // panel keeps a one-line count instead, so the two never say the same thing twice.
+  const summary = useMemo(() => (detailed ? buildPaymentGroups(db, rows, { kind }).summary : null), [db, rows, kind, detailed]);
+  const shownStatus = chosenStatus[activeTab] ?? (detailed && defaultPaymentFilter(rows) === "Pending" ? "Pending" : "All statuses");
+  const setStatus = (status) => setChosenStatus((current) => ({ ...current, [activeTab]: status }));
+  const kindTabs = tabs.length > 1 && (
+    <div className="ad-tabs" role="group" aria-label="Payment kinds">
+      {tabs.map((t) => (
+        <TabButton key={t} active={activeTab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
+          {t}
+        </TabButton>
+      ))}
+    </div>
+  );
+  const panel = (
+    <Panel title={detailed ? activeTab : "Finance overview"} icon={CircleDollarSign} id="finance" extra={!clientTab && action}>
+      {!detailed && kindTabs}
+      {!detailed && (
+        <p className="ad-note">
+          {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
+          {rows.filter((p) => p.status === "Verified").length} verified
+        </p>
+      )}
       <PaymentsGrouped
-        key={clientTab ? "client" : "supplier"}
+        key={kind}
         db={db}
         rows={rows}
-        kind={clientTab ? "client" : "supplier"}
+        kind={kind}
         open={open}
         profile={profile}
-        showSummary={detailed}
+        defaultPending={detailed}
         chosenStatus={chosenStatus[activeTab]}
-        onStatusChange={(status) => setChosenStatus((current) => ({ ...current, [activeTab]: status }))}
+        onStatusChange={setStatus}
       />
     </Panel>
+  );
+  if (!detailed) return panel;
+  return (
+    <>
+      {kindTabs && <div className="ad-page-tabs">{kindTabs}</div>}
+      <PaymentSummaryStrip
+        summary={summary}
+        kind={kind}
+        statusFilter={shownStatus}
+        onTogglePending={() => setStatus(shownStatus === "Pending" ? "All statuses" : "Pending")}
+      />
+      {panel}
+    </>
   );
 }
 

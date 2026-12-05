@@ -45,6 +45,10 @@
   :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="date"] .ad-cell-value {
     white-space: normal;
   }
+  /* Sentences and lists (a quotation summary, materials with prices) get the card's full width. */
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="text"] {
+    grid-column: 1 / -1;
+  }
   :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"] {
     grid-column: 1 / -1;
     padding-top: 4px;
@@ -258,6 +262,11 @@
   color: var(--warning-text);
   font-weight: 600;
 }
+/* An offer against the target price: below is good for WASLA, above costs more. */
+:is(.ad-app, .ws-app) .ws-vs-target[data-tone="below"] { color: var(--success-text); font-weight: 600; }
+:is(.ad-app, .ws-app) .ws-vs-target[data-tone="above"] { color: var(--danger-text); font-weight: 600; }
+/* Supplier names head the comparison columns: names, not uppercase labels. */
+.ad-app .ad-compare-scroll thead th[data-chosen] { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--ink); }
 :is(.ad-app, .ws-app) .ws-due[data-late] {
   color: var(--danger-text);
   font-weight: 600;

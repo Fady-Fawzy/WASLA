@@ -222,7 +222,7 @@ export function Projects({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Assigned Projects</h1>
+          <h1>Assigned projects</h1>
           <p>The projects you lead. On-hold and completed projects stay here to look back on, but can’t be changed.</p>
         </div>
       </header>
@@ -287,7 +287,7 @@ export function Inspections({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Site Inspections</h1>
+          <h1>Site inspections</h1>
           <p>Site visits on your projects. Add notes and an estimated cost while the project is active.</p>
         </div>
       </header>
@@ -361,7 +361,7 @@ export function TasksAndCrew({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Tasks & Crew</h1>
+          <h1>Tasks & crew</h1>
           <p>Tasks on your projects and the tasks you supervise. Each worker works on one task at a time.</p>
         </div>
         {hasActiveMainProject && (
@@ -487,7 +487,7 @@ export function Materials({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Materials & Stock</h1>
+          <h1>Materials & stock</h1>
           <p>What each of your projects has on site, how much is used, and the materials you’ve requested.</p>
         </div>
         {hasActiveProject && (
@@ -573,7 +573,7 @@ export function Reports({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Project Progress</h1>
+          <h1>Project progress</h1>
           <p>Official completion percentage for your active assigned projects.</p>
         </div>
       </header>

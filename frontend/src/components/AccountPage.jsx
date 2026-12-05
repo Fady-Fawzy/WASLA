@@ -214,7 +214,7 @@ export default function AccountPage({ section, model, data = {} }) {
     ["Main engineer projects", role === "Engineer" && (data.assignedProjects?.map(p => p.displayRef + " (" + p.status + ")").join(", ") || "None")],
   ].filter(([,v]) => v);
   return <div className="acct-page">
-    <h1>{section === "settings" ? "Settings" : "My Profile"}</h1>
+    <h1>{section === "settings" ? "Settings" : "My profile"}</h1>
     <nav className="acct-tabs" aria-label="Account pages">
       <NavLink to={base + "/profile" + search}><UserRound size={16} aria-hidden="true" /> Profile</NavLink>
       <NavLink to={base + "/settings" + search}><Settings2 size={16} aria-hidden="true" /> Settings</NavLink>

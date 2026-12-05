@@ -417,14 +417,20 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   height: 40px;
   border-radius: 9px;
 }
+.ad-count[data-tone="pending"] {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
 .ad-section-icon {
   background: var(--warning-bg);
   color: var(--warning-text);
 }
+/* A plain count ("4 of 12") is neutral; only a count of things waiting on someone is amber. */
 .ad-count {
-  background: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  color: var(--warning-text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
   font-weight: 600;
   font-size: 12px;
   border-radius: 20px;
@@ -2995,16 +3001,15 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   padding: 12px 16px;
 }
 
-.ad-pay-summary-pad {
-  padding: 0 21px 14px;
+/* Payments page: the supplier/client switch sits above its summary tiles, on the page itself. */
+.ad-page-tabs .ad-tabs {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
 }
 
 @media (max-width: 650px) {
   .ad-ovstock-groups {
     padding: 0 14px 16px;
-  }
-  .ad-pay-summary-pad {
-    padding: 0 14px 12px;
   }
 }
 
