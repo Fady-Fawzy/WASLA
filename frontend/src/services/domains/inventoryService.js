@@ -14,10 +14,10 @@ export async function listWarehouses(options = {}) {
   });
 }
 
-export async function listMaterials(options = {}) {
+export async function listMaterials({ page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/materials", { method: "GET", signal: options.signal }), mapMaterialDto),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/materials", { method: "GET", query: { page, pageSize }, signal: options.signal }), mapMaterialDto),
     devCall: (store) => {
       const items = store.snapshot().materials.map(mapMaterialDto);
       return { items, total: items.length, page: 1, pageSize: items.length || 20 };
@@ -38,10 +38,10 @@ export async function listWarehouseStock({ warehouseId, materialCode, ...options
   });
 }
 
-export async function listProjectStock({ projectId, materialCode, ...options } = {}) {
+export async function listProjectStock({ projectId, materialCode, page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/inventory/project-stock", { method: "GET", query: { projectId, materialCode }, signal: options.signal }), mapProjectStockDto),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/inventory/project-stock", { method: "GET", query: { projectId, materialCode, page, pageSize }, signal: options.signal }), mapProjectStockDto),
     devCall: (store) => {
       const items = store.snapshot().projectStocks
         .filter((row) => (!projectId || row.Project_ID === projectId) && (!materialCode || row.Material_code === materialCode))
@@ -63,10 +63,10 @@ export async function logProjectStockConsumption(input, options = {}) {
   });
 }
 
-export async function listProjectMaterialRequests({ projectId, status, ...options } = {}) {
+export async function listProjectMaterialRequests({ projectId, status, page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/project-material-requests", { method: "GET", query: { projectId, status }, signal: options.signal }), (dto) => mapProjectMaterialRequestDto(dto)),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/project-material-requests", { method: "GET", query: { projectId, status, page, pageSize }, signal: options.signal }), (dto) => mapProjectMaterialRequestDto(dto)),
     devCall: (store) => {
       const snap = store.snapshot();
       const items = snap.projectMaterialRequests
@@ -89,10 +89,10 @@ export async function createProjectMaterialRequest(input, options = {}) {
   });
 }
 
-export async function listMaterialTransfers({ projectId, warehouseId, status, ...options } = {}) {
+export async function listMaterialTransfers({ projectId, warehouseId, status, page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/material-transfers", { method: "GET", query: { projectId, warehouseId, status }, signal: options.signal }), (dto) => mapMaterialTransferDto(dto)),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/material-transfers", { method: "GET", query: { projectId, warehouseId, status, page, pageSize }, signal: options.signal }), (dto) => mapMaterialTransferDto(dto)),
     devCall: (store) => {
       const snap = store.snapshot();
       const items = snap.materialTransfers

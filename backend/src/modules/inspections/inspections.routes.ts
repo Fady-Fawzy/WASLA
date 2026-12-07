@@ -5,7 +5,15 @@ import { validateRequest } from "../../middleware/validate.js";
 import { isoDate, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
-import { bookInspection, confirmInspection, createInspection, listInspections, rescheduleInspection } from "./inspections.repository.js";
+import {
+  INSPECTION_UPDATE_STATUSES,
+  bookInspection,
+  confirmInspection,
+  createInspection,
+  listInspections,
+  rescheduleInspection,
+  updateInspection,
+} from "./inspections.repository.js";
 
 const createBody = z.strictObject({
   projectId: positiveId,
@@ -54,12 +62,28 @@ const confirmBody = z.strictObject({
 
 const inspectionParams = z.object({ siId: positiveId });
 
+/** ENG-007: what the conducting engineer (or an Administrator) records. The estimated cost is Administrators only (the repository checks). */
+const updateBody = z
+  .strictObject({
+    status: z.enum(INSPECTION_UPDATE_STATUSES).optional(),
+    notes: z
+      .string()
+      .trim()
+      .max(10_000)
+      .nullish()
+      .transform((v) => (v === undefined ? undefined : v || null)),
+    description: requiredText("Description", 10_000).optional(),
+    estimatedCost: nonNegativeMoney.optional(),
+  })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: "Change at least one field." });
+
 /**
  * ENG-006 (list), scoped to the viewer's role, and ADM-006 (schedule) for Administrators. A Client
  * books an inspection for their own work request once WASLA has Approved it (`POST /bookings`;
  * otherwise 409 WORK_REQUEST_NOT_APPROVED) and reschedules it
  * (`PATCH /:siId/reschedule`); an Administrator confirms a booking with an engineer and cost
- * (`PATCH /:siId/confirm`). ENG-007 (the engineer's update) is not built yet.
+ * (`PATCH /:siId/confirm`). ENG-007 (`PATCH /:siId`): the conducting engineer or an Administrator
+ * records notes, description and status (In progress, Completed).
  */
 export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -89,6 +113,11 @@ export function createInspectionsRouter({ getDb }: { getDb: () => Database }) {
     const { siId } = res.locals.validated!.params as z.output<typeof inspectionParams>;
     const { date } = req.body as z.output<typeof rescheduleBody>;
     res.status(200).json(await rescheduleInspection(getDb(), siId, res.locals.auth!.userId, date));
+  });
+
+  router.patch("/:siId", requireRole("Administrator", "Engineer"), requireAdminType("general"), validateRequest({ params: inspectionParams, body: updateBody }), async (req, res) => {
+    const { siId } = res.locals.validated!.params as z.output<typeof inspectionParams>;
+    res.status(200).json(await updateInspection(getDb(), res.locals.auth!, siId, req.body as z.output<typeof updateBody>));
   });
 
   router.patch("/:siId/confirm", requireRole("Administrator"), requireAdminType("general"), validateRequest({ params: inspectionParams, body: confirmBody }), async (req, res) => {

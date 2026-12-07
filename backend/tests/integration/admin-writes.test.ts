@@ -105,9 +105,9 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
       expect(inactive.body.code).toBe("RECIPIENT_NOT_ACTIVE");
     });
 
-    it("stays unavailable to other roles until BD-17 is decided", async () => {
-      const engineer = await as("eng@wasla.test");
-      const res = await engineer.post("/api/v1/messages", { recipientId: ids.admin, subject: "s", body: "b" });
+    it("stays unavailable to suppliers until BD-17 is decided (clients, engineers and workers send to their contacts)", async () => {
+      const supplier = await as("supplier@wasla.test");
+      const res = await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "s", body: "b" });
       expect(res.status).toBe(501);
     });
   });

@@ -1,14 +1,14 @@
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
-import { clientQuotation, engineer, project, projectTask, userAccount, worker, workRequest } from "../../db/index.js";
+import { clientQuotation, engineer, project, projectTask, siteInspection, userAccount, worker, workRequest } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toNumber } from "../../shared/utils/dto.js";
 import { localIsoDate } from "../../shared/utils/dates.js";
 
 /** ProjectDto (API-DATA-CONTRACTS, CLIENT-005), with the lead engineer's name. DATE columns are already YYYY-MM-DD strings. */
-function toProjectDto(row: typeof project.$inferSelect, leaderEngName: string | null) {
+export function toProjectDto(row: typeof project.$inferSelect, leaderEngName: string | null) {
   return {
     id: row.P_ID,
     name: row.Pname,
@@ -43,7 +43,8 @@ export function ledProjectIds(db: Database, engineerId: number) {
 
 /**
  * Which projects the viewer may see (CLIENT-005): Administrators all; Clients their own; Engineers
- * those they lead or supervise a task in; Workers the project of their assigned task. Any other
+ * those they lead, supervise a task in or conduct an inspection on (read-only unless they lead
+ * it); Workers the project of their assigned task. Any other
  * role sees none (fail closed).
  */
 function projectScope(db: Database, viewer: AuthState): SQL | undefined {
@@ -55,7 +56,11 @@ function projectScope(db: Database, viewer: AuthState): SQL | undefined {
       return inArray(project.P_ID, clientProjectIds(db, me));
     case "Engineer": {
       const supervised = db.select({ id: projectTask.Project_ID }).from(projectTask).where(eq(projectTask.Supervisor_eng_id, me));
-      return or(eq(project.Leader_eng_id, me), inArray(project.P_ID, supervised));
+      const inspecting = db
+        .select({ id: siteInspection.P_ID })
+        .from(siteInspection)
+        .where(and(eq(siteInspection.Cond_Engineer_ID, me), isNotNull(siteInspection.P_ID)));
+      return or(eq(project.Leader_eng_id, me), inArray(project.P_ID, supervised), inArray(project.P_ID, inspecting));
     }
     case "Worker": {
       const assigned = db
@@ -97,8 +102,11 @@ async function leaderNameOf(tx: Tx, engineerId: number): Promise<string | null> 
   return row?.name ?? null;
 }
 
-/** Refuses a leader who is not an Active Engineer; the engineer row is share-locked until commit. */
-async function assertActiveEngineer(tx: Tx, engineerId: number) {
+/**
+ * Refuses an engineer who is missing or not Active; the engineer row is share-locked until commit.
+ * `duty` finishes the sentence "Only an Active engineer can ..." in the 409 message.
+ */
+export async function assertActiveEngineer(tx: Tx, engineerId: number, duty = "lead a project") {
   const [row] = await tx
     .select({ status: userAccount.Uacc_status })
     .from(engineer)
@@ -106,7 +114,7 @@ async function assertActiveEngineer(tx: Tx, engineerId: number) {
     .where(eq(engineer.User_ID, engineerId))
     .for("share");
   if (!row) throw new NotFoundError("No engineer exists with that ID.", "ENGINEER_NOT_FOUND");
-  if (row.status !== "Active") throw new ConflictError("Only an Active engineer can lead a project.", "ENGINEER_NOT_ACTIVE");
+  if (row.status !== "Active") throw new ConflictError(`Only an Active engineer can ${duty}.`, "ENGINEER_NOT_ACTIVE");
 }
 
 export interface NewProject {
@@ -164,17 +172,30 @@ export interface ProjectPatch {
   leaderEngId?: number;
   targetDate?: string;
   status?: ProjectStatus;
+  /** 0..100. The only field the leader engineer may change. */
+  completionPercent?: number;
 }
 
 /**
- * ENG-001, administrator part (BD-15 default): changes the leader (assigned today), the target
- * date or the status. Completing sets the actual end date to today; moving a Completed project
- * back clears it. The project row is locked while the change is checked and saved.
+ * ENG-001 (BD-15 default). An Administrator changes the leader (assigned today), the target date,
+ * the status or the completion percentage. Completing sets the actual end date to today; moving a
+ * Completed project back clears it. The project's leader engineer may change the completion
+ * percentage only, and only while the project is In progress. The project row is locked while the
+ * change is checked and saved.
  */
-export async function updateProject(db: Database, projectId: number, patch: ProjectPatch) {
+export async function updateProject(db: Database, actor: AuthState, projectId: number, patch: ProjectPatch) {
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(project).where(eq(project.P_ID, projectId)).for("update");
     if (!current) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
+
+    if (actor.role !== "Administrator") {
+      // Fail closed: anything but the leader changing only the completion percentage is refused.
+      const onlyCompletion = Object.entries(patch).every(([key, value]) => key === "completionPercent" || value === undefined);
+      if (actor.role !== "Engineer" || current.Leader_eng_id !== actor.userId || !onlyCompletion) {
+        throw new ForbiddenError("Only an administrator can change this; the leader engineer may update the completion percentage.", "PROJECT_UPDATE_FORBIDDEN");
+      }
+      assertProjectInProgress(current.Pstatus);
+    }
 
     const today = localIsoDate();
     const changes: Partial<typeof project.$inferInsert> = {};
@@ -182,6 +203,9 @@ export async function updateProject(db: Database, projectId: number, patch: Proj
       await assertActiveEngineer(tx, patch.leaderEngId);
       changes.Leader_eng_id = patch.leaderEngId;
       changes.Assignment_date = today;
+    }
+    if (patch.completionPercent !== undefined) {
+      changes.Pcompletion_percent = patch.completionPercent.toFixed(2);
     }
     if (patch.targetDate !== undefined) {
       if (patch.targetDate < current.Pstart_date) {
@@ -205,4 +229,38 @@ export async function updateProject(db: Database, projectId: number, patch: Proj
     const [updated] = await tx.update(project).set(changes).where(eq(project.P_ID, projectId)).returning();
     return toProjectDto(updated!, await leaderNameOf(tx, updated!.Leader_eng_id));
   });
+}
+
+/**
+ * Locks a project row (share) for the length of the transaction, so its status cannot change
+ * between the check and the write, and returns it. 404 when it does not exist.
+ */
+export async function lockProjectShared(tx: Tx, projectId: number) {
+  const [row] = await tx.select().from(project).where(eq(project.P_ID, projectId)).for("share");
+  if (!row) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
+  return row;
+}
+
+/** Operational writes on a project (tasks, stock, requests, inspections) need it In progress. */
+export function assertProjectInProgress(status: string) {
+  if (status !== "In progress") {
+    throw new ConflictError(`Changes are only allowed on In progress projects; this one is ${status}.`, "PROJECT_NOT_IN_PROGRESS");
+  }
+}
+
+/** Only an Administrator or the project's leader engineer may go on (the route has checked the admin type). */
+export function assertAdminOrLeader(actor: AuthState, leaderEngId: number) {
+  if (actor.role === "Administrator") return;
+  if (actor.role === "Engineer" && actor.userId === leaderEngId) return;
+  throw new ForbiddenError("Only the project's leader engineer or an administrator can do this.", "NOT_PROJECT_LEADER");
+}
+
+/** One project as a DTO, or null when it does not exist. */
+export async function findProjectDto(db: Pick<Database, "select">, projectId: number) {
+  const [row] = await db
+    .select({ project, leaderEngName: userAccount.Uname })
+    .from(project)
+    .leftJoin(userAccount, eq(userAccount.User_ID, project.Leader_eng_id))
+    .where(eq(project.P_ID, projectId));
+  return row ? toProjectDto(row.project, row.leaderEngName) : null;
 }

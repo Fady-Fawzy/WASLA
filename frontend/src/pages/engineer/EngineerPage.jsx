@@ -10,14 +10,17 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice, ReloadErrorBanner } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
+import { day } from "../admin/demoData";
 import { ENABLE_DEMO_ENGINEER_SWITCHER } from "../../services/demoConfig";
 import { PendingBackendError } from "../../services/api/apiClient";
 import {
   accountService,
+  complaintService,
+  fetchAllPages,
   inspectionService,
   inventoryService,
   messageService,
@@ -113,21 +116,52 @@ export default function EngineerPage() {
 
 function EngineerApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [projPage, taskPage, inspPage, matPage, stockPage, pmrPage, trPage, threads, workerPage, engPage] = await Promise.all([
-      projectService.listProjects({ mode: "api", signal }),
-      taskService.listTasks({ mode: "api", signal }),
-      inspectionService.listInspections({ mode: "api", signal }),
-      inventoryService.listMaterials({ mode: "api", signal }),
-      inventoryService.listProjectStock({ mode: "api", signal }),
-      inventoryService.listProjectMaterialRequests({ mode: "api", signal }),
-      inventoryService.listMaterialTransfers({ mode: "api", signal }),
+    // Every page, so a long history is never silently cut off at the first one.
+    const every = (list, params = {}) => fetchAllPages((page, pageSize) => list({ ...params, mode: "api", signal, page, pageSize }));
+    const [projPage, taskPage, inspPage, matPage, stockPage, pmrPage, trPage, threads, workerPage, engPage, contactPage, complaintPage] = await Promise.all([
+      every(projectService.listProjects),
+      every(taskService.listTasks),
+      every(inspectionService.listInspections),
+      every(inventoryService.listMaterials),
+      every(inventoryService.listProjectStock),
+      every(inventoryService.listProjectMaterialRequests),
+      every(inventoryService.listMaterialTransfers),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
-      accountService.listAccounts({ role: "Worker", status: "Active", mode: "api", signal }),
-      accountService.listAccounts({ role: "Engineer", status: "Active", mode: "api", signal }),
+      every(accountService.listAccounts, { role: "Worker", status: "Active" }),
+      every(accountService.listAccounts, { role: "Engineer", status: "Active" }),
+      messageService.listContacts({ mode: "api", signal }),
+      every(complaintService.listComplaints),
     ]);
+    // The projects list also holds projects where the engineer only supervises a task or conducts an inspection.
     const assignedProjects = projPage.items.filter((p) => p.leaderEngId === auth.user.userId);
     const assignedIds = new Set(assignedProjects.map((p) => p.id));
+    const projectById = new Map(projPage.items.map((p) => [p.id, p]));
+    const taskContextProjects = {};
+    for (const p of projPage.items) {
+      if (assignedIds.has(p.id)) continue;
+      taskContextProjects[p.id] = {
+        id: p.id, displayRef: p.displayRef, name: p.name, location: p.location, status: p.status,
+        leaderEngId: p.leaderEngId, mainEngineerName: p.leaderEngName ?? "—",
+      };
+    }
     const matByCode = Object.fromEntries(matPage.items.map((m) => [m.code, m]));
+    const tasks = taskPage.items.map((t) => ({
+      ...t,
+      status: t.taskStatus,
+      scopeRole: assignedIds.has(t.projectId) ? "Main engineer" : "Task supervisor",
+    }));
+    const inspections = inspPage.items.map((i) => ({
+      ...i,
+      projectName: projectById.get(i.projectId)?.name ?? (i.projectId == null ? "No project yet" : `PR-${i.projectId}`),
+      location: projectById.get(i.projectId)?.location ?? "—",
+      conductorName: i.condEngineerName ?? "—",
+    }));
+    const materialRequests = pmrPage.items;
+    const crew = workerPage.items.map((w) => ({
+      userId: w.userId, name: w.name, skills: w.worker?.skills ?? "—",
+      availability: Boolean(w.worker?.availability), taskId: w.worker?.taskId ?? null,
+      assignmentDate: w.worker?.assignmentDate ?? null, accStatus: w.accStatus,
+    }));
     return {
       engineer: {
         ...auth.user,
@@ -138,36 +172,37 @@ function EngineerApiShell({ auth }) {
         initials: auth.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join(""),
       },
       assignedProjects,
-      taskContextProjects: {},
-      tasks: taskPage.items.map((t) => ({
-        ...t,
-        status: t.taskStatus,
-        scopeRole: assignedIds.has(t.projectId) ? "Main engineer" : "Task supervisor",
-      })),
-      inspections: inspPage.items,
+      taskContextProjects,
+      tasks,
+      inspections,
       materials: matPage.items,
-      stocks: stockPage.items.map((s) => ({
-        ...s,
-        materialName: matByCode[s.materialCode]?.name ?? s.materialCode,
-        unit: matByCode[s.materialCode]?.unitOfMeasure ?? "",
-      })),
-      materialRequests: pmrPage.items,
+      stocks: stockPage.items
+        .filter((s) => assignedIds.has(s.projectId))
+        .map((s) => ({
+          ...s,
+          materialName: matByCode[s.materialCode]?.name ?? s.materialCode,
+          unit: matByCode[s.materialCode]?.unitOfMeasure ?? "",
+        })),
+      materialRequests,
       incomingTransfers: trPage.items,
-      crew: workerPage.items.map((w) => ({
-        userId: w.userId, name: w.name, skills: w.worker?.skills ?? "—",
-        availability: Boolean(w.worker?.availability), taskId: w.worker?.taskId ?? null,
-        assignmentDate: w.worker?.assignmentDate ?? null, accStatus: w.accStatus,
-      })),
-      workers: workerPage.items,
-      engineers: engPage.items,
+      crew,
+      // The assignment and task forms read the flat shape (availability and taskId at the top level).
+      workers: crew,
+      engineers: engPage.items.map((e) => ({ ...e, specialization: e.engineer?.specialization ?? "Engineer" })),
       conversations: threads,
-      recipients: [],
-      activityItems: [],
+      recipients: contactPage.items,
+      complaints: complaintPage.items,
+      activityItems: [
+        ...tasks.filter((t) => t.isOverdue).map((t) => ({ id: `eng-act-t-${t.id}`, kind: "tasks", recordId: t.id, title: `${t.displayRef} overdue · ${t.name}`, date: t.deadlineDate })),
+        ...inspections.filter((i) => i.status !== "Completed").map((i) => ({ id: `eng-act-i-${i.id}`, kind: "inspections", recordId: i.id, title: `${i.displayRef} scheduled inspection`, date: i.date })),
+        ...materialRequests.filter((r) => r.status === "Pending").map((r) => ({ id: `eng-act-r-${r.id}`, kind: "materialRequests", recordId: r.id, title: `${r.displayRef} pending review`, date: r.date })),
+      ].sort((a, b) => String(b.date).localeCompare(String(a.date))),
     };
   }, [auth.user.userId]);
 
   if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
-  if (resource.error) {
+  // The full-page gate is only for a first load that failed; a failed reload keeps the page and shows a banner.
+  if (resource.error && !resource.data) {
     return (
       <WorkspaceGate
         kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
@@ -178,27 +213,34 @@ function EngineerApiShell({ auth }) {
   }
 
   async function applyApi(command) {
+    let result;
     if (command.action === "createTask") {
       const created = await taskService.createTask(command.values, { mode: "api" });
       if (command.values?.workerUserId) {
-        await taskService.assignWorkerTask(
-          Number(command.values.workerUserId),
-          { taskId: created.id },
-          { mode: "api" },
-        );
+        // The task already exists at this point, so a failed assignment is reported without failing the whole form.
+        try {
+          await taskService.assignWorkerTask(Number(command.values.workerUserId), { taskId: created.id }, { mode: "api" });
+        } catch (problem) {
+          result = { notice: `Site task created, but the worker could not be assigned: ${problem?.message || "unknown error"}` };
+        }
       }
     } else if (command.action === "updateTask") {
-      await taskService.updateTaskStatus(command.id, command.values?.taskStatus, { mode: "api" });
+      await taskService.updateTask(command.id, { taskStatus: command.values?.taskStatus, description: command.values?.description }, { mode: "api" });
     } else if (command.action === "assignWorkerTask") {
       await taskService.assignWorkerTask(Number(command.values?.workerUserId ?? command.id), command.values, { mode: "api" });
+    } else if (command.action === "requestWorkers") {
+      await taskService.requestWorkers(command.id, command.values, { mode: "api" });
     } else if (command.action === "completeInspection") {
-      await inspectionService.updateInspection(command.id, { ...command.values, status: "Completed" }, { mode: "api" });
+      // The estimated cost stays with the administrators; the engineer records notes and completes the visit.
+      await inspectionService.updateInspection(command.id, { status: "Completed", notes: String(command.values?.notes ?? "").trim() }, { mode: "api" });
     } else if (command.action === "logConsumption") {
       await inventoryService.logProjectStockConsumption(command.values, { mode: "api", currentStock: command.currentStock });
     } else if (command.action === "submitMaterialRequest") {
-      await inventoryService.createProjectMaterialRequest(command.values, { mode: "api" });
+      await inventoryService.createProjectMaterialRequest({ ...command.values, date: command.values?.date ?? day() }, { mode: "api" });
     } else if (command.action === "updateProjectCompletion") {
-      await projectService.updateProject(command.id ?? command.values?.projectId, { completionPercent: command.values?.completionPercent }, { mode: "api" });
+      await projectService.updateProject(command.id ?? command.values?.projectId, { completionPercent: Number(command.values?.completionPercent) }, { mode: "api" });
+    } else if (command.action === "complaint") {
+      await complaintService.createComplaint({ subject: command.values?.subject, body: command.values?.body, compUserId: auth.user.userId }, { mode: "api" });
     } else if (command.action === "message") {
       const recipientId = Number(command.values?.recipientId ?? String(command.id).replace("THREAD-", ""));
       await messageService.sendMessage({
@@ -210,11 +252,15 @@ function EngineerApiShell({ auth }) {
     } else {
       throw new PendingBackendError("This action is not available yet.");
     }
-    resource.reload();
+    await resource.reload();
+    return result;
   }
 
   return (
     <EngineerShellView
+      reloadError={resource.error}
+      reloading={resource.loading}
+      reload={resource.reload}
       account={resource.data.engineer}
       data={resource.data}
       apply={applyApi}
@@ -248,7 +294,7 @@ function EngineerPreviewShell({ auth }) {
   );
 }
 
-function EngineerShellView({ account: sourceAccount, data, apply, canSwitchAccount, engineerId, onSwitchEngineer, onSignOut }) {
+function EngineerShellView({ reloadError, reloading, reload, account: sourceAccount, data, apply, canSwitchAccount, engineerId, onSwitchEngineer, onSignOut }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
@@ -275,8 +321,10 @@ function EngineerShellView({ account: sourceAccount, data, apply, canSwitchAccou
   }
 
   async function runCommand(command, message) {
-    await apply(command);
-    if (message) setNotice(message);
+    const result = await apply(command);
+    // An action can report its own outcome (a partial success) instead of the form's usual message.
+    if (result?.notice) setNotice(result.notice);
+    else if (message) setNotice(message);
   }
 
   const close = () => setOverlay(null);
@@ -304,6 +352,7 @@ function EngineerShellView({ account: sourceAccount, data, apply, canSwitchAccou
         </DashboardHeader>
 
         <main className="ws-portal-main" id="en-main" tabIndex={-1}>
+          {reloadError && <ReloadErrorBanner message={reloadError.message} retry={reload} busy={reloading} />}
           <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :

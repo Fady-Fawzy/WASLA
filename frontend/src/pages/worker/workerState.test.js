@@ -81,3 +81,21 @@ test("workerDemoEnabled strictly fails closed in production", () => {
   assert.equal(workerDemoEnabled({ DEV: false, PROD: true, VITE_DEMO_WORKER_SWITCHER: "true" }), false);
   assert.equal(workerDemoEnabled({ DEV: true, PROD: false, VITE_DEMO_WORKER_SWITCHER: "false" }), false);
 });
+
+test("preview: a worker reports on their own task and files complaints", () => {
+  const state = createWorkerDemo();
+  const sent = updateWorkerDemo(state, TAREK, { action: "reportTask", values: { taskId: 101, kind: "problem", details: "The scaffold is unsafe." } });
+  const fresh = sent.messages.slice(state.messages.length);
+  assert.ok(fresh.length >= 1);
+  assert.ok(fresh.every((m) => m.senderId === TAREK && /Task problem/.test(m.subject)));
+  assert.ok(workerView(sent, TAREK).conversations.some((t) => t.messages.some((m) => !m.receive && /Task problem/.test(m.subject))));
+  // Someone else's task, a missing task, a blank report and an unknown kind are all refused.
+  assert.throws(() => updateWorkerDemo(state, TAREK, { action: "reportTask", values: { taskId: 103, kind: "completed", details: "Done" } }), /current task/);
+  assert.throws(() => updateWorkerDemo(state, KARIM, { action: "reportTask", values: { taskId: 101, kind: "completed", details: "Done" } }), /current task/);
+  assert.throws(() => updateWorkerDemo(state, TAREK, { action: "reportTask", values: { taskId: 101, kind: "completed", details: "  " } }), /Describe/);
+  assert.throws(() => updateWorkerDemo(state, TAREK, { action: "reportTask", values: { taskId: 101, kind: "oops", details: "x" } }), /done or there is a problem/);
+
+  const filed = updateWorkerDemo(state, KARIM, { action: "complaint", values: { subject: "Late pay", body: "Pay was late." } });
+  assert.equal(workerView(filed, KARIM).complaints.length, 1);
+  assert.equal(workerView(filed, TAREK).complaints.length, 0);
+});

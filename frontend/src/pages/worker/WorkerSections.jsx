@@ -1,7 +1,7 @@
 // This file renders the schema-aligned Worker overview, single assigned task, messages and account screens.
 import { useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, CalendarClock, CheckCircle2, ChevronRight, ListChecks, Mail, Plus } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2, ChevronRight, ClipboardCheck, ListChecks, Mail, MessageSquareWarning, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, Facts, OpenLink, Panel, Select } from "../../components/DashboardUI";
@@ -123,7 +123,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
         </Panel>
 
         <Panel
-          title="Engineering contacts"
+          title="Your contacts"
           className="wk-updates-panel"
           extra={<Link className="wk-text-link" to={pathFor("messages")}>Open messages <ArrowRight size={15} aria-hidden="true" /></Link>}
         >
@@ -140,7 +140,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
             </ul>
           ) : (
             <div className="ws-portal-panel-body">
-              <p className="ad-empty">Supervisor messaging unlocks once you are assigned to a project task.</p>
+              <p className="ad-empty">No contacts are available for your account yet.</p>
             </div>
           )}
         </Panel>
@@ -217,25 +217,88 @@ export function Tasks({ account, data, open }) {
   );
 }
 
-export function UnsupportedUpdatesNotice({ pathFor }) {
+const REPORT_KINDS = [
+  { value: "completed", label: "My work on this task is finished" },
+  { value: "problem", label: "There is a problem blocking the work" },
+];
+
+/** Reports sent so far, read back from the sent messages (a report is stored as a message to the supervisor and main engineer). */
+function sentReports(conversations) {
+  return conversations
+    .flatMap((thread) => thread.messages
+      .filter((message) => !message.receive && /^Task (report|problem)/.test(message.subject ?? ""))
+      .map((message) => ({ ...message, to: thread.contact })))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export function Updates({ account, data, apply }) {
+  const task = data.assignedTask;
+  const operational = workerPolicy.isTaskOperational(task, data.projectContext, account);
+  const [kind, setKind] = useState("completed");
+  const [details, setDetails] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const reports = sentReports(data.conversations);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (submitting) return;
+    setError("");
+    if (!details.trim()) {
+      setError("Describe what you are reporting.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apply({ action: "reportTask", values: { taskId: task.id, kind, details: details.trim() } }, "Report sent to your supervisor and main engineer.");
+      setDetails("");
+    } catch (problem) {
+      setError(problem?.message || "Unable to send the report.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Daily updates unavailable</h1>
-          <p>Standalone daily work logs and site obstacle forms are not available in this portal.</p>
+          <h1>Report progress</h1>
+          <p>Tell your supervisor and the project’s main engineer when your work is done or something is blocking it.</p>
         </div>
       </header>
-      <Panel title="Section unavailable">
-        <div className="ws-portal-panel-body">
-          <p className="wk-readonly-note">
-            Tell your supervisor or the project’s main engineer about progress or anything blocking the work, in Messages.
-          </p>
-          <div className="ws-portal-actions-row">
-            <Link className="ad-primary" to={pathFor("messages")}>Open supervisor messages</Link>
-            <Link className="ad-secondary" to={pathFor("tasks")}>View my assigned task</Link>
+      <Panel title="New report" icon={ClipboardCheck}>
+        {!task ? (
+          <div className="ws-portal-panel-body"><p className="ad-empty">You have no assigned task to report on.</p></div>
+        ) : !operational ? (
+          <div className="ws-portal-panel-body">
+            <p className="wk-readonly-note">Read-only · {task.displayRef} is Completed or its project is not In progress, so it cannot take new reports.</p>
           </div>
-        </div>
+        ) : (
+          <form className="ws-portal-panel-body ws-portal-form" onSubmit={handleSubmit}>
+            <Facts values={{ Task: `${task.displayRef} · ${task.name}`, Project: `${task.projectRef} · ${task.projectName}`, "Sent to": [task.supervisorName, task.mainEngineerName].filter((n, i, all) => n && n !== "—" && all.indexOf(n) === i).join(" and ") || "—" }} />
+            <label>
+              What are you reporting?
+              <Select name="kind" label="What are you reporting?" required value={kind} onChange={setKind} options={REPORT_KINDS} />
+            </label>
+            <label>
+              Details
+              <textarea name="details" rows={4} required maxLength={2000} value={details} onChange={(event) => setDetails(event.target.value)} />
+            </label>
+            {error && <p className="cl-error" role="alert">{error}</p>}
+            <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
+              {submitting ? "Sending…" : "Send report"}
+            </button>
+          </form>
+        )}
+      </Panel>
+      <Panel title="Reports you have sent" icon={Mail}>
+        <DataTable
+          headers={["Report", "Sent to", "Sent", "Details"]}
+          rowKeys={reports.map((report) => report.id)}
+          rows={reports.map((report) => [report.subject, report.to, dateOf(report.date), report.text])}
+          empty="You have not sent any reports yet."
+        />
       </Panel>
     </>
   );
@@ -251,21 +314,26 @@ export function Messages({ data, apply, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Messages</h1>
-          <p>Your conversations with your supervisor and the project’s main engineer. Add a short subject to each message.</p>
+          <p>Your conversations with administration, your supervisor, the project’s main engineer and your crew. Add a short subject to each message.</p>
         </div>
-        {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
-            <Plus size={18} aria-hidden="true" /> Message supervisor
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" onClick={() => open("complaintForm")}>
+            <MessageSquareWarning size={18} aria-hidden="true" /> Report an issue
           </button>
-        )}
+          {data.recipients.length > 0 && (
+            <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
+              <Plus size={18} aria-hidden="true" /> New message
+            </button>
+          )}
+        </div>
       </header>
       <div className="ws-messenger-layout">
         <ContactThreads
-          title="Supervisor contacts"
+          title="Contacts"
           conversations={data.conversations}
           activeId={active}
           onSelect={setSelectedId}
-          emptyText={data.recipients.length ? "Start a conversation with your supervisor using the button above." : "Messaging is available once a task is assigned."}
+          emptyText={data.recipients.length ? "Start a conversation using the button above." : "No contacts are available yet."}
         />
         <section className="ad-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
           {thread ? (
@@ -274,11 +342,24 @@ export function Messages({ data, apply, open }) {
             <div className="ws-chat-placeholder" role="status">
               <Mail size={26} aria-hidden="true" />
               <strong>No conversation selected</strong>
-              <p>Message your assigned task supervisor or main engineer to start a thread.</p>
+              <p>Message administration, your supervisor or your main engineer to start a thread.</p>
             </div>
           )}
         </section>
       </div>
+      <Panel title="Your complaints to administration" icon={MessageSquareWarning}>
+        <DataTable
+          headers={["Complaint", "Subject", "Submitted", "Status"]}
+          rowKeys={(data.complaints ?? []).map((c) => c.id)}
+          rows={(data.complaints ?? []).map((c) => [
+            <OpenLink onClick={() => open("complaints", c.id)}>{c.displayRef}</OpenLink>,
+            c.subject,
+            dateOf(c.sentDate),
+            <Badge>{c.status}</Badge>,
+          ])}
+          empty="You have not filed any complaints."
+        />
+      </Panel>
     </>
   );
 }

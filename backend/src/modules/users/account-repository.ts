@@ -84,6 +84,19 @@ export function toAccountDto(row: AccountRow) {
 
 export type AccountDto = ReturnType<typeof toAccountDto>;
 
+/**
+ * An account as other staff see it (the engineer's worker and engineer directory, a worker's
+ * supervisor): the same shape with every salary set to null.
+ */
+export function toDirectoryDto(dto: AccountDto) {
+  return {
+    ...dto,
+    administrator: dto.administrator ? { ...dto.administrator, salary: null } : null,
+    engineer: dto.engineer ? { ...dto.engineer, salary: null } : null,
+    worker: dto.worker ? { ...dto.worker, salary: null } : null,
+  };
+}
+
 export interface NewAccountBase {
   name: string;
   email: string;
@@ -253,17 +266,31 @@ export async function deleteApplicantAccount(db: Database, userId: number, delet
 export interface ProfileChanges {
   name?: string;
   phone?: string | null;
+  /** Clients only. */
   address?: string;
+  /** Workers only; null clears them. */
+  skills?: string | null;
+  /** Engineers only. */
+  specialization?: string;
+  yearsOfExp?: number;
 }
 
 /**
- * `PATCH /auth/me/profile`: a signed-in user changes their own name or phone, and a Client also
- * their address. The account is always the session's, never one named in the request. The change
- * is written in one transaction and the updated account is returned in the `GET /auth/me` shape.
+ * `PATCH /auth/me/profile`: a signed-in user changes their own name or phone; a Client also their
+ * address, a Worker their skills, an Engineer their specialization and years of experience. A field
+ * that belongs to another role is refused. The account is always the session's, never one named in
+ * the request. The change is written in one transaction and the updated account is returned in the
+ * `GET /auth/me` shape.
  */
 export async function updateOwnProfile(db: Database, userId: number, role: UserRole, changes: ProfileChanges) {
   if (changes.address !== undefined && role !== "Client") {
     throw new ValidationError({ address: ["Only a Client has an address on their profile."] });
+  }
+  if (changes.skills !== undefined && role !== "Worker") {
+    throw new ValidationError({ skills: ["Only a Worker has skills on their profile."] });
+  }
+  if ((changes.specialization !== undefined || changes.yearsOfExp !== undefined) && role !== "Engineer") {
+    throw new ValidationError({ [changes.specialization !== undefined ? "specialization" : "yearsOfExp"]: ["Only an Engineer has this on their profile."] });
   }
   return db.transaction(async (tx) => {
     const account: Partial<typeof userAccount.$inferInsert> = {};
@@ -271,6 +298,16 @@ export async function updateOwnProfile(db: Database, userId: number, role: UserR
     if (changes.phone !== undefined) account.Uphone_number = changes.phone;
     if (Object.keys(account).length) await tx.update(userAccount).set(account).where(eq(userAccount.User_ID, userId));
     if (changes.address !== undefined) await tx.update(client).set({ Caddress: changes.address }).where(eq(client.User_ID, userId));
+    if (changes.skills !== undefined) await tx.update(worker).set({ Wskills: changes.skills }).where(eq(worker.User_ID, userId));
+    if (changes.specialization !== undefined || changes.yearsOfExp !== undefined) {
+      await tx
+        .update(engineer)
+        .set({
+          ...(changes.specialization !== undefined ? { ENGspecialization: changes.specialization } : {}),
+          ...(changes.yearsOfExp !== undefined ? { ENGyear_of_exp: changes.yearsOfExp } : {}),
+        })
+        .where(eq(engineer.User_ID, userId));
+    }
 
     const updated = await findAccountById(tx, userId);
     if (!updated) throw new NotFoundError("No account exists with that ID.", "ACCOUNT_NOT_FOUND");

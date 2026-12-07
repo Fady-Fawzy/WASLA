@@ -176,3 +176,58 @@ test("dev-preview domain services enforce Pending->Active onboarding, single Tas
   assert.equal(whAfter.availableQuantity, whBefore.availableQuantity - 12);
   assert.equal(prAfter.allocatedQuantity, prBefore.allocatedQuantity + 12);
 });
+
+test("staff task, worker-request and report calls reach the real endpoints in API mode", async () => {
+  const calls = [];
+  const taskDto = { id: 9, name: "Pour slab", description: null, startDate: "2026-12-01", deadlineDate: "2026-12-09", taskStatus: "In progress", supervisorEngId: 4, supervisorName: "Lina", projectId: 101, assignedWorkers: [] };
+  const client = {
+    request: async (path, options = {}) => {
+      calls.push({ path, method: options.method, body: options.body });
+      if (path === "/api/v1/workers/me/assignment") {
+        return {
+          worker: { userId: 13, name: "Karim", role: "Worker", accStatus: "Active", worker: { skills: "Welding", availability: false, taskId: 9, assignmentDate: "2026-12-02" } },
+          assignedTask: taskDto,
+          project: { id: 101, name: "East Cairo Residences", status: "In progress", leaderEngId: 3, completionPercent: 10 },
+          supervisor: { userId: 4, name: "Lina", role: "Engineer", accStatus: "Active" },
+          mainEngineer: { userId: 3, name: "Omar", role: "Engineer", accStatus: "Active" },
+          isReadOnly: false,
+        };
+      }
+      if (path.endsWith("/worker-requests") || path === "/api/v1/workers/me/reports") return { items: [], total: 0 };
+      return taskDto;
+    },
+  };
+  const opts = { mode: "api", environment: PROD_ENV, client };
+
+  const view = await taskService.getWorkerAssignment(13, opts);
+  assert.equal(calls[0].path, "/api/v1/workers/me/assignment");
+  assert.equal(view.assignedTask.id, 9);
+  assert.equal(view.assignedTask.assignedWorkers.length, 0);
+  assert.equal(view.supervisor.name, "Lina");
+  assert.equal(view.mainEngineer.userId, 3);
+  assert.equal(view.project.status, "In progress");
+  assert.equal(view.isReadOnly, false);
+
+  const updated = await taskService.updateTask(9, { taskStatus: "Completed", description: "" }, opts);
+  assert.equal(updated.id, 9);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/tasks/9", method: "PATCH", body: { taskStatus: "Completed", description: null } });
+  await assert.rejects(() => taskService.updateTask(9, {}, opts), /Nothing to change/);
+
+  await taskService.requestWorkers(9, { count: "3", skills: " Welding ", notes: "" }, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/tasks/9/worker-requests", method: "POST", body: { count: 3, skills: "Welding" } });
+  await assert.rejects(() => taskService.requestWorkers(9, { count: 0 }, opts), /between 1 and 50/);
+
+  await taskService.reportTaskProgress({ taskId: 9, kind: "problem", details: " Leak in the slab " }, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/workers/me/reports", method: "POST", body: { taskId: 9, kind: "problem", details: "Leak in the slab" } });
+  await assert.rejects(() => taskService.reportTaskProgress({ taskId: 9, kind: "completed", details: "  " }, opts), /Describe/);
+  await assert.rejects(() => taskService.reportTaskProgress({ taskId: 9, kind: "other", details: "x" }, opts), /done or there is a problem/);
+});
+
+test("dev-preview preview of worker requests and reports writes messages", async () => {
+  resetDevPreviewStore();
+  const customStore = createSchemaDemoStore({ environment: DEV_ENV });
+  const opts = { mode: "dev-preview", environment: DEV_ENV, customStore };
+  const before = customStore.snapshot().messages.length;
+  await taskService.requestWorkers(101, { count: 2, notes: "Soon" }, opts);
+  assert.ok(customStore.snapshot().messages.length > before);
+});

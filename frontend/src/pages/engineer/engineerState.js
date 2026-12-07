@@ -2,6 +2,7 @@
 import { day } from "../admin/demoData.js";
 import {
   groupMessagesIntoThreads,
+  mapComplaintDto,
   mapMaterialTransferDto,
   mapProjectDto,
   mapProjectMaterialRequestDto,
@@ -13,6 +14,7 @@ import {
   optionalString,
   requireNonNegativeNumber,
   requirePositiveId,
+  validateComplaintInput,
   validateMessageInput,
   validateProjectMaterialRequestInput,
   validateProjectStockConsumption,
@@ -23,7 +25,7 @@ import {
 import { engineerAccounts, materialsCatalog, staffDirectory } from "./demoData.js";
 
 export const taskStatuses = TASK_STATUSES;
-export const pmrPriorities = ["Normal", "High", "Urgent"];
+export const pmrPriorities = ["Low", "Normal", "High", "Urgent"];
 
 function nextIntId(rows) {
   return rows.reduce((max, row) => Math.max(max, Number(row.id ?? 0)), 0) + 1;
@@ -192,6 +194,7 @@ export function engineerView(state, engineerId, today = day()) {
     crew,
     conversations,
     recipients,
+    complaints: (state.complaints ?? []).filter((c) => c.compUserId === engineerId).map((c) => mapComplaintDto(c)),
     activityItems,
     workers: structuredClone(state.workers),
     engineers: structuredClone(engineerAccounts),
@@ -410,6 +413,47 @@ export function updateEngineerDemo(state, engineerId, { action, id, values = {} 
         projects: state.projects.map((p) =>
           p.id === project.id ? { ...p, completionPercent: Number(pct.toFixed(2)) } : p,
         ),
+      };
+    }
+
+    case "requestWorkers": {
+      const taskId = requirePositiveId(id, "Project task");
+      const task = state.tasks.find((t) => t.id === taskId);
+      const project = task ? findProject(task.projectId) : null;
+      if (!engineerPolicy.canUpdateTask(task, project, engineerId) || task.taskStatus === "Completed") {
+        throw Error("Workers can only be requested for an open task you lead or supervise.");
+      }
+      const count = Number(values.count);
+      if (!Number.isInteger(count) || count < 1 || count > 50) throw Error("Ask for between 1 and 50 workers.");
+      const details = [`Please assign ${count} more worker(s) to "${task.name}".`, values.skills && `Skills: ${values.skills}`, values.notes && `Notes: ${values.notes}`].filter(Boolean).join("\n");
+      const clean = validateMessageInput({
+        senderId: engineerId,
+        recipientId: staffDirectory[0].userId,
+        subject: `Worker request - ${task.name} (${count})`,
+        body: details,
+      });
+      const nextMsg = { id: nextIntId(state.messages), subject: clean.subject, body: clean.body, sentTime: new Date().toISOString().slice(0, 19) + "Z", senderId: clean.senderId, recipientId: clean.recipientId };
+      return { ...state, messages: [...state.messages, nextMsg] };
+    }
+
+    case "complaint": {
+      const clean = validateComplaintInput({ compUserId: engineerId, subject: values.subject, body: values.body });
+      const complaints = state.complaints ?? [];
+      const nextId = nextIntId(complaints);
+      return {
+        ...state,
+        complaints: [
+          {
+            id: nextId,
+            displayRef: `CMP-${String(nextId).padStart(2, "0")}`,
+            subject: clean.subject,
+            body: clean.body,
+            sentDate: new Date().toISOString().slice(0, 19) + "Z",
+            status: "Open",
+            compUserId: clean.compUserId,
+          },
+          ...complaints,
+        ],
       };
     }
 

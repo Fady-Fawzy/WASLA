@@ -16,9 +16,9 @@ const sendBody = z.strictObject({
 
 /**
  * COMM-001 (inbox) is open to every Active user, each seeing only their own messages.
- * COMM-002 (send): an Administrator may message any Active account; a Client only their contacts
- * (`GET /contacts`: Active Administrators and the lead engineers of their own projects). Who the
- * other roles may message is BD-17 and still undecided, so they get 501.
+ * COMM-002 (send): an Administrator may message any Active account; Clients, Engineers and Workers
+ * only their contacts (`GET /contacts`, see `listContacts` for each role's rules). Suppliers' rules
+ * are BD-17 and still undecided, so they get 501.
  */
 export function createMessagesRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -35,20 +35,26 @@ export function createMessagesRouter({ getDb }: { getDb: () => Database }) {
 
   router.post("/", validateRequest({ body: sendBody }), async (req, res) => {
     const auth = res.locals.auth!;
-    if (auth.role !== "Administrator" && auth.role !== "Client") {
-      throw new NotImplementedError("Sending messages is only available to Administrators and Clients until the recipient rules (BD-17) are decided.");
+    if (!["Administrator", "Client", "Engineer", "Worker"].includes(auth.role)) {
+      throw new NotImplementedError("Sending messages is not available to your role until the recipient rules (BD-17) are decided.");
     }
     const { senderId, recipientId, subject, body } = req.body as z.output<typeof sendBody>;
     assertActorIsSession(senderId, auth, "senderId");
     if (recipientId === auth.userId) {
       throw new ValidationError({ recipientId: ["You cannot send a message to yourself."] });
     }
-    // A Client's recipient must be one of their contacts; a missing account is refused the same way.
-    if (auth.role === "Client" && !(await listContacts(getDb(), auth)).some((contact) => contact.userId === recipientId)) {
-      throw new ForbiddenError("You can message WASLA administrators and the lead engineers of your projects.", "RECIPIENT_NOT_ALLOWED");
+    // Everyone but an Administrator must pick one of their contacts; a missing account is refused the same way.
+    if (auth.role !== "Administrator" && !(await listContacts(getDb(), auth)).some((contact) => contact.userId === recipientId)) {
+      throw new ForbiddenError(RECIPIENT_HINT[auth.role] ?? "You cannot message this account.", "RECIPIENT_NOT_ALLOWED");
     }
     res.status(201).json(await sendMessage(getDb(), { senderId: auth.userId, recipientId, subject, body }));
   });
 
   return router;
 }
+
+const RECIPIENT_HINT: Partial<Record<string, string>> = {
+  Client: "You can message WASLA administrators and the lead engineers of your projects.",
+  Engineer: "You can message WASLA administrators, the clients of projects you lead, and the engineers and workers on your projects.",
+  Worker: "You can message WASLA administrators, your supervisor, your project's lead engineer and the workers on your project.",
+};

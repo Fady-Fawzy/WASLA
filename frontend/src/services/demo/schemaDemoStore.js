@@ -746,6 +746,26 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
     },
+    /** Preview of POST /tasks/:id/worker-requests: a message from the task's supervisor to every administrator. */
+    requestWorkers(taskId, input) {
+      const task = state.projectTasks.find((t) => t.PT_ID === taskId);
+      if (!task) throw Error("Project task not found.");
+      const admins = state.administrators.map((row) => row.User_ID);
+      if (!admins.length) throw Error("No administrator is available to receive the request.");
+      const subject = `Worker request - ${task.PTname} (${input.count})`;
+      const body = [`Please assign ${input.count} more worker(s) to "${task.PTname}".`, input.skills && `Skills: ${input.skills}`, input.notes && `Notes: ${input.notes}`].filter(Boolean).join("\n");
+      admins.forEach((recipientId) => this.sendMessage({ subject, body, senderId: task.Supervisor_eng_id, recipientId }));
+      return { items: admins.map((recipientId) => ({ recipientId, subject })), total: admins.length };
+    },
+    /** Preview of POST /workers/me/reports: a message from the assigned worker to the task's supervisor. */
+    reportTaskProgress(input) {
+      const task = state.projectTasks.find((t) => t.PT_ID === input.taskId);
+      const reporter = state.workers.find((w) => w.Task_ID === input.taskId);
+      if (!task || !reporter) throw Error("You can only report on the task you are currently assigned to.");
+      const subject = `${input.kind === "completed" ? "Task report: completed" : "Task problem"} - ${task.PTname}`;
+      this.sendMessage({ subject, body: input.details, senderId: reporter.User_ID, recipientId: task.Supervisor_eng_id });
+      return { items: [{ recipientId: task.Supervisor_eng_id, subject }], total: 1 };
+    },
     createComplaint(input) {
       const clean = validateComplaintInput(input);
       return update((draft) => {

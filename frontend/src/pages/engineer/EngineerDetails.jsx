@@ -18,6 +18,8 @@ const formConfigs = {
   inspectionReportForm: { title: "Complete site inspection", action: "completeInspection", submit: "Review inspection update", confirm: "Mark inspection Completed?", success: "Inspection recorded as Completed." },
   projectCompletionForm: { title: "Update official completion %", action: "updateProjectCompletion", submit: "Save completion %", success: "Official completion updated." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
+  workerRequestForm: { title: "Request more workers", action: "requestWorkers", submit: "Review request", confirm: "Send this worker request to administration?", success: "Worker request sent to administration." },
+  complaintForm: { title: "Report an issue to administration", action: "complaint", submit: "Send complaint", success: "Complaint recorded." },
 };
 
 function RecordForm({ kind, prefill, record, data, apply, close }) {
@@ -288,7 +290,6 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {kind === "inspectionReportForm" && record && (
           <>
             <Facts values={{ Inspection: record.displayRef, Project: record.projectName ?? (record.projectId == null ? "No project yet" : `PR-${record.projectId}`), Location: record.location, Scheduled: dateOf(record.date) }} />
-            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={record.estimatedCost ?? ""} /></label>
             <label>Inspection notes<textarea name="notes" rows={4} maxLength={1200} defaultValue={record.notes ?? ""} /></label>
           </>
         )}
@@ -347,6 +348,23 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                 }}
               />
             </label>
+          </>
+        )}
+
+        {kind === "workerRequestForm" && record && (
+          <>
+            <Facts values={{ Task: record.displayRef, Name: record.name, Project: `PR-${record.projectId}`, "Crew now": record.assignedWorkers?.length ? record.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned" }} />
+            <p className="en-form-note">Administration reviews the request and assigns available workers; you are told by message.</p>
+            <label>Workers needed<input name="count" type="number" inputMode="numeric" min="1" max="50" step="1" required defaultValue="1" /></label>
+            <label>Skills needed (optional)<input name="skills" maxLength={1000} /></label>
+            <label>Notes (optional)<textarea name="notes" rows={3} maxLength={2000} /></label>
+          </>
+        )}
+
+        {kind === "complaintForm" && (
+          <>
+            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
+            <label>Details<textarea name="body" rows={4} required maxLength={2000} /></label>
           </>
         )}
 
@@ -533,7 +551,7 @@ function ProjectDetail({ project, account, data, open }) {
 
 const itemLabel = (transfer) => transfer.type || "Material transfer";
 
-function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
+function TaskDetail({ task, account, data, apply, open, setFeedback, setError }) {
   const [busyAction, setBusyAction] = useState("");
   const fullProject = data.assignedProjects.find((p) => p.id === task.projectId);
   const contextProject = fullProject ?? data.taskContextProjects[task.projectId];
@@ -541,6 +559,7 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
   const canUpdate = engineerPolicy.canUpdateTask(task, contextProject, account.userId);
   const canReassign = engineerPolicy.canReassignWorker(fullProject, account.userId);
   const availableWorkers = (data.workers ?? []).filter((w) => w.accStatus === "Active" && w.availability && w.taskId == null);
+  const canRequestWorkers = canUpdate && task.status !== "Completed";
 
   return (
     <>
@@ -606,6 +625,14 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
               {busyAction === "save" ? "Saving…" : "Save task update"}
             </button>
           </form>
+
+          {canRequestWorkers && (
+            <div className="ws-portal-actions-row">
+              <button type="button" className="ad-secondary" onClick={() => open("workerRequestForm", task.id)}>
+                Request more workers
+              </button>
+            </div>
+          )}
 
           {canReassign && (
             <div className="en-worker-assign">
@@ -697,6 +724,15 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
           </Dialog>
         );
       }
+    } else if (kind === "workerRequestForm") {
+      record = data.tasks.find((t) => t.id === Number(id));
+      if (!record) {
+        return (
+          <Dialog drawer title="Task unavailable" close={close}>
+            <div className="ad-detail-body"><p className="ad-empty">This task is unavailable in your scope.</p></div>
+          </Dialog>
+        );
+      }
     } else if (kind === "projectCompletionForm") {
       record = data.assignedProjects.find((p) => p.id === Number(id));
       if (!record) {
@@ -721,10 +757,11 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
     materialRequests: data.materialRequests,
     transfers: data.incomingTransfers,
     conversations: data.conversations,
+    complaints: data.complaints ?? [],
   };
   const record = lookup[kind]?.find((item) => item.id === id);
 
-  const recordTitle = record ? (record.title ?? record.name ?? record.description ?? record.displayRef) : "Record unavailable";
+  const recordTitle = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
   const recordMeta = record
     ? kind === "projects"
       ? `${record.displayRef} · ${record.location}`
@@ -736,7 +773,9 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             ? `${record.displayRef} · Needed ${dateOf(record.neededByDate)}`
             : kind === "transfers"
               ? `${record.displayRef} · ${dateOf(record.date)}`
-              : record.displayRef
+              : kind === "complaints"
+                ? `${record.displayRef} · ${dateOf(record.sentDate)}`
+                : record.displayRef
     : null;
 
   return (
@@ -758,8 +797,9 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             {error && <p className="cl-error" role="alert">{error}</p>}
 
             {kind === "projects" && <ProjectDetail project={record} account={account} data={data} open={open} />}
-            {kind === "tasks" && <TaskDetail task={record} account={account} data={data} apply={apply} setFeedback={setFeedback} setError={setError} />}
+            {kind === "tasks" && <TaskDetail task={record} account={account} data={data} apply={apply} open={open} setFeedback={setFeedback} setError={setError} />}
             {kind === "conversations" && <Conversation thread={record} apply={apply} />}
+            {kind === "complaints" && <DetailText title="Complaint details">{record.body}</DetailText>}
 
             {kind === "inspections" && (
               <>

@@ -2,8 +2,8 @@ import { and, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database, DbTx } from "../../config/database.js";
 import { engineer, project, siteInspection, userAccount, workRequest, workRequestSiteInspection } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
-import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
-import { clientProjectIds, ledProjectIds } from "../projects/projects.repository.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/app-error.js";
+import { assertProjectInProgress, clientProjectIds, ledProjectIds, lockProjectShared } from "../projects/projects.repository.js";
 import { WORK_REQUEST_APPROVED } from "../work-requests/work-requests.repository.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toIso, toNumber } from "../../shared/utils/dto.js";
@@ -17,17 +17,29 @@ export interface InspectionListFilter extends PageFilter {
 
 /**
  * An inspection's life: a Client books it (Requested), an Administrator assigns an engineer and
- * cost (Scheduled), the engineer does it (Completed). Cancelled follows a cancelled work request.
+ * cost (Scheduled), the engineer starts it (In progress) and does it (Completed). Cancelled follows
+ * a cancelled work request.
  */
 export const INSPECTION_STATUSES = {
   requested: "Requested",
   scheduled: "Scheduled",
+  inProgress: "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
 } as const;
 
 /** The statuses in which a booking can still be moved: it has not been done or cancelled. */
 const OPEN_INSPECTION_STATUSES = [INSPECTION_STATUSES.requested, INSPECTION_STATUSES.scheduled];
+
+/** A work request has at most one booking that is not finished; one being carried out still counts. */
+const UNFINISHED_INSPECTION_STATUSES = [...OPEN_INSPECTION_STATUSES, INSPECTION_STATUSES.inProgress];
+
+/** The statuses an update may set, and the statuses each may be reached from. */
+export const INSPECTION_UPDATE_STATUSES = [INSPECTION_STATUSES.inProgress, INSPECTION_STATUSES.completed] as const;
+const UPDATE_FROM: Record<(typeof INSPECTION_UPDATE_STATUSES)[number], string[]> = {
+  "In progress": [INSPECTION_STATUSES.scheduled],
+  Completed: [INSPECTION_STATUSES.scheduled, INSPECTION_STATUSES.inProgress],
+};
 
 /**
  * SiteInspectionDto (ENG-006). `workRequestIds` comes from WorkRequestSiteInspection. A booking a
@@ -240,7 +252,7 @@ export async function bookInspection(db: Database, input: NewBooking) {
       .select({ id: siteInspection.SI_ID })
       .from(siteInspection)
       .innerJoin(workRequestSiteInspection, eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID))
-      .where(and(eq(workRequestSiteInspection.WR_ID, input.workRequestId), inArray(siteInspection.SIstatus, OPEN_INSPECTION_STATUSES)))
+      .where(and(eq(workRequestSiteInspection.WR_ID, input.workRequestId), inArray(siteInspection.SIstatus, UNFINISHED_INSPECTION_STATUSES)))
       .limit(1);
     if (open) throw new ConflictError("This work request already has an inspection booked.", "INSPECTION_ALREADY_BOOKED");
 
@@ -316,6 +328,58 @@ export async function confirmInspection(db: Database, siId: number, input: Inspe
         ...(input.projectId !== undefined ? { P_ID: input.projectId } : {}),
       })
       .where(eq(siteInspection.SI_ID, siId));
+    return loadInspection(tx, siId);
+  });
+}
+
+export interface InspectionPatch {
+  status?: (typeof INSPECTION_UPDATE_STATUSES)[number];
+  notes?: string | null;
+  description?: string;
+  /** Administrators only. */
+  estimatedCost?: number;
+}
+
+/**
+ * ENG-007: the engineer who conducts an inspection (or an Administrator) records it: notes,
+ * description, and the status — Scheduled → In progress → Completed. The estimated cost is the
+ * Administrator's to set. Notes and description can still be kept up to date once it is
+ * Completed, but a Completed inspection cannot change status again, and a Requested or Cancelled
+ * one is not the engineer's to edit. When the inspection belongs to a project that project must be
+ * In progress; an inspection with no project is not blocked. The row is locked while it is checked
+ * and saved.
+ */
+export async function updateInspection(db: Database, actor: AuthState, siId: number, patch: InspectionPatch) {
+  const isAdmin = actor.role === "Administrator";
+  if (!isAdmin && actor.role !== "Engineer") throw new ForbiddenError("Only administrators and the conducting engineer can update an inspection.", "ROLE_FORBIDDEN");
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(siteInspection).where(eq(siteInspection.SI_ID, siId)).for("update");
+    if (!current) throw new NotFoundError("No inspection exists with that ID.", "INSPECTION_NOT_FOUND");
+    if (!isAdmin) {
+      if (current.Cond_Engineer_ID !== actor.userId) {
+        throw new ForbiddenError("Only the engineer assigned to this inspection can update it.", "NOT_INSPECTION_ENGINEER");
+      }
+      if (patch.estimatedCost !== undefined) {
+        throw new ForbiddenError("The estimated cost is set by an administrator.", "ESTIMATE_ADMIN_ONLY");
+      }
+    }
+    if (current.P_ID !== null) assertProjectInProgress((await lockProjectShared(tx, current.P_ID)).Pstatus);
+
+    const editable = [INSPECTION_STATUSES.scheduled, INSPECTION_STATUSES.inProgress, INSPECTION_STATUSES.completed] as string[];
+    if (!editable.includes(current.SIstatus)) {
+      throw new ConflictError(`A ${current.SIstatus} inspection cannot be updated.`, "INSPECTION_NOT_EDITABLE");
+    }
+    const changes: Partial<typeof siteInspection.$inferInsert> = {};
+    if (patch.status !== undefined && patch.status !== current.SIstatus) {
+      if (!UPDATE_FROM[patch.status].includes(current.SIstatus)) {
+        throw new ConflictError(`A ${current.SIstatus} inspection cannot become ${patch.status}.`, "INSPECTION_STATUS_CONFLICT");
+      }
+      changes.SIstatus = patch.status;
+    }
+    if (patch.notes !== undefined) changes.SInotes = patch.notes;
+    if (patch.description !== undefined) changes.SIdescription = patch.description;
+    if (patch.estimatedCost !== undefined) changes.SIestimated_cost = patch.estimatedCost.toFixed(2);
+    if (Object.keys(changes).length) await tx.update(siteInspection).set(changes).where(eq(siteInspection.SI_ID, siId));
     return loadInspection(tx, siId);
   });
 }

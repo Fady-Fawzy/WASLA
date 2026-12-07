@@ -487,12 +487,12 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
       expect((await db.select().from(message)).length).toBe(before);
     });
 
-    it("an inactive support account is not a contact; other roles still cannot send", async () => {
+    it("an inactive support account is not a contact; suppliers still cannot send (BD-17)", async () => {
       await db.update(userAccount).set({ Uacc_status: "Inactive" }).where(eq(userAccount.User_ID, ids.materialAdmin));
       const client = await as("client@wasla.test");
       expect((await client.post("/api/v1/messages", { recipientId: ids.materialAdmin, subject: "Hi", body: "b" })).status).toBe(403);
-      const engineer = await as("eng@wasla.test");
-      expect((await engineer.post("/api/v1/messages", { recipientId: ids.admin, subject: "Hi", body: "b" })).status).toBe(501);
+      const supplier = await as("supplier@wasla.test");
+      expect((await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "Hi", body: "b" })).status).toBe(501);
     });
   });
 

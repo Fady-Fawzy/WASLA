@@ -23,19 +23,29 @@ const createBody = z
     message: "The target date cannot be before the start date.",
   });
 
+/** 0..100 with at most two decimals (NUMERIC(5,2)). */
+const completionPercent = z
+  .number({ error: "Completion must be a number from 0 to 100." })
+  .finite()
+  .min(0, "Completion must be 0 or more.")
+  .max(100, "Completion must be 100 or less.");
+
 const patchBody = z
   .strictObject({
     leaderEngId: positiveId.optional(),
     targetDate: isoDate.optional(),
     status: z.enum(PROJECT_STATUSES).optional(),
+    completionPercent: completionPercent.optional(),
   })
   .refine((body) => Object.values(body).some((v) => v !== undefined), { message: "Change at least one field." });
 
 const projectParams = z.object({ projectId: positiveId });
 
 /**
- * CLIENT-005 (list), scoped to the viewer's role. ADM-005 (create from an Accepted quotation) and
- * the administrator part of ENG-001 (leader, target date, status) are Administrators only.
+ * CLIENT-005 (list), scoped to the viewer's role. ADM-005 (create from an Accepted quotation) is
+ * Administrators only. ENG-001 (update): an Administrator changes the leader, target date, status
+ * and completion; the project's leader engineer may change `completionPercent` only, on an In
+ * progress project.
  */
 export function createProjectsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -49,10 +59,16 @@ export function createProjectsRouter({ getDb }: { getDb: () => Database }) {
     res.status(201).json(await createProject(getDb(), req.body as z.output<typeof createBody>));
   });
 
-  router.patch("/:projectId", requireRole("Administrator"), requireAdminType("general"), validateRequest({ params: projectParams, body: patchBody }), async (req, res) => {
-    const { projectId } = res.locals.validated!.params as z.output<typeof projectParams>;
-    res.status(200).json(await updateProject(getDb(), projectId, req.body as z.output<typeof patchBody>));
-  });
+  router.patch(
+    "/:projectId",
+    requireRole("Administrator", "Engineer"),
+    requireAdminType("general"),
+    validateRequest({ params: projectParams, body: patchBody }),
+    async (req, res) => {
+      const { projectId } = res.locals.validated!.params as z.output<typeof projectParams>;
+      res.status(200).json(await updateProject(getDb(), res.locals.auth!, projectId, req.body as z.output<typeof patchBody>));
+    },
+  );
 
   return router;
 }

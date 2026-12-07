@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight, Boxes, Building2, CalendarDays, ChevronDown, ChevronRight,
-  FileText, ListChecks, Mail, Plus, Search, SlidersHorizontal,
+  FileText, ListChecks, Mail, MessageSquareWarning, Plus, Search, SlidersHorizontal,
 } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import ActionList from "../../components/ActionList";
@@ -609,11 +609,16 @@ export function Messages({ data, open, apply }) {
           <h1>Messages</h1>
           <p>Your conversations, grouped by person. Add a short subject to each message.</p>
         </div>
-        {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
-            <Plus size={18} aria-hidden="true" /> New message
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" onClick={() => open("complaintForm")}>
+            <MessageSquareWarning size={18} aria-hidden="true" /> Report an issue
           </button>
-        )}
+          {data.recipients.length > 0 && (
+            <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+              <Plus size={18} aria-hidden="true" /> New message
+            </button>
+          )}
+        </div>
       </header>
       <div className="ws-messenger-layout">
         <ContactThreads
@@ -635,6 +640,19 @@ export function Messages({ data, open, apply }) {
           )}
         </section>
       </div>
+      <Panel title="Your complaints to administration" icon={MessageSquareWarning}>
+        <DataTable
+          headers={["Complaint", "Subject", "Submitted", "Status"]}
+          rowKeys={(data.complaints ?? []).map((c) => c.id)}
+          rows={(data.complaints ?? []).map((c) => [
+            <OpenLink onClick={() => open("complaints", c.id)}>{c.displayRef}</OpenLink>,
+            c.subject,
+            dateOf(c.sentDate),
+            <Badge>{c.status}</Badge>,
+          ])}
+          empty="You have not filed any complaints."
+        />
+      </Panel>
     </>
   );
 }
