@@ -214,6 +214,7 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
         { materialCode: "CM-042", qty: 20, unitPrice: 11.75 },
         { materialCode: "ST-016", qty: 10.5, unitPrice: 400 },
       ],
+      totalValue: 4435,
     });
     expect((await admin.get(`/api/v1/supplier-offers?supplierId=${more.supplier2}`)).body.items.map((o: { id: number }) => o.id)).toEqual([more.offer2]);
 

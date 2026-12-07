@@ -618,8 +618,8 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     Date: dateOf(record.date),
                     Status: record.status,
                     "Recorded by": record.recorderName,
-                    "Verified by": record.status === "Pending" ? "Awaiting your verification" : "You",
-                    "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Pending verification",
+                    "Decision": record.status === "Pending" ? "Awaiting your verification" : `${record.status} by you`,
+                    "Decided on": record.verificationDate ? dateOf(record.verificationDate) : "Pending verification",
                     "Validation link": /^https?:\/\//i.test(String(record.validationLink ?? "")) ? (
                       <a
                         className="ws-external-link"
@@ -635,7 +635,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     ),
                   }}
                 />
-                <p className="sp-readonly-note">Payment verification and reference updates are managed by WASLA Finance Administration.</p>
+                <p className="sp-readonly-note">WASLA records each payment; you verify it once the money arrives, or reject it, from the Payments page.</p>
               </>
             )}
 

@@ -184,6 +184,7 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
       validationLink: null,
       supplierOfferId: ids.offer,
       adminId: ids.admin,
+      adminName: "admin",
       verificationDate: null,
       projectId: ids.projects[0],
     });

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
+import { localIsoDate } from "../../src/shared/utils/dates.js";
 import { message, project, projectMaterialRequest, projectStock, projectTask, siteInspection, userAccount, worker } from "../../src/db/index.js";
 import { ORIGIN, account, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
@@ -58,8 +59,8 @@ describe.skipIf(!testDatabaseUrl)("Engineer and Worker portals (PostgreSQL integ
   const stock = (projectId: number, code: string, allocated: string, consumed = "0") =>
     db.insert(projectStock).values({ Project_ID: projectId, Material_code: code, Allocated_Quantity: allocated, Consumed_Quantity: consumed });
 
-  const today = () => new Date().toISOString().slice(0, 10);
-  const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const today = () => localIsoDate();
+  const later = (days: number) => localIsoDate(new Date(Date.now() + days * 86_400_000));
 
   describe("GET /accounts as the directory for engineers", () => {
     it("lets an Engineer list only Active workers and engineers, with no salaries", async () => {
@@ -76,7 +77,7 @@ describe.skipIf(!testDatabaseUrl)("Engineer and Worker portals (PostgreSQL integ
 
     it("keeps everything else admin-only", async () => {
       const eng = await as("eng@wasla.test");
-      for (const query of ["", "?role=Client", "?role=Administrator", "?role=Supplier", "?role=Worker&status=Suspended"]) {
+      for (const query of ["", "?role=Client", "?role=Administrator", "?role=Supplier", "?role=Worker&status=Inactive", "?role=Engineer&status=Pending"]) {
         expect((await eng.get(`/api/v1/accounts${query}`)).status, query).toBe(403);
       }
       expect((await (await as("worker@wasla.test")).get("/api/v1/accounts?role=Worker")).status).toBe(403);
@@ -181,9 +182,9 @@ describe.skipIf(!testDatabaseUrl)("Engineer and Worker portals (PostgreSQL integ
       const leader = await as("eng@wasla.test");
       const assigned = await leader.patch(`/api/v1/workers/${worker2}/assignment`, { taskId, assignmentDate: "2026-02-10" });
       expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
-      expect(assigned.body.worker).toMatchObject({ taskId, availability: false });
+      expect(assigned.body.worker).toMatchObject({ taskId, availability: false, salary: null });
       const released = await leader.patch(`/api/v1/workers/${worker2}/assignment`, { taskId: null });
-      expect(released.body.worker).toMatchObject({ taskId: null, availability: true });
+      expect(released.body.worker).toMatchObject({ taskId: null, availability: true, salary: null });
     });
 
     it("refuses a supervisor who does not lead the project, and releasing in someone else's project", async () => {

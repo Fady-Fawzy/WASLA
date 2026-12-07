@@ -101,7 +101,9 @@ export async function setWorkerAssignment(db: Database, actor: AuthState, worker
         .where(eq(worker.User_ID, workerId));
     }
 
-    return toAccountDto((await findAccountById(tx, workerId))!);
+    // An engineer sees the worker as the directory shows them: no salary.
+    const dto = toAccountDto((await findAccountById(tx, workerId))!);
+    return isEngineer ? toDirectoryDto(dto) : dto;
   });
 }
 

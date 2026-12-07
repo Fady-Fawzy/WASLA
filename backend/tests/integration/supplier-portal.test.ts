@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
+import { localIsoDate } from "../../src/shared/utils/dates.js";
 import { companyMaterialRequest, complaint, message, offerContainsMaterial, supplier, supplierOffer, userAccount } from "../../src/db/index.js";
 import { ORIGIN, account, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
@@ -48,7 +49,7 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
     items: [line("ST-016", 5.5, 410.25), line("CM-042", 20, 12)],
     ...extra,
   });
-  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const ago = (days: number) => localIsoDate(new Date(Date.now() - days * 86_400_000));
 
   /** The offer ids.offer, accepted by the Material Admin: the purchase order. */
   async function accept() {
@@ -61,7 +62,7 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
       const sup2 = await as("supplier2@wasla.test");
       const res = await sup2.post("/api/v1/supplier-offers", offerBody({ supplierId: supplier2 }));
       expect(res.status, JSON.stringify(res.body)).toBe(201);
-      expect(res.body).toMatchObject({ status: "Submitted", validityDays: 14, supplierId: supplier2, companyMaterialRequestId: ids.cmr, totalValue: 2302.38 });
+      expect(res.body).toMatchObject({ status: "Submitted", validityDays: 14, supplierId: supplier2, companyMaterialRequestId: ids.cmr, totalValue: 2496.38 });
       expect(res.body.items).toEqual([line("CM-042", 20, 12), line("ST-016", 5.5, 410.25)]);
       expect(new Date(res.body.submissionDate).getTime()).toBeGreaterThan(Date.now() - 60_000);
       const stored = await db.select().from(offerContainsMaterial).where(eq(offerContainsMaterial.Supplier_offer_id, res.body.id));
@@ -258,7 +259,7 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
       expect(created.status).toBe(201);
       const mine = await sup2.get("/api/v1/supplier-offers");
       expect(mine.body.items.map((o: { id: number }) => o.id)).toEqual([created.body.id]);
-      expect(mine.body.items[0].totalValue).toBeCloseTo(2302.38, 2);
+      expect(mine.body.items[0].totalValue).toBeCloseTo(2496.38, 2);
       const all = await (await as("material@wasla.test")).get("/api/v1/supplier-offers");
       expect(all.body.total).toBe(2);
 
