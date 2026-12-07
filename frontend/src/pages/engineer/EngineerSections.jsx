@@ -100,14 +100,14 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
           <span>{account.specialization} engineer · Field portal</span>
           <h1>Welcome, {account.name}</h1>
           <p>
-            Manage active site tasks, single-task Worker assignments, project-linked inspections, site consumption, and material requests.
+            Plan site tasks, assign workers, log the materials you use and request more, all for the projects you lead.
           </p>
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-primary" disabled={!hasActiveProject} onClick={() => open("taskForm")}>
-              <Plus size={18} aria-hidden="true" /> Create Site Task
+              <Plus size={18} aria-hidden="true" /> Create task
             </button>
             <button type="button" className="ad-secondary" disabled={!hasActiveProject} onClick={() => open("materialRequestForm")}>
-              Request Materials
+              Request materials
             </button>
           </div>
         </div>
@@ -222,8 +222,8 @@ export function Projects({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Assigned Projects</h1>
-          <p>Projects where you are assigned as Main Engineer. On-hold and completed projects stay visible but read-only.</p>
+          <h1>Assigned projects</h1>
+          <p>The projects you lead. On-hold and completed projects stay here to look back on, but can’t be changed.</p>
         </div>
       </header>
       <Panel title={`${tab} projects`} extra={<span className="ws-portal-record-total">{rows.length} of {data.assignedProjects.length}</span>}>
@@ -287,8 +287,8 @@ export function Inspections({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Site Inspections</h1>
-          <p>Project-linked inspections. Update notes and estimated cost on active projects.</p>
+          <h1>Site inspections</h1>
+          <p>Site visits on your projects. Add notes and an estimated cost while the project is active.</p>
         </div>
       </header>
       <Panel title="Assigned inspections" icon={CalendarDays} extra={<span className="ws-portal-record-total">{rows.length} of {data.inspections.length}</span>}>
@@ -361,8 +361,8 @@ export function TasksAndCrew({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Tasks & Crew</h1>
-          <p>Supervise tasks and single-task worker assignments. Task supervisors only see their supervised tasks.</p>
+          <h1>Tasks & crew</h1>
+          <p>Tasks on your projects and the tasks you supervise. Each worker works on one task at a time.</p>
         </div>
         {hasActiveMainProject && (
           <button type="button" className="ad-primary" onClick={() => open("taskForm")}>
@@ -438,7 +438,7 @@ export function TasksAndCrew({ data, open }) {
                 <>{projectLabel(data.assignedProjects, data.taskContextProjects, task.projectId)}<small>PR-{task.projectId}</small></>,
                 <Badge>{task.scopeRole}</Badge>,
                 task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
-                <>{task.status === "Completed" ? dateOf(task.deadlineDate) : <DueDate value={task.deadlineDate} />}{task.isOverdue && <span className="en-overdue-tag">Overdue</span>}</>,
+                <DueDate value={task.deadlineDate} done={task.status === "Completed"} />,
                 <Badge>{task.status}</Badge>,
               ])}
               empty={
@@ -487,8 +487,8 @@ export function Materials({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Materials & Stock</h1>
-          <p>Scoped to projects where you are Main Engineer. Track allocated vs. consumed site stock and multi-line material requests.</p>
+          <h1>Materials & stock</h1>
+          <p>What each of your projects has on site, how much is used, and the materials you’ve requested.</p>
         </div>
         {hasActiveProject && (
           <div className="ws-portal-actions-row">
@@ -573,7 +573,7 @@ export function Reports({ data, open }) {
     <>
       <header className="ws-portal-title">
         <div>
-          <h1>Project Progress</h1>
+          <h1>Project progress</h1>
           <p>Official completion percentage for your active assigned projects.</p>
         </div>
       </header>
@@ -607,7 +607,7 @@ export function Messages({ data, open, apply }) {
       <header className="ws-portal-title">
         <div>
           <h1>Messages</h1>
-          <p>Direct messages grouped by WASLA contact. Every message requires a subject.</p>
+          <p>Your conversations, grouped by person. Add a short subject to each message.</p>
         </div>
         {data.recipients.length > 0 && (
           <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>

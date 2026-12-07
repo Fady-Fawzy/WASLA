@@ -103,7 +103,7 @@ export function ReviewQueue({ records, open, compact = false }) {
             <p>Highest priority first, then longest waiting.</p>
           </div>
         </div>
-        <span className="ad-count">
+        <span className="ad-count" data-tone="pending">
           <AnimatedNumber value={records.filter(pending).length} /> pending
         </span>
       </header>
@@ -175,7 +175,7 @@ export function ReviewQueue({ records, open, compact = false }) {
                 <strong>{r.title}</strong>
                 <small>
                   {r.id} · {kinds[r.kind]?.[0]}
-                  {r.kind === "transfer" && r.qty != null && ` · ${r.qty} ${material(r.code)?.unit ?? ""}`}
+                  {r.kind === "transfer" && r.qty != null && ` · ${r.qty}\u00a0${material(r.code)?.unit ?? ""}`.trimEnd()}
                 </small>
               </div>
             </div>

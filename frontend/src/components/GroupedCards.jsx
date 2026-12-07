@@ -2,7 +2,7 @@
 // payments, overview stock balances, engineer site stock): one card per parent record that expands to show
 // its rows, a summary strip of headline numbers, and usage bars. Kept in one place so their markup stays
 // valid (a button holds only phrasing content, the heading wraps the button) and behaves the same everywhere.
-import { useId } from "react";
+import { useId, useState } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { DURATION, enter, leave } from "../utils/motion";
@@ -55,6 +55,21 @@ export function SummaryStrip({ label, children }) {
   );
 }
 
+// Cards toggled within the same frame. Past a few, they open without the height animation.
+let burst = 0;
+let burstFrame = 0;
+function noteToggle() {
+  if (!burstFrame && typeof requestAnimationFrame === "function") {
+    burstFrame = requestAnimationFrame(() => {
+      burst = 0;
+      burstFrame = 0;
+    });
+  }
+  burst += 1;
+  return burst;
+}
+const BULK_TOGGLE = 4;
+
 const clampPct = (pct) => Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0));
 
 /** A usage bar with its percentage, announced as a progress bar. */
@@ -70,7 +85,7 @@ export function UsageBar({ pct, health = "healthy", label, prefix = "ad-pstock" 
       aria-label={label}
     >
       <span className={`${prefix}-track`} aria-hidden="true">
-        <span className={`${prefix}-fill`} data-health={String(health).toLowerCase()} style={{ width: `${value}%` }} />
+        <span className={`${prefix}-fill`} data-health={String(health).toLowerCase()} style={{ "--fill": value }} />
       </span>
       <span className={`${prefix}-pct`} aria-hidden="true">{value}%</span>
     </span>
@@ -90,7 +105,7 @@ export function HeaderUsage({ pct, tone = "healthy", label, text, prefix = "ad-p
       aria-label={label}
     >
       <span className={`${prefix}-mini-track`} aria-hidden="true">
-        <span className={`${prefix}-fill`} data-health={tone} style={{ width: `${value}%` }} />
+        <span className={`${prefix}-fill`} data-health={tone} style={{ "--fill": value }} />
       </span>
       <span aria-hidden="true">{text ?? `${value}% used`}</span>
     </span>
@@ -132,6 +147,10 @@ export function GroupCard({
 }) {
   const reduced = useReducedMotion();
   const bodyId = useId();
+  // Whether this card opened or closed as part of a burst ("Expand all"), decided when `expanded` changes.
+  const [toggle, setToggle] = useState({ expanded, bulk: false });
+  if (toggle.expanded !== expanded) setToggle({ expanded, bulk: noteToggle() > BULK_TOGGLE });
+  const fadeOnly = reduced || toggle.bulk;
   const Heading = headingLevel === 4 ? "h4" : "h3";
   return (
     <article className={`${prefix}-card ${className}`.trim()} data-open={expanded || undefined} data-empty={empty || undefined}>
@@ -171,9 +190,9 @@ export function GroupCard({
           <m.div
             id={bodyId}
             className={`${prefix}-body-motion`}
-            initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            initial={fadeOnly ? { opacity: 0 } : { height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1, transition: enter(DURATION.base) }}
-            exit={reduced ? { opacity: 0, transition: leave() } : { height: 0, opacity: 0, transition: leave(DURATION.fast) }}
+            exit={fadeOnly ? { opacity: 0, transition: leave() } : { height: 0, opacity: 0, transition: leave(DURATION.fast) }}
           >
             <div className={`${prefix}-body`}>{children}</div>
           </m.div>

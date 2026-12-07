@@ -36,17 +36,17 @@ import "./engineer.css";
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
   ["Site Operations", [
-    ["projects", "Assigned Projects", "/projects", Building2],
-    ["inspections", "Site Inspections", "/inspections", CalendarDays],
-    ["tasks", "Tasks & Crew", "/tasks", ListChecks],
+    ["projects", "Assigned projects", "/projects", Building2],
+    ["inspections", "Site inspections", "/inspections", CalendarDays],
+    ["tasks", "Tasks & crew", "/tasks", ListChecks],
   ]],
   ["Materials & Progress", [
-    ["materials", "Materials & Stock", "/materials", Boxes],
-    ["reports", "Project Progress", "/reports", FileText],
+    ["materials", "Materials & stock", "/materials", Boxes],
+    ["reports", "Project progress", "/reports", FileText],
   ]],
   ["Communication", [["messages", "Messages", "/messages", Mail]]],
   ["Account", [
-    ["profile", "My Profile", "/profile", UserRound],
+    ["profile", "My profile", "/profile", UserRound],
     ["settings", "Settings", "/settings", Settings],
   ]],
 ];

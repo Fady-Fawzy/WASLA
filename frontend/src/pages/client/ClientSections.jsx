@@ -231,11 +231,18 @@ function RecordRows({ section, open, rows, data, empty }) {
   // Lookups built once per data change instead of a scan per cell.
   const lookups = useMemo(() => {
     const quotesPerRequest = new Map();
-    for (const quote of data.quotations ?? []) quotesPerRequest.set(quote.workRequestId, (quotesPerRequest.get(quote.workRequestId) ?? 0) + 1);
+    const quoteOrder = new Map();
+    const byRef = [...(data.quotations ?? [])].sort((a, b) => String(a.displayRef).localeCompare(String(b.displayRef), undefined, { numeric: true }));
+    for (const quote of byRef) {
+      quotesPerRequest.set(quote.workRequestId, (quotesPerRequest.get(quote.workRequestId) ?? 0) + 1);
+      quoteOrder.set(quote.workRequestId, [...(quoteOrder.get(quote.workRequestId) ?? []), quote.id]);
+    }
     return {
       projectNames: new Map(data.projects.map((item) => [item.id, item.name])),
       requestRefs: new Map(data.requests.map((item) => [item.id, item.displayRef])),
+      requestTitles: new Map(data.requests.map((item) => [item.id, item.title])),
       quotesPerRequest,
+      quoteOrder,
     };
   }, [data.projects, data.requests, data.quotations]);
   const projectLabel = (id) => lookups.projectNames.get(id) ?? `Project #${id}`;
@@ -258,11 +265,15 @@ function RecordRows({ section, open, rows, data, empty }) {
       ["Status", badge],
     ],
     quotes: [
-      ["Quotation", (r) => <><OpenLink onClick={() => open("quotes", r.id)}>{r.displayRef}</OpenLink><small>{requestLabel(r.workRequestId)}</small></>],
+      ["Quotation", (r) => {
+        const siblings = lookups.quoteOrder.get(r.workRequestId) ?? [];
+        const option = siblings.length > 1 ? ` · Option ${siblings.indexOf(r.id) + 1} of ${siblings.length}` : "";
+        return <><OpenLink onClick={() => open("quotes", r.id)}>{lookups.requestTitles.get(r.workRequestId) ?? r.displayRef}</OpenLink><small>{r.displayRef}{option}</small></>;
+      }],
       ["Summary", (r) => r.summary ?? "—"],
       ["Proposed total", (r) => money(r.proposedTotalAmount)],
-      ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} /> : dateOf(r.validUntilDate)],
-      ["Decision", badge],
+      ["Valid until", (r) => r.decisionStatus === "Pending" ? <DueDate value={r.validUntilDate} pastLabel="Expired" /> : dateOf(r.validUntilDate)],
+      ["Decision", (r) => <Badge>{r.decisionStatus === "Pending" ? "Awaiting you" : r.decisionStatus}</Badge>],
       ["Compare", (r) => (lookups.quotesPerRequest.get(r.workRequestId) ?? 0) > 1
         ? <OpenLink onClick={() => open("compare", r.workRequestId)}>Compare options</OpenLink>
         : "—"],
@@ -439,7 +450,7 @@ export function Messages({ data, open, apply }) {
   return (
     <>
       <header className="cl-page-title">
-        <div><h1>Messages</h1><p>Direct messages grouped by WASLA contact. Every message requires a subject.</p></div>
+        <div><h1>Messages</h1><p>Your conversations, grouped by person. Add a short subject to each message.</p></div>
         <div className="cl-actions">
           {support && <Button secondary onClick={() => open("newMessageForm", undefined, "Support request", { recipientId: support.userId })}>Contact support</Button>}
           {data.recipients.length > 0 && (

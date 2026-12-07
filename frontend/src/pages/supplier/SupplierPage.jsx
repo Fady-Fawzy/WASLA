@@ -36,8 +36,8 @@ import "./supplier.css";
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
   ["Procurement", [
-    ["requests", "Company Requests", "/requests", PackageSearch],
-    ["offers", "My Offers", "/offers", FileCheck2],
+    ["requests", "Material requests", "/requests", PackageSearch],
+    ["offers", "My offers", "/offers", FileCheck2],
     ["payments", "Payments", "/payments", Coins],
   ]],
   ["Communication", [
@@ -45,7 +45,7 @@ const navigation = [
     ["complaints", "Complaints", "/complaints", MessageSquareWarning],
   ]],
   ["Account", [
-    ["profile", "My Profile", "/profile", UserRound],
+    ["profile", "My profile", "/profile", UserRound],
     ["settings", "Settings", "/settings", Settings],
   ]],
 ];
@@ -320,7 +320,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
         items={[
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
           { label: "Requests", icon: PackageSearch, to: pathFor("requests"), count: data.companyRequests.filter((request) => request.canSubmitOffer).length, countLabel: "open for offers" },
-          { label: "My Offers", icon: FileCheck2, to: pathFor("offers") },
+          { label: "My offers", icon: FileCheck2, to: pathFor("offers") },
         ]}
         onMenu={() => open("navigation")}
         menuOpen={overlay?.kind === "navigation"}

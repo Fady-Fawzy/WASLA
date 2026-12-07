@@ -66,7 +66,7 @@ function StockSummaryStrip({ summary, healthFilter, onToggleAttention }) {
           icon={AlertTriangle}
           value={summary.attentionLines}
           label="Low or depleted"
-          note={attentionActive ? "Showing attention items · click to clear" : `${attentionNote} · click to filter`}
+          note={attentionActive ? "Showing attention items · select to show all" : `${attentionNote} · select to filter`}
           tone={summary.depletedLines > 0 ? "danger" : "warning"}
           pressed={attentionActive}
           onClick={onToggleAttention}

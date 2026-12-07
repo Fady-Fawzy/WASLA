@@ -47,7 +47,7 @@ function WarehouseSummaryStrip({ summary, stockFilter, onToggleOutOfStock }) {
           icon={OctagonAlert}
           value={summary.outOfStockLines}
           label="Out of stock"
-          note={outActive ? "Showing affected warehouses · click to clear" : "Needs replenishment · click to filter"}
+          note={outActive ? "Showing affected warehouses · select to show all" : "Needs replenishment · select to filter"}
           tone="danger"
           pressed={outActive}
           onClick={onToggleOutOfStock}

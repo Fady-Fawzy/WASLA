@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
 import { useId, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, DueDate, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -398,7 +398,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 function ProjectDetail({ project, account, data, open }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Tasks & Crew", "Site Stock", "Inspections", "Transfers"];
+  const tabs = ["Overview", "Tasks & crew", "Site stock", "Inspections", "Transfers"];
   const canManage = engineerPolicy.canManageProject(project, account.userId);
   const projectTasks = data.tasks.filter((t) => t.projectId === project.id);
   const projectStocks = data.stocks.filter((s) => s.projectId === project.id);
@@ -453,7 +453,7 @@ function ProjectDetail({ project, account, data, open }) {
         </>
       )}
 
-      {tab === "Tasks & Crew" && (
+      {tab === "Tasks & crew" && (
         <>
           {canManage && (
             <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("taskForm", project.id)}>
@@ -474,7 +474,7 @@ function ProjectDetail({ project, account, data, open }) {
         </>
       )}
 
-      {tab === "Site Stock" && (
+      {tab === "Site stock" && (
         <>
           {canManage && (
             <div className="ws-portal-actions-row">
@@ -551,7 +551,7 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
           "Project status": contextProject?.status ?? "—",
           "Your scope": task.scopeRole,
           "Start date": dateOf(task.startDate),
-          "Deadline date": dateOf(task.deadlineDate),
+          "Deadline date": <DueDate value={task.deadlineDate} done={task.status === "Completed"} />,
           "Assigned crew": task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
         }}
       />

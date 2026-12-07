@@ -324,8 +324,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   .ws-app dialog.ad-drawer:focus-visible::after { border-color: Highlight; }
 }
 .ws-app dialog::backdrop {
-  background: rgb(37 45 48 / 18%);
-  backdrop-filter: blur(3px);
+  background: rgb(23 29 32 / 30%);
 }
 .ws-app .ad-drawer {
   margin: 0;
@@ -392,8 +391,7 @@ html[data-theme="dark"] .ws-app .ad-modal {
     z-index: 12;
     padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--surface) 96%, transparent);
-    backdrop-filter: blur(12px);
+    background: var(--surface);
     box-shadow: 0 -4px 20px rgb(23 31 39 / 8%);
   }
   .ws-app .ws-phone-nav :is(a, button) {

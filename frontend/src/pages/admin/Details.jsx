@@ -18,7 +18,7 @@ import {
   stockAt,
   workerAvailabilityLabel,
 } from "./operations";
-import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, Progress, StepTransition } from "../../components/DashboardUI";
+import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, DueDate, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
 import { procurementView } from "../../services/demoWorkspace";
 
@@ -136,7 +136,7 @@ function ProjectDetails({ db, p }) {
       <h3>Tasks & deadlines</h3>
       <DataTable
         headers={["Task", "Supervisor", "Worker", "Status", "Due"]}
-        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker ?? "Unassigned", <Badge>{t.status}</Badge>, dateText(t.due)])}
+        rows={teamTasks.map((t) => [t.name, t.supervisor, t.worker ?? "Unassigned", <Badge>{t.status}</Badge>, t.due ? <DueDate value={t.due} done={t.status === "Completed"} /> : "—"])}
         empty="No tasks recorded for this project."
       />
       <h3>Project stock</h3>

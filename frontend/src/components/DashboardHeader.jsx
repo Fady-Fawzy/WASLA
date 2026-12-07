@@ -224,7 +224,7 @@ export function PortalAccountMenu({ pathFor, accounts, currentId, onSwitch, onSi
   }
   return (
     <>
-      <Link to={pathFor("profile")} onClick={closeMenu}>My Profile</Link>
+      <Link to={pathFor("profile")} onClick={closeMenu}>My profile</Link>
       <Link to={pathFor("settings")} onClick={closeMenu}>Settings</Link>
       {onSwitch && <>
         <small>Switch account (dev)</small>
