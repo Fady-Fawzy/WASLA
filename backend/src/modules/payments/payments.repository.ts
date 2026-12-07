@@ -1,7 +1,8 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { adminTypeOf, type AuthState } from "../../middleware/authenticate.js";
-import { payment, paymentProject, project, supplierOffer } from "../../db/index.js";
+import { payment, paymentProject, project, supplierOffer, userAccount } from "../../db/index.js";
+import { AWARDED_OFFER_STATUSES } from "../../shared/constants/domain.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/app-error.js";
 import { offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toIso, toNumber } from "../../shared/utils/dto.js";
@@ -9,7 +10,8 @@ import { clientProjectIds } from "../projects/projects.repository.js";
 
 /**
  * Two kinds of payment, with opposite roles:
- * - supplier payment: an Administrator records it for an Accepted supplier offer, and the supplier
+ * - supplier payment: an Administrator records it for an awarded supplier offer (a purchase order:
+ *   Accepted, Confirmed, Shipped or Delivered), and the supplier
  *   who made that offer verifies or rejects it. Admin_id is the recording administrator.
  * - client payment (no offer): a Client records it for one of their projects, and an
  *   Administrator verifies or rejects it. Admin_id is NULL until then, then the deciding admin.
@@ -26,9 +28,10 @@ export interface PaymentListFilter extends PageFilter {
 
 /**
  * PaymentDto (SUP-004). `projectId` comes from the PaymentProject row (optional for a supplier
- * payment, always there for a client payment). `adminId` is described on PAYMENT_KINDS.
+ * payment, always there for a client payment). `adminId` is described on PAYMENT_KINDS and
+ * `adminName` is that administrator's name, so a supplier can see who recorded a payment.
  */
-function toPaymentDto(row: typeof payment.$inferSelect, projectId: number | null) {
+function toPaymentDto(row: typeof payment.$inferSelect, projectId: number | null, adminName: string | null = null) {
   return {
     payRef: row.PAY_ref,
     kind: (row.Supplier_offer_id == null ? "client" : "supplier") as PaymentKind,
@@ -38,6 +41,7 @@ function toPaymentDto(row: typeof payment.$inferSelect, projectId: number | null
     validationLink: row.PAYvalidation_link,
     supplierOfferId: row.Supplier_offer_id,
     adminId: row.Admin_id,
+    adminName,
     verificationDate: toIso(row.Verification_date),
     projectId,
   };
@@ -88,16 +92,24 @@ export async function listPayments(db: Database, filter: PaymentListFilter, view
   const [[counted], rows] = await Promise.all([
     db.select({ total: count() }).from(payment).leftJoin(paymentProject, joinProject).where(where),
     db
-      .select({ payment, projectId: paymentProject.Project_ID })
+      .select({ payment, projectId: paymentProject.Project_ID, adminName: userAccount.Uname })
       .from(payment)
       .leftJoin(paymentProject, joinProject)
+      .leftJoin(userAccount, eq(userAccount.User_ID, payment.Admin_id))
       .where(where)
       .orderBy(desc(payment.PAYdate), payment.PAY_ref)
       .limit(filter.pageSize)
       .offset(offsetOf(filter)),
   ]);
 
-  return toPage(rows.map((row) => toPaymentDto(row.payment, row.projectId)), counted?.total ?? 0, filter);
+  return toPage(rows.map((row) => toPaymentDto(row.payment, row.projectId, row.adminName)), counted?.total ?? 0, filter);
+}
+
+/** The name of the administrator on a payment (null when there is none yet). */
+async function adminNameOf(db: Pick<Database, "select">, adminId: number | null) {
+  if (adminId == null) return null;
+  const [row] = await db.select({ name: userAccount.Uname }).from(userAccount).where(eq(userAccount.User_ID, adminId));
+  return row?.name ?? null;
 }
 
 interface PaymentFields {
@@ -128,7 +140,7 @@ async function insertPayment(tx: Tx, fields: PaymentFields, supplierOfferId: num
     })
     .returning();
   if (projectId != null) await tx.insert(paymentProject).values({ PAY_ref: fields.payRef, Project_ID: projectId });
-  return toPaymentDto(created!, projectId);
+  return toPaymentDto(created!, projectId, await adminNameOf(tx, adminId));
 }
 
 export interface NewSupplierPayment extends PaymentFields {
@@ -137,13 +149,13 @@ export interface NewSupplierPayment extends PaymentFields {
   projectId: number | null;
 }
 
-/** ADM-014: an Administrator records a Pending payment for an Accepted supplier offer (project link optional). */
+/** ADM-014: an Administrator records a Pending payment for an awarded supplier offer (project link optional). */
 export async function createSupplierPayment(db: Database, input: NewSupplierPayment) {
   return db.transaction(async (tx) => {
     const [offer] = await tx.select({ status: supplierOffer.SOstatus }).from(supplierOffer).where(eq(supplierOffer.SO_ID, input.supplierOfferId)).for("share");
     if (!offer) throw new NotFoundError("No supplier offer exists with that ID.", "OFFER_NOT_FOUND");
-    if (offer.status !== "Accepted") {
-      throw new ConflictError(`Payments are recorded for Accepted offers only; this one is ${offer.status}.`, "OFFER_NOT_ACCEPTED");
+    if (!(AWARDED_OFFER_STATUSES as readonly string[]).includes(offer.status)) {
+      throw new ConflictError(`Payments are recorded for awarded offers (${AWARDED_OFFER_STATUSES.join(", ")}) only; this one is ${offer.status}.`, "OFFER_NOT_ACCEPTED");
     }
     if (input.projectId != null) {
       const [found] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).for("share");
@@ -211,5 +223,5 @@ export async function decidePayment(db: Database, payRef: string, viewer: AuthSt
     .from(paymentProject)
     .where(eq(paymentProject.PAY_ref, payRef))
     .limit(1);
-  return toPaymentDto(updated, link?.projectId ?? null);
+  return toPaymentDto(updated, link?.projectId ?? null, await adminNameOf(db, updated.Admin_id));
 }

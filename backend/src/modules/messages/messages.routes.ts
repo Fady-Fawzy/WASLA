@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
 import { validateRequest } from "../../middleware/validate.js";
-import { ForbiddenError, NotImplementedError, ValidationError } from "../../shared/errors/app-error.js";
+import { ForbiddenError, ValidationError } from "../../shared/errors/app-error.js";
 import { actorId, assertActorIsSession, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields } from "../../shared/http/pagination.js";
@@ -16,9 +16,8 @@ const sendBody = z.strictObject({
 
 /**
  * COMM-001 (inbox) is open to every Active user, each seeing only their own messages.
- * COMM-002 (send): an Administrator may message any Active account; Clients, Engineers and Workers
- * only their contacts (`GET /contacts`, see `listContacts` for each role's rules). Suppliers' rules
- * are BD-17 and still undecided, so they get 501.
+ * COMM-002 (send): an Administrator may message any Active account; every other role only its
+ * contacts (`GET /contacts`, see `listContacts` for each role's rules).
  */
 export function createMessagesRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -35,9 +34,6 @@ export function createMessagesRouter({ getDb }: { getDb: () => Database }) {
 
   router.post("/", validateRequest({ body: sendBody }), async (req, res) => {
     const auth = res.locals.auth!;
-    if (!["Administrator", "Client", "Engineer", "Worker"].includes(auth.role)) {
-      throw new NotImplementedError("Sending messages is not available to your role until the recipient rules (BD-17) are decided.");
-    }
     const { senderId, recipientId, subject, body } = req.body as z.output<typeof sendBody>;
     assertActorIsSession(senderId, auth, "senderId");
     if (recipientId === auth.userId) {
@@ -57,4 +53,5 @@ const RECIPIENT_HINT: Partial<Record<string, string>> = {
   Client: "You can message WASLA administrators and the lead engineers of your projects.",
   Engineer: "You can message WASLA administrators, the clients of projects you lead, and the engineers and workers on your projects.",
   Worker: "You can message WASLA administrators, your supervisor, your project's lead engineer and the workers on your project.",
+  Supplier: "You can message WASLA administrators.",
 };

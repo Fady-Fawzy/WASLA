@@ -231,3 +231,88 @@ test("dev-preview preview of worker requests and reports writes messages", async
   await taskService.requestWorkers(101, { count: 2, notes: "Soon" }, opts);
   assert.ok(customStore.snapshot().messages.length > before);
 });
+
+test("supplier offer submit, edit, withdraw and order-status calls reach the real endpoints in API mode", async () => {
+  const calls = [];
+  const offerDto = { id: 12, submissionDate: "2026-12-01T10:00:00.000Z", status: "Submitted", validityDays: 14, supplierId: 8, companyMaterialRequestId: 5, items: [{ materialCode: "ST-016", qty: 5.5, unitPrice: 410.25 }], totalValue: 2256.38 };
+  const client = {
+    request: async (path, options = {}) => {
+      calls.push({ path, method: options.method, body: options.body, query: options.query });
+      if (path === "/api/v1/payments") {
+        return { items: [{ payRef: "PAY-1", kind: "supplier", amount: 500, date: "2026-12-02T10:00:00.000Z", status: "Pending", validationLink: null, supplierOfferId: 12, adminId: 2, adminName: "Dina Amin", verificationDate: null, projectId: null }], total: 1, page: 1, pageSize: 100 };
+      }
+      return { ...offerDto, status: path.endsWith("/withdraw") ? "Withdrawn" : path.endsWith("/order-status") ? options.body.status : "Submitted" };
+    },
+  };
+  const opts = { mode: "api", environment: PROD_ENV, client };
+  const items = [{ materialCode: "ST-016", qty: "5.5", unitPrice: "410.25" }];
+
+  const created = await procurementService.createSupplierOffer({ supplierId: 8, companyMaterialRequestId: 5, validityDays: "14", items }, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/supplier-offers", method: "POST", query: undefined, body: { supplierId: 8, companyMaterialRequestId: 5, validityDays: 14, items: [{ materialCode: "ST-016", qty: 5.5, unitPrice: 410.25 }] } });
+  assert.equal(created.status, "Submitted");
+  await assert.rejects(() => procurementService.createSupplierOffer({ supplierId: 8, companyMaterialRequestId: 5, validityDays: 400, items }, opts), /0 to 365/);
+
+  await procurementService.updateSupplierOffer(12, { validityDays: "30", items }, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/supplier-offers/12", method: "PATCH", query: undefined, body: { validityDays: 30, items: [{ materialCode: "ST-016", qty: 5.5, unitPrice: 410.25 }] } });
+  await procurementService.updateSupplierOffer(12, { validityDays: 0 }, opts);
+  assert.deepEqual(calls.at(-1).body, { validityDays: 0 });
+  await assert.rejects(() => procurementService.updateSupplierOffer(12, {}, opts), /Nothing to change/);
+
+  const withdrawn = await procurementService.withdrawSupplierOffer(12, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/supplier-offers/12/withdraw", method: "POST", query: undefined, body: {} });
+  assert.equal(withdrawn.status, "Withdrawn");
+
+  const shipped = await procurementService.updateSupplierOrderStatus(12, { status: "Shipped", deliveryNotes: "  DHL 123  " }, opts);
+  assert.deepEqual(calls.at(-1), { path: "/api/v1/supplier-offers/12/order-status", method: "PATCH", query: undefined, body: { status: "Shipped", deliveryNotes: "DHL 123" } });
+  assert.equal(shipped.status, "Shipped");
+  await procurementService.updateSupplierOrderStatus(12, { status: "Confirmed", deliveryNotes: "  " }, opts);
+  assert.deepEqual(calls.at(-1).body, { status: "Confirmed" });
+  await assert.rejects(() => procurementService.updateSupplierOrderStatus(12, { status: "Accepted" }, opts), /Confirmed, Shipped or Delivered/);
+  await assert.rejects(() => procurementService.updateSupplierOrderStatus(12, { status: "Shipped", deliveryNotes: "x".repeat(2001) }, opts), /2000/);
+
+  // The lists ask for a page at a time, and a payment names the administrator who recorded it.
+  await procurementService.listSupplierOffers({ page: 2, pageSize: 100, ...opts });
+  assert.deepEqual(calls.at(-1).query, { companyMaterialRequestId: undefined, supplierId: undefined, status: undefined, page: 2, pageSize: 100 });
+  await procurementService.listCompanyMaterialRequests({ page: 3, pageSize: 100, ...opts });
+  assert.deepEqual([calls.at(-1).query.page, calls.at(-1).query.pageSize], [3, 100]);
+  const payments = await paymentService.listPayments(opts);
+  assert.equal(payments.items[0].adminName, "Dina Amin");
+});
+
+test("dev-preview supplier offers are edited, withdrawn and moved along as the server would", async () => {
+  resetDevPreviewStore();
+  const customStore = createSchemaDemoStore({ environment: DEV_ENV });
+  const supplierId = customStore.snapshot().suppliers[0].User_ID;
+  const opts = { mode: "dev-preview", environment: DEV_ENV, customStore, supplierId };
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const request = await procurementService.createCompanyMaterialRequest({ adminId: 1, warehouseId: 1, issueDate: day(0), closingDate: day(30), items: [{ materialCode: "ST-016", targetUnitPrice: 100 }] }, opts);
+  const closed = await procurementService.createCompanyMaterialRequest({ adminId: 1, warehouseId: 1, issueDate: day(-9), closingDate: day(-1), items: [{ materialCode: "ST-016", targetUnitPrice: 100 }] }, opts);
+  const items = [{ materialCode: "ST-016", qty: 4, unitPrice: 100 }];
+
+  // The server's rules: not after the closing date, only the materials a request asks for, one Submitted offer per supplier per request.
+  await assert.rejects(() => procurementService.createSupplierOffer({ supplierId, companyMaterialRequestId: closed.id, validityDays: 7, items }, opts), /not open for offers/);
+  await assert.rejects(() => procurementService.createSupplierOffer({ supplierId, companyMaterialRequestId: request.id, validityDays: 7, items: [{ materialCode: "NOPE-1", qty: 1, unitPrice: 1 }] }, opts), /not requested/);
+  const created = await procurementService.createSupplierOffer({ supplierId, companyMaterialRequestId: request.id, validityDays: 7, items }, opts);
+  await assert.rejects(() => procurementService.createSupplierOffer({ supplierId, companyMaterialRequestId: request.id, validityDays: 7, items }, opts), /already have a submitted offer/);
+
+  const edited = await procurementService.updateSupplierOffer(created.id, { validityDays: 21, items: [{ ...items[0], qty: 9 }] }, opts);
+  assert.deepEqual([edited.validityDays, edited.items[0].qty, edited.status], [21, 9, "Submitted"]);
+  await assert.rejects(() => procurementService.updateSupplierOffer(created.id, { validityDays: 3 }, { ...opts, supplierId: supplierId + 1 }), /no supplier offer/);
+
+  const withdrawn = await procurementService.withdrawSupplierOffer(created.id, opts);
+  assert.equal(withdrawn.status, "Withdrawn");
+  await assert.rejects(() => procurementService.updateSupplierOffer(created.id, { validityDays: 3 }, opts), /Only Submitted offers/);
+  await assert.rejects(() => procurementService.withdrawSupplierOffer(created.id, opts), /Only Submitted offers/);
+
+  // An accepted offer becomes an order; the supplier steps it forward and the administrators get messages.
+  const second = await procurementService.createSupplierOffer({ supplierId, companyMaterialRequestId: request.id, validityDays: 7, items }, opts);
+  await assert.rejects(() => procurementService.updateSupplierOrderStatus(second.id, { status: "Confirmed" }, opts), /cannot be set to Confirmed/);
+  await procurementService.decideSupplierOffer(second.id, "Accepted", opts);
+  await assert.rejects(() => procurementService.updateSupplierOrderStatus(second.id, { status: "Delivered" }, opts), /cannot be set to Delivered/);
+  const before = customStore.snapshot().messages.length;
+  assert.equal((await procurementService.updateSupplierOrderStatus(second.id, { status: "Confirmed" }, opts)).status, "Confirmed");
+  assert.equal((await procurementService.updateSupplierOrderStatus(second.id, { status: "Shipped", deliveryNotes: "Friday" }, opts)).status, "Shipped");
+  assert.equal((await procurementService.updateSupplierOrderStatus(second.id, { status: "Delivered" }, opts)).status, "Delivered");
+  assert.ok(customStore.snapshot().messages.length > before);
+  await assert.rejects(() => procurementService.withdrawSupplierOffer(second.id, opts), /Only Submitted offers/);
+});

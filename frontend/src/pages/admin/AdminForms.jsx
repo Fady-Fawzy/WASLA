@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Dialog, Select, dismissDialog } from "../../components/DashboardUI";
 import { day } from "./demoData";
+import { isAwardedOffer } from "../../services/schema/offerStatus";
 import { formatDateTime, localIsoDate } from "../../utils/dateFormat";
 import {
   TRANSFER_ENDS,
@@ -813,15 +814,16 @@ export function TransferDialog({ db, command, close }) {
 }
 
 /**
- * Records a Pending supplier payment for an Accepted supplier offer (linking a project is optional).
+ * Records a Pending supplier payment for an awarded supplier offer, i.e. a purchase order: Accepted,
+ * Confirmed, Shipped or Delivered (linking a project is optional).
  * The supplier who made the offer verifies or rejects it. Client payments are recorded by clients.
  */
 export function PaymentDialog({ db, command, close }) {
   const { busy, error, run } = useSubmit(close);
   // Offer rows are per material line; one choice per accepted offer.
-  const offers = [...new Map(db.supplierOffers.filter((o) => o.status === "Accepted" && o.offerId != null).map((o) => [o.offerId, o])).values()];
+  const offers = [...new Map(db.supplierOffers.filter((o) => isAwardedOffer(o.status) && o.offerId != null).map((o) => [o.offerId, o])).values()];
   const projectOptions = db.projects.filter((p) => p.numericId != null).map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }));
-  const missing = !offers.length ? "an Accepted supplier offer" : "";
+  const missing = !offers.length ? "an awarded supplier offer" : "";
 
   function handleSubmit(event) {
     event.preventDefault();

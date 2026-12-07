@@ -368,6 +368,8 @@ export function mapPaymentDto(dto, paymentProjectRow = null) {
     validationLink: pick(dto, "PAYvalidation_link", "validationLink") ?? null,
     supplierOfferId,
     adminId: pick(dto, "Admin_id", "adminId") ?? null,
+    // The recording administrator's name, sent by the server so a supplier can see who recorded the payment.
+    adminName: pick(dto, "adminName") ?? null,
     verificationDate: pick(dto, "Verification_date", "verificationDate") ?? null,
     projectId: pick(paymentProjectRow ?? dto, "Project_ID", "projectId") ?? null,
   };

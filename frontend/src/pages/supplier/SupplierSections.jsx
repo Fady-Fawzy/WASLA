@@ -1,7 +1,7 @@
 // This file renders the schema-aligned Supplier overview, CMRs, offers, payments, messages, complaints and account views.
 import { useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageSearch, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Coins, FileCheck2, Mail, MessageSquareWarning, PackageCheck, PackageSearch, Plus } from "lucide-react";
 import Conversation, { ContactThreads } from "../../components/Conversation";
 import siteImage from "../../assets/construction-sunset.webp";
 import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
@@ -13,21 +13,23 @@ const dateOf = (value) => formatDate(value);
 export function Overview({ account, data, open, pathFor, showHomeActivity }) {
   const openRequests = data.companyRequests.filter((r) => r.canSubmitOffer);
   const submittedOffers = data.offers.filter((o) => o.status === "Submitted");
+  const openOrders = data.offers.filter((o) => o.isOrder && o.nextStep);
   const pendingPayments = data.payments.filter((p) => p.status === "Pending");
-  const nextRequest = openRequests[0];
+  // A request you already bid on is edited, not bid on twice.
+  const nextRequest = openRequests.find((r) => !r.activeOfferId) ?? openRequests[0];
   const openRequestRow = (r) => [
     <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
     r.warehouseName,
     <CellLines lines={r.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · Target ${money(i.targetUnitPrice)}`])} />,
     <DueDate value={r.closingDate} />,
-    <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>,
+    <OpenLink onClick={() => open("offerForm", r.id)}>{r.activeOfferId ? "Edit offer" : "Submit offer"}</OpenLink>,
   ];
 
   const kpis = [
     ["Open company requests", openRequests.length, PackageSearch, "requests"],
     ["Active submitted offers", submittedOffers.length, FileCheck2, "offers"],
+    ["Purchase orders to action", openOrders.length, PackageCheck, "orders"],
     ["Payments pending verification", pendingPayments.length, Coins, "payments"],
-    ["Open complaints", data.complaints.filter((c) => c.status === "Open").length, MessageSquareWarning, "complaints"],
   ];
 
   return (
@@ -38,13 +40,13 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           <span>{account.displayRef} · Approved vendor</span>
           <h1>Welcome, {account.name}</h1>
           <p>
-            See what WASLA needs and the price it is aiming for, send your offer, and follow your payments.
+            See what WASLA needs and the price it is aiming for, send your offer, then follow your purchase orders and payments.
           </p>
           <div className="ws-portal-actions-row">
             <button
               type="button"
               className="ad-primary"
-              disabled={!openRequests.length}
+              disabled={!nextRequest || Boolean(nextRequest.activeOfferId)}
               onClick={() => open("offerForm", nextRequest?.id)}
             >
               <Plus size={18} aria-hidden="true" /> Submit offer
@@ -165,7 +167,13 @@ export function CompanyRequests({ data, open }) {
             dateOf(r.issueDate),
             r.canSubmitOffer ? <DueDate value={r.closingDate} /> : dateOf(r.closingDate),
             <Badge>{r.status}</Badge>,
-            r.canSubmitOffer ? <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink> : <OpenLink onClick={() => open("requests", r.id)}>View request</OpenLink>,
+            r.activeOfferId ? (
+              <OpenLink onClick={() => open("offerEdit", r.activeOfferId)}>Edit offer</OpenLink>
+            ) : r.canSubmitOffer ? (
+              <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>
+            ) : (
+              <OpenLink onClick={() => open("requests", r.id)}>View request</OpenLink>
+            ),
           ])}
           empty="No company material requests available."
         />
@@ -175,33 +183,86 @@ export function CompanyRequests({ data, open }) {
 }
 
 export function Offers({ data, open }) {
-  const openRequests = data.companyRequests.filter((r) => r.canSubmitOffer);
+  const biddable = data.companyRequests.filter((r) => r.canSubmitOffer && !r.activeOfferId);
+  const offerActions = (o) =>
+    o.status === "Submitted" ? (
+      <span className="ws-row-actions">
+        {o.canEdit && <button type="button" className="ad-secondary" onClick={() => open("offerEdit", o.id)}>Edit offer</button>}
+        <button type="button" className="ad-secondary" onClick={() => open("offerWithdraw", o.id)}>Withdraw</button>
+      </span>
+    ) : o.isOrder ? (
+      <OpenLink onClick={() => open("orders", o.id)}>View order</OpenLink>
+    ) : (
+      "—"
+    );
   return (
     <>
       <header className="ws-portal-title">
         <div>
           <h1>My offers</h1>
-          <p>The offers you’ve sent. WASLA Administration accepts or declines each one.</p>
+          <p>Your offer history. Until WASLA decides, you can edit an offer or withdraw it while its request is open. An accepted offer becomes a purchase order.</p>
         </div>
-        {openRequests.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("offerForm", openRequests[0].id)}>
+        {biddable.length > 0 && (
+          <button type="button" className="ad-primary" onClick={() => open("offerForm", biddable[0].id)}>
             <Plus size={18} aria-hidden="true" /> Submit offer
           </button>
         )}
       </header>
-      <Panel title="Submitted offers" icon={FileCheck2}>
+      <Panel title="Offer history" icon={FileCheck2}>
         <DataTable
-          headers={["Offer", "Request", "Line items", "Total amount", "Valid until", "Status"]}
+          headers={["Offer", "Request", "Line items", "Total amount", "Submitted", "Valid until", "Status", "Action"]}
           rowKeys={data.offers.map((o) => o.id)}
           rows={data.offers.map((o) => [
             <OpenLink onClick={() => open("offers", o.id)}>{o.displayRef}</OpenLink>,
             <OpenLink onClick={() => open("requests", o.companyMaterialRequestId)}>{o.companyRequestRef}</OpenLink>,
             <CellLines lines={o.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · ${i.qty} ${i.unit} × ${money(i.unitPrice)}`])} />,
             money(o.totalAmount),
+            dateOf(o.submissionDate),
             o.status === "Submitted" ? <DueDate value={o.validUntilDate} /> : dateOf(o.validUntilDate),
             <Badge>{o.status}</Badge>,
+            offerActions(o),
           ])}
           empty="No offers submitted under this supplier account yet."
+        />
+      </Panel>
+    </>
+  );
+}
+
+/** Purchase orders: offers WASLA accepted. The supplier accepts the order, then marks it shipped and delivered. */
+export function Orders({ data, open }) {
+  const orders = data.offers.filter((o) => o.isOrder);
+  const paymentsOf = (order) => data.payments.filter((p) => p.supplierOfferId === order.id);
+  return (
+    <>
+      <header className="ws-portal-title">
+        <div>
+          <h1>Purchase orders</h1>
+          <p>Offers WASLA accepted. Accept the order, then mark it shipped and delivered, adding delivery notes (expected date, carrier, tracking) as you go.</p>
+        </div>
+      </header>
+      <Panel title="Purchase orders" icon={PackageCheck}>
+        <DataTable
+          headers={["Order", "Request", "Delivery warehouse", "Materials", "Total amount", "Payments", "Status", "Next step"]}
+          rowKeys={orders.map((o) => o.id)}
+          rows={orders.map((o) => {
+            const paid = paymentsOf(o);
+            return [
+              <OpenLink onClick={() => open("orders", o.id)}>{o.displayRef}</OpenLink>,
+              <OpenLink onClick={() => open("requests", o.companyMaterialRequestId)}>{o.companyRequestRef}</OpenLink>,
+              o.warehouseName,
+              <CellLines lines={o.items.map((i) => [i.materialName ?? i.materialCode, `${i.qty} ${i.unit} × ${money(i.unitPrice)}`])} />,
+              money(o.totalAmount),
+              paid.length ? `${paid.filter((p) => p.status === "Verified").length} of ${paid.length} verified` : "None yet",
+              <Badge>{o.status}</Badge>,
+              o.nextStep ? (
+                <button type="button" className="ad-primary" onClick={() => open("orderStep", o.id)}>{o.nextStep.label}</button>
+              ) : (
+                "Complete"
+              ),
+            ];
+          })}
+          empty="No purchase orders yet. When WASLA accepts one of your offers it appears here."
         />
       </Panel>
     </>
@@ -244,17 +305,17 @@ export function Payments({ data, open, apply }) {
       <header className="ws-portal-title">
         <div>
           <h1>Payments</h1>
-          <p>Payments WASLA recorded for your supplier offers. Verify each one once the money arrives, or reject it if it did not.</p>
+          <p>Payments WASLA recorded for your purchase orders. Verify each one once the money arrives, or reject it if it did not.</p>
         </div>
       </header>
       {error && <p className="cl-error" role="alert">{error}</p>}
       <Panel title="Supplier payment ledger" icon={Coins}>
         <DataTable
-          headers={["Payment ref.", "Supplier offer", "Linked project", "Amount", "Payment date", "Verified on", "Status", "Decision"]}
+          headers={["Payment ref.", "Purchase order", "Linked project", "Amount", "Payment date", "Verified on", "Status", "Decision"]}
           rowKeys={data.payments.map((p) => p.payRef)}
           rows={data.payments.map((p) => [
             <OpenLink onClick={() => open("payments", p.payRef)}>{p.payRef}</OpenLink>,
-            <OpenLink onClick={() => open("offers", p.supplierOfferId)}>{p.offerRef}</OpenLink>,
+            <OpenLink onClick={() => open("orders", p.supplierOfferId)}>{p.offerRef}</OpenLink>,
             p.projectRef ?? "—",
             money(p.amount),
             dateOf(p.date),
@@ -262,7 +323,7 @@ export function Payments({ data, open, apply }) {
             <Badge>{p.status}</Badge>,
             decision(p),
           ])}
-          empty="No payments have been issued for your offers yet."
+          empty="No payments have been recorded for your purchase orders yet."
         />
       </Panel>
     </>

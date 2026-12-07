@@ -151,13 +151,14 @@ export function Badge({ children, stamp = false }) {
     ? "red"
     : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting you"].includes(children)
       ? "amber"
-      : ["In progress", "Assigned"].includes(children)
+      : ["In progress", "Assigned", "Confirmed", "Shipped"].includes(children)
         ? "info"
         : [
             "Verified",
             "Resolved",
             "Approved",
             "Accepted",
+            "Delivered",
             "Received",
             "Completed",
             "Selected",

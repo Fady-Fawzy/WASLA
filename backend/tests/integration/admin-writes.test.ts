@@ -105,10 +105,13 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
       expect(inactive.body.code).toBe("RECIPIENT_NOT_ACTIVE");
     });
 
-    it("stays unavailable to suppliers until BD-17 is decided (clients, engineers and workers send to their contacts)", async () => {
+    it("lets a supplier message administrators only (every other role sends to its contacts too)", async () => {
       const supplier = await as("supplier@wasla.test");
       const res = await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "s", body: "b" });
-      expect(res.status).toBe(501);
+      expect(res.status).toBe(201);
+      const refused = await supplier.post("/api/v1/messages", { recipientId: ids.client, subject: "s", body: "b" });
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe("RECIPIENT_NOT_ALLOWED");
     });
   });
 

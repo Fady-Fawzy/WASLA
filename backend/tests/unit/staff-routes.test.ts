@@ -427,14 +427,14 @@ describe("POST /api/v1/project-material-requests (ENG-011)", () => {
 });
 
 describe("complaints for staff (COMM-003, COMM-004)", () => {
-  it("lets Engineers and Workers file and list their own; Administrators and Suppliers still cannot file", async () => {
-    for (const who of ["engineer", "worker", "client"] as const) {
+  it("lets Engineers, Workers, Clients and Suppliers file and list their own; Administrators cannot file", async () => {
+    for (const who of ["engineer", "worker", "client", "supplier"] as const) {
       const res = await call("post", "/api/v1/complaints", who, { subject: "Unsafe scaffold", body: "Level 3 has no rail." });
       expect(res.status, who).toBe(201);
       expect((await call("get", "/api/v1/complaints", who)).status, who).toBe(200);
     }
     expect(complaints.createComplaint).toHaveBeenLastCalledWith(db, { compUserId: 7, subject: "Unsafe scaffold", body: "Level 3 has no rail." });
-    for (const who of ["generalAdmin", "supplier"] as const) {
+    for (const who of ["generalAdmin", "materialAdmin", "superAdmin"] as const) {
       expect((await call("post", "/api/v1/complaints", who, { subject: "s", body: "b" })).status, who).toBe(403);
     }
   });
@@ -470,10 +470,14 @@ describe("messages for staff (COMM-002, COMM-005)", () => {
     expect(messages.sendMessage).toHaveBeenCalledTimes(2);
   });
 
-  it("an Administrator needs no contact list; a Supplier is still undecided (501)", async () => {
+  it("an Administrator needs no contact list; a Supplier sends to administrators only", async () => {
     expect((await send("generalAdmin", 99)).status).toBe(201);
     expect(messages.listContacts).not.toHaveBeenCalled();
-    expect((await send("supplier", 22)).status).toBe(501);
+    vi.mocked(messages.listContacts).mockResolvedValue([{ userId: 22, name: "Admin", role: "Administrator" }]);
+    expect((await send("supplier", 22)).status).toBe(201);
+    const refused = await send("supplier", 23);
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe("RECIPIENT_NOT_ALLOWED");
   });
 
   it("keeps refusing a message to yourself and a forged sender", async () => {

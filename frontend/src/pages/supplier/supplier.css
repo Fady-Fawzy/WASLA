@@ -67,3 +67,14 @@
 .sp-review-lines dt { font-weight: 600; }
 .sp-review-lines dd { margin: .25rem 0 0; }
 .sp-app:dir(rtl) .sp-text-link svg { transform: scaleX(-1); }
+
+.sp-order-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sp-order-steps li {
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sp-order-steps li[data-state="done"] { border-color: var(--accent); color: var(--accent); }
+.sp-order-steps li[data-state="current"] { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }

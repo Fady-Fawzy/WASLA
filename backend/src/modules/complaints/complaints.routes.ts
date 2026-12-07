@@ -10,7 +10,7 @@ import { COMPLAINT_STATUSES, createComplaint, listComplaints, updateComplaintSta
 const complaintParams = z.object({ comId: positiveId });
 const statusBody = z.strictObject({ status: z.enum(COMPLAINT_STATUSES) });
 
-/** A Client, Engineer or Worker files a complaint; the frontend still sends who it is from (`compUserId`), which must be the session's own account. */
+/** A Client, Supplier, Engineer or Worker files a complaint; the frontend still sends who it is from (`compUserId`), which must be the session's own account. */
 const createBody = z.strictObject({
   compUserId: actorId,
   subject: requiredText("Complaint subject", 255),
@@ -19,7 +19,7 @@ const createBody = z.strictObject({
 
 /**
  * COMM-003: Administrators see every complaint; Clients, Suppliers, Engineers and Workers their
- * own. A Client, Engineer or Worker files a complaint (the server sets the owner, time and Open status). ADM-016 (status) is Administrators only.
+ * own. A Client, Supplier, Engineer or Worker files a complaint (the server sets the owner, time and Open status). ADM-016 (status) is Administrators only.
  */
 export function createComplaintsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -35,7 +35,7 @@ export function createComplaintsRouter({ getDb }: { getDb: () => Database }) {
     res.status(200).json(await updateComplaintStatus(getDb(), comId, status));
   });
 
-  router.post("/", requireRole("Client", "Engineer", "Worker"), validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Client", "Supplier", "Engineer", "Worker"), validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
     const { compUserId, subject, body } = req.body as z.output<typeof createBody>;
     assertActorIsSession(compUserId, auth, "compUserId");

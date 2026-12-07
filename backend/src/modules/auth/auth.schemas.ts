@@ -47,7 +47,7 @@ export const registerClientBody = z
 
 /**
  * `PATCH /auth/me/profile`: the fields an account may change itself. Email and password are not
- * editable here; `address` belongs to Clients, `skills` to Workers and `specialization` /
+ * editable here; `address` belongs to Clients and Suppliers, `taxRegNo` to Suppliers, `skills` to Workers and `specialization` /
  * `yearsOfExp` to Engineers only (the repository refuses them for other roles).
  * An omitted key is left alone; `phone: null` or "" clears the phone number.
  */
@@ -62,6 +62,7 @@ export const updateProfileBody = z
       .optional()
       .transform((v) => (v === undefined ? undefined : v || null)),
     address: requiredText("Address", 500).optional(),
+    taxRegNo: requiredText("Tax registration number", 50).optional(),
     skills: z
       .string()
       .trim()

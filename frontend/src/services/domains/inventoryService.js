@@ -3,10 +3,10 @@ import { validateProjectMaterialRequestInput, validateProjectStockConsumption, v
 import { mapMaterialDto, mapMaterialTransferDto, mapProjectMaterialRequestDto, mapProjectStockDto, mapWarehouseDto, mapWarehouseStockDto } from "../api/mappers.js";
 import { normalizePage, runDomainOperation } from "./serviceRuntime.js";
 
-export async function listWarehouses(options = {}) {
+export async function listWarehouses({ page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => normalizePage(await http.request("/api/v1/warehouses", { method: "GET", signal: options.signal }), mapWarehouseDto),
+    apiCall: async (http) => normalizePage(await http.request("/api/v1/warehouses", { method: "GET", query: { page, pageSize }, signal: options.signal }), mapWarehouseDto),
     devCall: (store) => {
       const items = store.snapshot().warehouses.map(mapWarehouseDto);
       return { items, total: items.length, page: 1, pageSize: items.length || 20 };

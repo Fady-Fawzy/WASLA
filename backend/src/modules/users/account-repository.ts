@@ -266,8 +266,10 @@ export async function deleteApplicantAccount(db: Database, userId: number, delet
 export interface ProfileChanges {
   name?: string;
   phone?: string | null;
-  /** Clients only. */
+  /** Clients and Suppliers. */
   address?: string;
+  /** Suppliers only. */
+  taxRegNo?: string;
   /** Workers only; null clears them. */
   skills?: string | null;
   /** Engineers only. */
@@ -277,14 +279,17 @@ export interface ProfileChanges {
 
 /**
  * `PATCH /auth/me/profile`: a signed-in user changes their own name or phone; a Client also their
- * address, a Worker their skills, an Engineer their specialization and years of experience. A field
+ * address, a Supplier their address and tax registration number, a Worker their skills, an Engineer their specialization and years of experience. A field
  * that belongs to another role is refused. The account is always the session's, never one named in
  * the request. The change is written in one transaction and the updated account is returned in the
  * `GET /auth/me` shape.
  */
 export async function updateOwnProfile(db: Database, userId: number, role: UserRole, changes: ProfileChanges) {
-  if (changes.address !== undefined && role !== "Client") {
-    throw new ValidationError({ address: ["Only a Client has an address on their profile."] });
+  if (changes.address !== undefined && role !== "Client" && role !== "Supplier") {
+    throw new ValidationError({ address: ["Only a Client or a Supplier has an address on their profile."] });
+  }
+  if (changes.taxRegNo !== undefined && role !== "Supplier") {
+    throw new ValidationError({ taxRegNo: ["Only a Supplier has a tax registration number on their profile."] });
   }
   if (changes.skills !== undefined && role !== "Worker") {
     throw new ValidationError({ skills: ["Only a Worker has skills on their profile."] });
@@ -297,7 +302,16 @@ export async function updateOwnProfile(db: Database, userId: number, role: UserR
     if (changes.name !== undefined) account.Uname = changes.name;
     if (changes.phone !== undefined) account.Uphone_number = changes.phone;
     if (Object.keys(account).length) await tx.update(userAccount).set(account).where(eq(userAccount.User_ID, userId));
-    if (changes.address !== undefined) await tx.update(client).set({ Caddress: changes.address }).where(eq(client.User_ID, userId));
+    if (role === "Client" && changes.address !== undefined) await tx.update(client).set({ Caddress: changes.address }).where(eq(client.User_ID, userId));
+    if (role === "Supplier" && (changes.address !== undefined || changes.taxRegNo !== undefined)) {
+      await tx
+        .update(supplier)
+        .set({
+          ...(changes.address !== undefined ? { Saddress: changes.address } : {}),
+          ...(changes.taxRegNo !== undefined ? { Stax_reg_no: changes.taxRegNo } : {}),
+        })
+        .where(eq(supplier.User_ID, userId));
+    }
     if (changes.skills !== undefined) await tx.update(worker).set({ Wskills: changes.skills }).where(eq(worker.User_ID, userId));
     if (changes.specialization !== undefined || changes.yearsOfExp !== undefined) {
       await tx

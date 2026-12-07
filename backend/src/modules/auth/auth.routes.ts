@@ -33,7 +33,7 @@ const invalidCredentials = () => new UnauthorizedError("Email or password is inc
 /**
  * AUTH-001…005: sign-in, public registration (Clients, Suppliers, and job applicants as Workers or
  * Engineers), session restore, sign-out. Also `PATCH /me/profile`: the signed-in user's own name,
- * phone and (Clients) address.
+ * phone and (Clients and Suppliers) address, plus a Supplier's tax registration number.
  */
 export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: AuthRouterDeps): Router {
   const router = Router();

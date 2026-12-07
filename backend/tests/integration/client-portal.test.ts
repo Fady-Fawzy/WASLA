@@ -449,10 +449,11 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
       expect(contacts.find((c) => c.userId === ids.engineer)).toEqual({ userId: ids.engineer, name: "eng", role: "Engineer" });
       for (const c of contacts) expect(Object.keys(c).sort()).toEqual(["name", "role", "userId"]);
 
-      // A client with no project has support only; other roles have no contact list.
+      // A client with no project has support only; a supplier has support (administrators) only.
       const none = await (await as("client2@wasla.test")).get("/api/v1/messages/contacts");
       expect(none.body.items.map((c: { role: string }) => c.role)).toEqual(["Administrator", "Administrator", "Administrator"]);
-      expect((await (await as("supplier@wasla.test")).get("/api/v1/messages/contacts")).body.items).toEqual([]);
+      const supplierContacts = await (await as("supplier@wasla.test")).get("/api/v1/messages/contacts");
+      expect(supplierContacts.body.items.map((c: { role: string }) => c.role)).toEqual(["Administrator", "Administrator", "Administrator"]);
     });
 
     it("a client messages support or their lead engineer, and the DTO names both sides", async () => {
@@ -487,12 +488,13 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
       expect((await db.select().from(message)).length).toBe(before);
     });
 
-    it("an inactive support account is not a contact; suppliers still cannot send (BD-17)", async () => {
+    it("an inactive support account is not a contact, for clients and suppliers alike", async () => {
       await db.update(userAccount).set({ Uacc_status: "Inactive" }).where(eq(userAccount.User_ID, ids.materialAdmin));
       const client = await as("client@wasla.test");
       expect((await client.post("/api/v1/messages", { recipientId: ids.materialAdmin, subject: "Hi", body: "b" })).status).toBe(403);
       const supplier = await as("supplier@wasla.test");
-      expect((await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "Hi", body: "b" })).status).toBe(501);
+      expect((await supplier.post("/api/v1/messages", { recipientId: ids.materialAdmin, subject: "Hi", body: "b" })).status).toBe(403);
+      expect((await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "Hi", body: "b" })).status).toBe(201);
     });
   });
 
@@ -510,13 +512,12 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
       expect((await (await as("client2@wasla.test")).get("/api/v1/complaints")).body.items).toEqual([]);
     });
 
-    it("refuses another owner, status in the body, an empty subject, and non-client roles", async () => {
+    it("refuses another owner, status in the body, an empty subject, and administrators", async () => {
       const client = await as("client@wasla.test");
       expect((await client.post("/api/v1/complaints", { compUserId: other, subject: "S", body: "b" })).status).toBe(422);
       expect((await client.post("/api/v1/complaints", { subject: "S", body: "b", status: "Resolved" })).status).toBe(422);
       expect((await client.post("/api/v1/complaints", { subject: " ", body: "b" })).status).toBe(422);
       expect((await (await as("admin@wasla.test")).post("/api/v1/complaints", { subject: "S", body: "b" })).status).toBe(403);
-      expect((await (await as("supplier@wasla.test")).post("/api/v1/complaints", { subject: "S", body: "b" })).status).toBe(403);
       expect(await db.select().from(complaint).where(eq(complaint.COMsubject, "S"))).toHaveLength(0);
     });
   });

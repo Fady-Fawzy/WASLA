@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Database } from "../../config/database.js";
 import { requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
-import { isoDate, positiveId, requiredText } from "../../shared/http/fields.js";
+import { isoDate, positiveId, positiveQuantity, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
 import {
@@ -15,14 +15,6 @@ import {
 
 const requestParams = z.object({ pmrId: positiveId });
 const statusBody = z.strictObject({ status: z.enum(REQUEST_STATUS_CHANGES) });
-
-/** NUMERIC(18,3): more than zero, at most three decimals. */
-const quantity = z
-  .number({ error: "Quantity must be a number." })
-  .finite()
-  .gt(0, "Must be more than 0.")
-  .max(999_999_999_999_999, "Is too large.")
-  .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, "Use at most 3 decimal places.");
 
 /**
  * The shape `validateProjectMaterialRequestInput` sends. `date` is accepted and ignored: the
@@ -40,7 +32,7 @@ const createBody = z.strictObject({
     .nullish()
     .transform((v) => v || null),
   items: z
-    .array(z.strictObject({ materialCode: requiredText("Material code", 50), quantity }))
+    .array(z.strictObject({ materialCode: requiredText("Material code", 50), quantity: positiveQuantity }))
     .min(1, "Add at least one material.")
     .max(100, "Add at most 100 materials.")
     .refine((items) => new Set(items.map((i) => i.materialCode)).size === items.length, "Each material can appear only once."),

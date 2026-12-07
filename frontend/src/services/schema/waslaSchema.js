@@ -1,5 +1,6 @@
 // This module defines the authoritative 29-table SQL schema catalog and field validators.
 import { localIsoDate } from "../../utils/dateFormat.js";
+import { SUPPLIER_ORDER_STATUSES } from "./offerStatus.js";
 
 export const ACCOUNT_STATUSES = Object.freeze(["Active", "Inactive", "Pending"]);
 
@@ -520,19 +521,43 @@ export function validateCompanyMaterialRequestInput(input) {
   return { warehouseId, adminId, issueDate, closingDate, items };
 }
 
-export function validateSupplierOfferInput(input) {
-  const supplierId = requirePositiveId(input?.supplierId, "Supplier");
-  const companyMaterialRequestId = requirePositiveId(input?.companyMaterialRequestId, "Company material request");
-  const validityDaysRaw = Number(input?.validityDays);
-  if (!Number.isInteger(validityDaysRaw) || validityDaysRaw < 0) {
-    throw Error("Offer validity days must be a whole number of 0 or greater.");
+function requireOfferValidityDays(value) {
+  const days = Number(value);
+  if (value === "" || value == null || !Number.isInteger(days) || days < 0 || days > 365) {
+    throw Error("Offer validity days must be a whole number from 0 to 365.");
   }
-  const items = requireUniqueMaterialLines(input?.items, "supplier offer", (materialCode, line) => ({
+  return days;
+}
+
+function requireOfferLines(items) {
+  return requireUniqueMaterialLines(items, "supplier offer", (materialCode, line) => ({
     materialCode,
     qty: requirePositiveNumber(line?.qty, `Offer quantity for ${materialCode}`),
     unitPrice: requireNonNegativeNumber(line?.unitPrice, `Unit price for ${materialCode}`),
   }));
-  return { supplierId, companyMaterialRequestId, validityDays: validityDaysRaw, items };
+}
+
+export function validateSupplierOfferInput(input) {
+  const supplierId = requirePositiveId(input?.supplierId, "Supplier");
+  const companyMaterialRequestId = requirePositiveId(input?.companyMaterialRequestId, "Company material request");
+  return { supplierId, companyMaterialRequestId, validityDays: requireOfferValidityDays(input?.validityDays), items: requireOfferLines(input?.items) };
+}
+
+/** A supplier edits their Submitted offer: the validity and/or all of its lines (which replace the old ones). */
+export function validateSupplierOfferChangeInput(input) {
+  const changes = {};
+  if (input?.validityDays !== undefined) changes.validityDays = requireOfferValidityDays(input.validityDays);
+  if (input?.items !== undefined) changes.items = requireOfferLines(input.items);
+  if (!Object.keys(changes).length) throw Error("Nothing to change on this offer.");
+  return changes;
+}
+
+/** A supplier moves their purchase order one step on, with optional delivery notes (expected date, carrier, tracking). */
+export function validateOrderStatusInput(input) {
+  const status = requireNonEmptyString(input?.status, "Order status", 50);
+  if (!SUPPLIER_ORDER_STATUSES.includes(status)) throw Error("Choose Confirmed, Shipped or Delivered.");
+  const deliveryNotes = optionalString(input?.deliveryNotes, "Delivery notes", 2000);
+  return deliveryNotes ? { status, deliveryNotes } : { status };
 }
 
 export function validateMaterialTransferInput(input) {

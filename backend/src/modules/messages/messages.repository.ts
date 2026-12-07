@@ -244,7 +244,8 @@ function arrange(me: number, groups: [Person[], UserRole][]): MessageContact[] {
  *   and workers on the projects they lead or tasks they supervise.
  * - Worker: Active Administrators, their supervisor, their project's leader and the workers on the
  *   same project — never clients.
- * Administrators may message any Active account; other roles have no contact list yet.
+ * - Supplier: every Active Administrator, nobody else.
+ * Administrators may message any Active account.
  */
 export async function listContacts(db: Database, viewer: AuthState): Promise<MessageContact[]> {
   switch (viewer.role) {
@@ -268,6 +269,11 @@ export async function listContacts(db: Database, viewer: AuthState): Promise<Mes
       return engineerContacts(db, viewer.userId);
     case "Worker":
       return workerContacts(db, viewer.userId);
+    case "Supplier": {
+      // WASLA management only: never clients, engineers, workers or other suppliers.
+      const admins = await activeAdministrators(db);
+      return admins.map((row) => ({ ...row, role: "Administrator" as const }));
+    }
     default:
       return [];
   }

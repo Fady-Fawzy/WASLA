@@ -101,6 +101,79 @@ test("supplier messaging requires Msubject and complaints validate required fiel
   assert.equal(supplierView(cmpState, ATLAS).complaints[0].status, "Open");
 });
 
+test("offers say whether they are purchase orders and what the supplier can still do with them", () => {
+  const state = createSupplierDemo();
+  const atlas = supplierView(state, ATLAS);
+  const nile = supplierView(state, NILE);
+  const submitted = atlas.offers.find((o) => o.id === 41);
+  assert.deepEqual([submitted.isOrder, submitted.canEdit, submitted.canWithdraw, submitted.nextStep], [false, true, true, null]);
+  const order = nile.offers.find((o) => o.id === 42);
+  assert.deepEqual([order.isOrder, order.canEdit, order.canWithdraw, order.nextStep.status], [true, false, false, "Confirmed"]);
+  // A request holding a Submitted offer of yours is edited, not bid on twice.
+  assert.equal(atlas.companyRequests.find((r) => r.id === 36).activeOfferId, 41);
+  assert.equal(atlas.companyRequests.find((r) => r.id === 37).activeOfferId, null);
+  assert.equal(nile.companyRequests.find((r) => r.id === 36).activeOfferId, null);
+  assert.ok(nile.activityItems.some((item) => item.kind === "orders" && item.recordId === 42));
+});
+
+test("a supplier edits or withdraws only their own Submitted offer, and bids once per request", () => {
+  const state = createSupplierDemo();
+  const sameRequest = { companyMaterialRequestId: 36, validityDays: 5, items: [{ materialCode: "ST-016", qty: 1, unitPrice: 100 }] };
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "submitOffer", values: sameRequest }), /already have a submitted offer/);
+
+  const edited = updateSupplierDemo(state, ATLAS, { action: "updateOffer", id: 41, values: { validityDays: 21, items: [{ materialCode: "ST-016", qty: 12, unitPrice: 40000 }] } });
+  const offer = supplierView(edited, ATLAS).offers.find((o) => o.id === 41);
+  assert.equal(offer.validityDays, 21);
+  assert.equal(offer.totalAmount, 12 * 40000);
+  assert.equal(offer.status, "Submitted");
+  const onlyValidity = updateSupplierDemo(edited, ATLAS, { action: "updateOffer", id: 41, values: { validityDays: 3 } });
+  assert.equal(supplierView(onlyValidity, ATLAS).offers.find((o) => o.id === 41).items.length, 1);
+
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "updateOffer", id: 41, values: {} }), /Nothing to change/);
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "updateOffer", id: 41, values: { items: [{ materialCode: "CM-042", qty: 1, unitPrice: 1 }] } }), /not requested/);
+  assert.throws(() => updateSupplierDemo(state, NILE, { action: "updateOffer", id: 41, values: { validityDays: 3 } }), /no supplier offer/);
+  assert.throws(() => updateSupplierDemo(state, NILE, { action: "withdrawOffer", id: 41 }), /no supplier offer/);
+  assert.throws(() => updateSupplierDemo(state, NILE, { action: "withdrawOffer", id: 42 }), /Only Submitted offers/);
+
+  const withdrawn = updateSupplierDemo(state, ATLAS, { action: "withdrawOffer", id: 41 });
+  const gone = supplierView(withdrawn, ATLAS).offers.find((o) => o.id === 41);
+  assert.deepEqual([gone.status, gone.canEdit, gone.canWithdraw], ["Withdrawn", false, false]);
+  assert.throws(() => updateSupplierDemo(withdrawn, ATLAS, { action: "withdrawOffer", id: 41 }), /Only Submitted offers/);
+  assert.throws(() => updateSupplierDemo(withdrawn, ATLAS, { action: "updateOffer", id: 41, values: { validityDays: 3 } }), /Only Submitted offers/);
+  // After a withdrawal the supplier may bid on that request again.
+  assert.ok(supplierView(updateSupplierDemo(withdrawn, ATLAS, { action: "submitOffer", values: sameRequest }), ATLAS).offers.some((o) => o.status === "Submitted" && o.companyMaterialRequestId === 36));
+});
+
+test("a purchase order moves Accepted, Confirmed, Shipped, Delivered one step at a time and tells the administrators", () => {
+  let state = createSupplierDemo();
+  const step = (status, deliveryNotes) => (state = updateSupplierDemo(state, NILE, { action: "updateOrderStatus", id: 42, values: { status, deliveryNotes } }));
+  const order = () => supplierView(state, NILE).offers.find((o) => o.id === 42);
+
+  assert.throws(() => step("Shipped"), /cannot be set to Shipped/);
+  assert.throws(() => step("Delivered"), /cannot be set to Delivered/);
+  assert.throws(() => step("Accepted"), /Confirmed, Shipped or Delivered/);
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "updateOrderStatus", id: 42, values: { status: "Confirmed" } }), /no supplier offer/);
+  assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "updateOrderStatus", id: 41, values: { status: "Confirmed" } }), /cannot be set/);
+
+  step("Confirmed");
+  assert.deepEqual([order().status, order().nextStep.label], ["Confirmed", "Mark shipped"]);
+  assert.throws(() => step("Confirmed"), /cannot be set to Confirmed/);
+  step("Shipped", "  Truck arrives Friday, carrier DHL  ");
+  assert.equal(order().nextStep.label, "Mark delivered");
+  step("Delivered");
+  assert.deepEqual([order().status, order().nextStep, order().isOrder], ["Delivered", null, true]);
+  assert.throws(() => step("Delivered"), /cannot be set to Delivered/);
+
+  // Every step is a message from the supplier to the Super Admin (the preview has no Material Admin), notes included.
+  const sent = state.messages.filter((m) => m.senderId === NILE && m.subject.startsWith("Order SO-42"));
+  assert.deepEqual(sent.map((m) => m.subject), ["Order SO-42 — Confirmed", "Order SO-42 — Shipped", "Order SO-42 — Delivered"]);
+  assert.ok(sent.every((m) => m.recipientId === 1));
+  assert.match(sent[1].body, /Truck arrives Friday, carrier DHL/);
+  assert.ok(!/Delivery notes/.test(sent[0].body));
+  // The paid order still shows its payments, and the supplier can still verify them.
+  assert.deepEqual(supplierView(state, NILE).payments.map((p) => p.supplierOfferId), [42]);
+});
+
 test("supplierDemoEnabled strictly fails closed in production", () => {
   assert.equal(supplierDemoEnabled({ DEV: true, PROD: false }), true);
   assert.equal(supplierDemoEnabled({ DEV: false, PROD: true, VITE_DEMO_SUPPLIER_SWITCHER: "true" }), false);

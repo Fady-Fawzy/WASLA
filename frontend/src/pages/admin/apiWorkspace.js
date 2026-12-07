@@ -3,6 +3,7 @@
 // display references ("PR-01"), names instead of IDs, and payments/complaints/pending accounts as
 // review records.
 import { deriveDisplayRef } from "../../services/api/mappers.js";
+import { isAwardedOffer } from "../../services/schema/offerStatus.js";
 import { localIsoDate } from "../../utils/dateFormat.js";
 import { adminAccess, adminTypeForTitle, setMaterialCatalog } from "./operations.js";
 
@@ -399,7 +400,7 @@ export function buildAdminWorkspace(data, me) {
         request.issueDate,
         waiting ? "Pending" : request.status === "Open" ? "No open offers" : request.status,
         { Request: request.id, Warehouse: request.warehouse, "Closing date": request.closingDate ?? "—" },
-        { offer: rows.find((o) => o.status === "Accepted")?.id },
+        { offer: rows.find((o) => isAwardedOffer(o.status))?.id },
       ),
     );
   }

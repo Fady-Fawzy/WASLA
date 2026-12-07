@@ -2,10 +2,12 @@
 import { procurementView } from "../../services/demoWorkspace.js";
 import { day } from "./demoData.js";
 import { material } from "./operations.js";
+import { AWARDED_OFFER_STATUSES } from "../../services/schema/offerStatus.js";
 import { formatQty } from "./projectStockModel.js";
 
 const PENDING_STATUSES = new Set(["Pending", "Submitted"]);
-const ACCEPTED_STATUSES = new Set(["Accepted", "Selected"]);
+// "Awarded" offers: Accepted, and the order steps after it (Confirmed, Shipped, Delivered); "Selected" is the preview's word for Accepted.
+const ACCEPTED_STATUSES = new Set([...AWARDED_OFFER_STATUSES, "Selected"]);
 
 function resolveMaterial(db, code) {
   return db?.materials?.find((m) => m.code === code) ?? material(code) ?? null;
@@ -23,7 +25,7 @@ function safeFinite(value) {
 
 function lowestActiveValue(list) {
   if (!list.length) return null;
-  const eligible = list.filter((o) => !o.isExpired && o.status !== "Rejected");
+  const eligible = list.filter((o) => !o.isExpired && o.status !== "Rejected" && o.status !== "Withdrawn");
   const pool = eligible.length ? eligible : list;
   return Math.min(...pool.map((o) => o.totalValue));
 }
@@ -276,7 +278,7 @@ export function filterAndSortOfferGroups(
           ? group.offers
           : group.offers.filter((o) => {
               if (status === "Awaiting review") return o.isPending;
-              if (status === "Accepted / Selected") return o.isAccepted;
+              if (status === "Awarded") return o.isAccepted;
               return o.status === status;
             });
 

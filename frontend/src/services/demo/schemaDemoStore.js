@@ -1,6 +1,8 @@
 // This development-only store validates and executes local schema-aligned preview commands.
+import { localIsoDate } from "../../utils/dateFormat.js";
 import { isDevPreviewEnabled } from "../demoConfig.js";
 import { createSchemaSeed } from "./schemaSeed.js";
+import { ORDER_NEXT_STEP } from "../schema/offerStatus.js";
 import {
   assertAccountStatus,
   assertRoleSubtype,
@@ -32,6 +34,22 @@ function deepFreeze(value) {
     deepFreeze(item);
   }
   return value;
+}
+
+/** The supplier's own offer, which must still be Submitted. */
+function ownSubmittedOffer(draft, soId, supplierId, action) {
+  const offer = draft.supplierOffers.find((o) => o.SO_ID === soId && o.Supplier_id === supplierId);
+  if (!offer) throw Error("You have no supplier offer with that ID.");
+  if (offer.SOstatus !== "Submitted") throw Error(`Only Submitted offers can be ${action}; this one is ${offer.SOstatus}.`);
+  return offer;
+}
+
+/** Offers can change only while their request is Open and before its closing date. */
+function assertRequestOpen(draft, cmrId) {
+  const request = draft.companyMaterialRequests.find((r) => r.CMR_ID === cmrId);
+  if (!request || request.CMR_status !== "Open" || (request.CMRclosing_date && request.CMRclosing_date < localIsoDate())) {
+    throw Error("The material request is not open for offers (it is closed or past its closing date).");
+  }
 }
 
 function nextId(rows, key) {
@@ -567,6 +585,15 @@ export function createSchemaDemoStore({ environment } = {}) {
     createSupplierOffer(input) {
       const clean = validateSupplierOfferInput(input);
       return update((draft) => {
+        // The server's rules: an Open request, only its materials, and one Submitted offer per supplier.
+        assertRequestOpen(draft, clean.companyMaterialRequestId);
+        const asked = new Set(draft.companyRequestContainsMaterials.filter((l) => l.Company_material_request_id === clean.companyMaterialRequestId).map((l) => l.Material_code));
+        for (const line of clean.items) {
+          if (!asked.has(line.materialCode)) throw Error(`Material ${line.materialCode} is not requested in CMR-${clean.companyMaterialRequestId}.`);
+        }
+        if (draft.supplierOffers.some((o) => o.Supplier_id === clean.supplierId && o.Company_material_request_id === clean.companyMaterialRequestId && o.SOstatus === "Submitted")) {
+          throw Error("You already have a submitted offer on this request. Edit or withdraw it instead.");
+        }
         const soId = nextId(draft.supplierOffers, "SO_ID");
         draft.supplierOffers.unshift({
           SO_ID: soId,
@@ -597,6 +624,47 @@ export function createSchemaDemoStore({ environment } = {}) {
         offer.SOstatus = status;
         return draft;
       });
+    },
+    /** Preview of PATCH /supplier-offers/:soId: the supplier edits their own Submitted offer while the request is open. */
+    updateSupplierOffer(soId, supplierId, changes) {
+      return update((draft) => {
+        const offer = ownSubmittedOffer(draft, soId, supplierId, "edited");
+        assertRequestOpen(draft, offer.Company_material_request_id);
+        if (changes.validityDays !== undefined) offer.SOvalidity_days = changes.validityDays;
+        if (changes.items) {
+          const asked = new Set(draft.companyRequestContainsMaterials.filter((l) => l.Company_material_request_id === offer.Company_material_request_id).map((l) => l.Material_code));
+          for (const line of changes.items) {
+            if (!asked.has(line.materialCode)) throw Error(`Material ${line.materialCode} is not requested in CMR-${offer.Company_material_request_id}.`);
+          }
+          draft.offerContainsMaterials = draft.offerContainsMaterials.filter((l) => l.Supplier_offer_id !== soId);
+          for (const line of changes.items) {
+            draft.offerContainsMaterials.push({ Supplier_offer_id: soId, Material_code: line.materialCode, Qty: line.qty, Unit_Price: line.unitPrice });
+          }
+        }
+        return draft;
+      });
+    },
+    /** Preview of POST /supplier-offers/:soId/withdraw: the supplier takes back a Submitted offer. */
+    withdrawSupplierOffer(soId, supplierId) {
+      return update((draft) => {
+        ownSubmittedOffer(draft, soId, supplierId, "withdrawn").SOstatus = "Withdrawn";
+        return draft;
+      });
+    },
+    /** Preview of PATCH /supplier-offers/:soId/order-status: Accepted -> Confirmed -> Shipped -> Delivered, with notes sent to the administrators. */
+    updateSupplierOrderStatus(soId, supplierId, { status, deliveryNotes }) {
+      const next = update((draft) => {
+        const offer = draft.supplierOffers.find((o) => o.SO_ID === soId && o.Supplier_id === supplierId);
+        if (!offer) throw Error("You have no supplier offer with that ID.");
+        const from = Object.entries(ORDER_NEXT_STEP).find(([, step]) => step.status === status)?.[0];
+        if (!from || offer.SOstatus !== from) throw Error(`This order is ${offer.SOstatus}; it cannot be set to ${status}.`);
+        offer.SOstatus = status;
+        return draft;
+      });
+      const admins = state.administrators.filter((row) => ["Super Admin", "Material Admin"].includes(row.Atitle)).map((row) => row.User_ID);
+      const body = [`Order SO-${soId} was set to ${status}.`, deliveryNotes && `Delivery notes: ${deliveryNotes}`].filter(Boolean).join("\n\n");
+      admins.forEach((recipientId) => this.sendMessage({ subject: `Order SO-${soId} - ${status}`, body, senderId: supplierId, recipientId }));
+      return next;
     },
     createMaterialTransfer(input) {
       const clean = validateMaterialTransferInput(input);
