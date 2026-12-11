@@ -114,8 +114,8 @@
   will-change: transform, opacity;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body)::backdrop {
-  /* A plain scrim: a blurred backdrop is re-rendered on every frame while it fades, which made closing stutter. */
-  background: rgb(23 29 32 / 34%);
+  background: rgb(37 45 48 / 24%);
+  backdrop-filter: blur(4px);
 }
 @media (min-width: 651px) {
   :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) {

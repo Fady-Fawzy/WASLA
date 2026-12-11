@@ -1054,7 +1054,8 @@ html[data-theme="dark"] .ad-nav-section[data-open="true"] {
   }
 }
 .ad-app dialog::backdrop {
-  background: rgb(23 29 32 / 30%);
+  background: rgb(37 45 48 / 18%);
+  backdrop-filter: blur(3px);
 }
 .ad-drawer {
   margin: 0;
