@@ -1,6 +1,7 @@
 // This local service connects workspace screens to demo data and commands.
 import { initialData, clients, staff, materials, suppliers, warehouse, day } from "../pages/admin/demoData.js";
 import { applyAction, can, profiles } from "../pages/admin/operations.js";
+import { decidePreviewSuggestion, refreshPreviewRequests } from "../pages/admin/movementPreview.js";
 import { clientAccounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
 import { createEngineerDemo, engineerAccounts, materialsCatalog } from "../pages/engineer/demoData.js";
@@ -32,7 +33,18 @@ export function executeDemoCommand(role, state, actor, command) {
   if (role !== "admin") throw Error("This workspace is not implemented.");
   const { id, action, text, subject, offer, status } = command;
   if (action === "setAccountStatus") return applyAction(state, actor, id, "Set account status", status);
-  if (!["readMessage", "sendMessage"].includes(action)) return applyAction(state, actor, id, action, offer);
+  if (action === "decideSuggestion") {
+    // Suggested material movements are for the admins who handle inventory only.
+    if (!can(actor, "Inventory")) throw Error("Material movements are unavailable for your current permissions.");
+    return decidePreviewSuggestion(state, actor, command);
+  }
+  if (!["readMessage", "sendMessage"].includes(action)) {
+    const next = applyAction(state, actor, id, action, offer);
+    // Completing a transfer re-derives the destination's request statuses, as the server does.
+    const completed = action === "Complete transfer" ? next.records.find((r) => r.id === id) : null;
+    const destination = completed && next.projects.find((p) => p.id === completed.to)?.numericId;
+    return destination == null ? next : { ...next, requests: refreshPreviewRequests(next, [destination]) };
+  }
   const message = state.messages.find(row => row.id === id);
   if (!can(actor, "Communication") || !message || ![message.from, message.to].includes(actor.name))
     throw Error("This conversation is unavailable for your current permissions.");
@@ -111,7 +123,6 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
     });
     engineer.stocks.forEach(row => check(materialsCatalog.some(m => m.code === row.materialCode) && engineer.projects.some(p => p.id === row.projectId), "engineer PR-" + row.projectId + ": stock"));
     engineer.materialRequests.forEach(row => check(engineer.projects.some(p => p.id === row.projectId) && row.items.every(i => materialsCatalog.some(m => m.code === i.materialCode)), "engineer PMR-" + row.id + ": material request"));
-    engineer.incomingTransfers.forEach(row => check(row.destinationProjectId == null || engineer.projects.some(p => p.id === row.destinationProjectId), "engineer MT-" + row.id + ": transfer"));
     engineer.inspections.forEach(row => check(engineerIds.includes(row.condEngineerId) && row.projectId != null && engineer.projects.some(p => p.id === row.projectId), "engineer SI-" + row.id + ": inspection"));
     engineer.messages.forEach(m => check(validUsers.has(m.senderId) && validUsers.has(m.recipientId) && Boolean(m.subject?.trim()), "engineer MSG-" + m.id + ": message"));
   }

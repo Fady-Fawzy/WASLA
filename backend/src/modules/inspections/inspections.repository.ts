@@ -44,9 +44,13 @@ const UPDATE_FROM: Record<(typeof INSPECTION_UPDATE_STATUSES)[number], string[]>
 /**
  * SiteInspectionDto (ENG-006). `workRequestIds` comes from WorkRequestSiteInspection. A booking a
  * Client made and no administrator has confirmed yet has no engineer, assignment date, project or
- * cost, so those fields (and `condEngineerName`) can be null.
+ * cost, so those fields (and `condEngineerName`) can be null. `siteAddress` is the first linked work
+ * request's site address: a visit booked before any project exists has no project location, so this
+ * is where the engineer goes (null when the inspection has no work request).
  */
-function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds: number[], condEngineerName: string | null) {
+type WorkRequestLink = { id: number; siteAddress: string };
+
+function toInspectionDto(row: typeof siteInspection.$inferSelect, links: WorkRequestLink[], condEngineerName: string | null) {
   return {
     id: row.SI_ID,
     date: toIso(row.SIdate),
@@ -58,7 +62,8 @@ function toInspectionDto(row: typeof siteInspection.$inferSelect, workRequestIds
     condEngineerName,
     assignmentDate: row.Assignment_date,
     projectId: row.P_ID,
-    workRequestIds,
+    workRequestIds: links.map((l) => l.id),
+    siteAddress: links[0]?.siteAddress ?? null,
   };
 }
 
@@ -119,17 +124,11 @@ export async function listInspections(db: Database, filter: InspectionListFilter
 
   // One query for every work-request link on this page (no N+1).
   const links = rows.length
-    ? await db
-        .select()
-        .from(workRequestSiteInspection)
-        .where(inArray(workRequestSiteInspection.SI_ID, rows.map((r) => r.inspection.SI_ID)))
-        .orderBy(workRequestSiteInspection.WR_ID)
+    ? await linksOf(db, inArray(workRequestSiteInspection.SI_ID, rows.map((r) => r.inspection.SI_ID)))
     : [];
-  const linksBySi = groupBy(links, (link) => link.SI_ID);
+  const linksBySi = groupBy(links, (link) => link.siId);
 
-  const items = rows.map((row) =>
-    toInspectionDto(row.inspection, (linksBySi.get(row.inspection.SI_ID) ?? []).map((l) => l.WR_ID), row.condEngineerName),
-  );
+  const items = rows.map((row) => toInspectionDto(row.inspection, linksBySi.get(row.inspection.SI_ID) ?? [], row.condEngineerName));
   return toPage(items, total, filter);
 }
 
@@ -158,7 +157,11 @@ export async function createInspection(db: Database, input: NewInspection) {
     const conductorName = await assertActiveConductor(tx, input.condEngineerId);
 
     const foundRequests = input.workRequestIds.length
-      ? await tx.select({ id: workRequest.WR_ID }).from(workRequest).where(inArray(workRequest.WR_ID, input.workRequestIds))
+      ? await tx
+          .select({ id: workRequest.WR_ID, siteAddress: workRequest.WRsite_address })
+          .from(workRequest)
+          .where(inArray(workRequest.WR_ID, input.workRequestIds))
+          .orderBy(workRequest.WR_ID)
       : [];
     const missing = input.workRequestIds.filter((id) => !foundRequests.some((wr) => wr.id === id));
     if (missing.length) {
@@ -183,7 +186,7 @@ export async function createInspection(db: Database, input: NewInspection) {
         .insert(workRequestSiteInspection)
         .values(input.workRequestIds.map((WR_ID) => ({ SI_ID: created!.SI_ID, WR_ID })));
     }
-    return toInspectionDto(created!, [...input.workRequestIds].sort((a, b) => a - b), conductorName);
+    return toInspectionDto(created!, foundRequests, conductorName);
   });
 }
 
@@ -202,6 +205,16 @@ async function assertActiveConductor(tx: DbTx, engineerId: number): Promise<stri
   return conductor.name;
 }
 
+/** Work-request links with each request's site address, in WR_ID order. */
+function linksOf(db: Database | DbTx, where: SQL) {
+  return db
+    .select({ siId: workRequestSiteInspection.SI_ID, id: workRequestSiteInspection.WR_ID, siteAddress: workRequest.WRsite_address })
+    .from(workRequestSiteInspection)
+    .innerJoin(workRequest, eq(workRequest.WR_ID, workRequestSiteInspection.WR_ID))
+    .where(where)
+    .orderBy(workRequestSiteInspection.WR_ID);
+}
+
 /** One inspection as a DTO: its work-request links and the conducting engineer's name (null when unassigned). */
 async function loadInspection(tx: DbTx, siId: number) {
   const [row] = await tx
@@ -209,8 +222,8 @@ async function loadInspection(tx: DbTx, siId: number) {
     .from(siteInspection)
     .leftJoin(userAccount, eq(userAccount.User_ID, siteInspection.Cond_Engineer_ID))
     .where(eq(siteInspection.SI_ID, siId));
-  const links = await tx.select().from(workRequestSiteInspection).where(eq(workRequestSiteInspection.SI_ID, siId)).orderBy(workRequestSiteInspection.WR_ID);
-  return toInspectionDto(row!.inspection, links.map((l) => l.WR_ID), row!.condEngineerName);
+  const links = await linksOf(tx, eq(workRequestSiteInspection.SI_ID, siId));
+  return toInspectionDto(row!.inspection, links, row!.condEngineerName);
 }
 
 /** An inspection linked to one of this Client's work requests (a subquery for scoping a write). */

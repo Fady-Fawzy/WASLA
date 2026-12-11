@@ -7,14 +7,14 @@ import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
 import {
   PMR_PRIORITIES,
-  REQUEST_STATUS_CHANGES,
-  changeProjectMaterialRequestStatus,
   createProjectMaterialRequest,
   listProjectMaterialRequests,
+  rejectProjectMaterialRequest,
 } from "./project-material-requests.repository.js";
 
 const requestParams = z.object({ pmrId: positiveId });
-const statusBody = z.strictObject({ status: z.enum(REQUEST_STATUS_CHANGES) });
+/** Approved and Fulfilled follow the material that arrives; an administrator can only reject. */
+const statusBody = z.strictObject({ status: z.enum(["Rejected"], { error: "Only Rejected can be set by hand." }) });
 
 /**
  * The shape `validateProjectMaterialRequestInput` sends. `date` is accepted and ignored: the
@@ -54,8 +54,7 @@ export function createProjectMaterialRequestsRouter({ getDb }: { getDb: () => Da
 
   router.patch("/:pmrId/status", requireRole("Administrator"), requireAdminType("material"), validateRequest({ params: requestParams, body: statusBody }), async (req, res) => {
     const { pmrId } = res.locals.validated!.params as z.output<typeof requestParams>;
-    const { status } = req.body as z.output<typeof statusBody>;
-    res.status(200).json(await changeProjectMaterialRequestStatus(getDb(), pmrId, status));
+    res.status(200).json(await rejectProjectMaterialRequest(getDb(), pmrId));
   });
 
   router.post("/", requireRole("Engineer"), validateRequest({ body: createBody }), async (req, res) => {

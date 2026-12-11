@@ -6,7 +6,7 @@ import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, S
 import { addDays } from "../../services/api/mappers";
 import { AWARDED_OFFER_STATUSES } from "../../services/schema/offerStatus";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
-import { formatDate, localIsoDate } from "../../utils/dateFormat";
+import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 
 const dateOf = (value) => formatDate(value);
@@ -75,7 +75,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
       quantityInputs.current.get(lines[0]?.materialCode)?.focus();
       return;
     }
-    const base = editing ? String(editing.submissionDate).slice(0, 10) : localIsoDate();
+    const base = editing ? toIsoDatePart(editing.submissionDate) : localIsoDate();
     const validUntil = addDays(base, Number(validityDays));
     if (!validUntil) { setError("Enter a validity period with a valid end date."); return; }
     const values = { validityDays: Number(validityDays), items };

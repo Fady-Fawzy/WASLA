@@ -1,6 +1,7 @@
 // Pure grouping and filtering helpers for the Engineer portal's Site Stock view.
 import { engineerPolicy } from "./engineerState.js";
 import { formatQty, stockHealthOf } from "../admin/projectStockModel.js";
+import { deriveDisplayRef } from "../../services/api/mappers.js";
 
 function materialMeta(materials, code) {
   return (materials ?? []).find((m) => m.code === code) ?? null;
@@ -18,7 +19,7 @@ export function buildEngineerSiteStockGroups({ stocks = [], assignedProjects = [
     const pid = row.projectId;
     if (!grouped.has(pid)) {
       const project = projectMap.get(pid) ?? null;
-      const ref = project?.displayRef || `PR-${pid}`;
+      const ref = project?.displayRef || deriveDisplayRef("PR", pid);
       grouped.set(pid, {
         projectId: pid,
         ref,

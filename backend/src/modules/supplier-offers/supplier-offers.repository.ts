@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database, DbTx } from "../../config/database.js";
-import { administrator, companyMaterialRequest, companyRequestContainsMaterial, offerContainsMaterial, supplierOffer, userAccount } from "../../db/index.js";
+import { administrator, companyMaterialRequest, companyRequestContainsMaterial, offerContainsMaterial, supplierOffer, userAccount, warehouseMaterial } from "../../db/index.js";
 import { ADMIN_TITLES, type AuthState } from "../../middleware/authenticate.js";
 import { ORDER_STATUS_STEPS, type OrderStatusStep } from "../../shared/constants/domain.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
@@ -304,6 +304,24 @@ export async function updateOrderStatus(db: Database, actor: AuthState, soId: nu
     }
 
     const [updated] = await tx.update(supplierOffer).set({ SOstatus: input.status }).where(eq(supplierOffer.SO_ID, soId)).returning();
+
+    // A delivered order is stock in the receiving warehouse of its company request: add every offer line
+    // to it in this transaction, so the inventory and the suggested movements see the delivery at once.
+    if (input.status === "Delivered") {
+      const [request] = await tx
+        .select({ warehouseId: companyMaterialRequest.Warehouse_id })
+        .from(companyMaterialRequest)
+        .where(eq(companyMaterialRequest.CMR_ID, offer.Company_material_request_id));
+      for (const line of await offerLines(tx, soId)) {
+        await tx
+          .insert(warehouseMaterial)
+          .values({ Warehouse_id: request!.warehouseId, Material_code: line.Material_code, Available_Quantity: line.Qty })
+          .onConflictDoUpdate({
+            target: [warehouseMaterial.Warehouse_id, warehouseMaterial.Material_code],
+            set: { Available_Quantity: sql`${warehouseMaterial.Available_Quantity} + ${line.Qty}` },
+          });
+      }
+    }
 
     const admins = await tx
       .select({ id: administrator.User_ID })

@@ -142,6 +142,7 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
         assignmentDate: "2026-03-01",
         projectId: ids.projects[0],
         workRequestIds: [ids.workRequest],
+        siteAddress: "a",
       });
       const linked = await admin.get(`/api/v1/inspections?workRequestId=${ids.workRequest}`);
       expect(linked.body.items.map((i: { id: number }) => i.id)).toContain(res.body.id);

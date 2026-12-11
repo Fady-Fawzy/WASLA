@@ -127,8 +127,10 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
       assignmentDate: "2026-01-20",
       projectId: ids.projects[0],
       workRequestIds: [ids.workRequest],
+      siteAddress: "a",
     });
     expect(res.body.items[1].workRequestIds).toEqual([]);
+    expect(res.body.items[1].siteAddress).toBeNull();
 
     const linked = await admin.get(`/api/v1/inspections?workRequestId=${ids.workRequest}`);
     expect(linked.body.items.map((i: { id: number }) => i.id)).toEqual([ids.inspection]);

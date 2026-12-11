@@ -1,36 +1,17 @@
 import { and, desc, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
-import type { Database } from "../../config/database.js";
+import type { Database, DbTx } from "../../config/database.js";
 import { material, materialTransfer, project, projectStock, transferredMaterials, transferringDetails, warehouse, warehouseMaterial } from "../../db/index.js";
-import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
-import { groupBy, toIso, toNumber } from "../../shared/utils/dto.js";
-import { ledProjectIds } from "../projects/projects.repository.js";
+import { groupBy } from "../../shared/utils/dto.js";
+import { assertSourceCanGive, lockMaterialCodes, refreshProjectRequests } from "../material-movement/movement.service.js";
+import { lockProjectShared } from "../projects/projects.repository.js";
+import { TYPE_ENDS, insertTransfer, loadTransfer, toTransferDto, type NewTransfer } from "./transfer-records.js";
 
 export interface MaterialTransferFilter extends PageFilter {
   projectId?: number;
   warehouseId?: number;
   status?: string;
-}
-
-type Details = typeof transferringDetails.$inferSelect;
-type MovedLine = typeof transferredMaterials.$inferSelect;
-
-/** MaterialTransferDto (ENG-012): where the material moves (details) and what moves (items). */
-function toTransferDto(row: typeof materialTransfer.$inferSelect, details: Details | undefined, lines: MovedLine[]) {
-  return {
-    id: row.MT_ID,
-    date: toIso(row.MTdate),
-    status: row.MTstatus,
-    type: row.MTtype,
-    adminId: row.Admin_id,
-    details: {
-      sourceProjectId: details?.Source_project ?? null,
-      destinationProjectId: details?.Destination_project ?? null,
-      involvedWarehouseId: details?.Involved_warehouse_id ?? null,
-    },
-    items: lines.map((line) => ({ materialCode: line.Material_code, quantity: toNumber(line.Quantity) })),
-  };
 }
 
 /** Transfers whose details match `condition`. */
@@ -43,26 +24,11 @@ const detailsWhere = (db: Database, condition: SQL | undefined) =>
   );
 
 /**
- * Administrators see every transfer; Engineers (read-only) those leaving or reaching a project they
- * lead. Any other role sees none (fail closed).
+ * Transfers, newest first, with their details and lines (two extra queries for the page). The route
+ * lets only Administrators in (D5: engineers see request progress, not transfers).
  */
-function transferScope(db: Database, viewer: AuthState): SQL | undefined {
-  switch (viewer.role) {
-    case "Administrator":
-      return undefined;
-    case "Engineer": {
-      const led = ledProjectIds(db, viewer.userId);
-      return detailsWhere(db, or(inArray(transferringDetails.Source_project, led), inArray(transferringDetails.Destination_project, led)));
-    }
-    default:
-      return sql`false`;
-  }
-}
-
-/** Transfers, newest first, with their details and lines (two extra queries for the page). */
-export async function listMaterialTransfers(db: Database, filter: MaterialTransferFilter, viewer: AuthState) {
+export async function listMaterialTransfers(db: Database, filter: MaterialTransferFilter) {
   const where = and(
-    transferScope(db, viewer),
     filter.status ? eq(materialTransfer.MTstatus, filter.status) : undefined,
     filter.projectId
       ? detailsWhere(db, or(eq(transferringDetails.Source_project, filter.projectId), eq(transferringDetails.Destination_project, filter.projectId)))
@@ -98,30 +64,8 @@ export async function listMaterialTransfers(db: Database, filter: MaterialTransf
   return toPage(items, total, filter);
 }
 
-/** Transfer types (BD-02 default): which end is a project and which is a warehouse. */
-export const TRANSFER_TYPES = ["Warehouse to Project", "Project to Project", "Project to Warehouse"] as const;
-export type TransferType = (typeof TRANSFER_TYPES)[number];
-
-export interface NewTransfer {
-  adminId: number;
-  type: TransferType;
-  sourceProjectId: number | null;
-  destinationProjectId: number | null;
-  involvedWarehouseId: number | null;
-  items: { materialCode: string; quantity: number }[];
-}
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-
-/** The ends each type needs; anything else must be left empty. */
-const TYPE_ENDS: Record<TransferType, { source: boolean; destination: boolean; warehouse: boolean }> = {
-  "Warehouse to Project": { source: false, destination: true, warehouse: true },
-  "Project to Project": { source: true, destination: true, warehouse: false },
-  "Project to Warehouse": { source: true, destination: false, warehouse: true },
-};
-
 /** Checks the transfer's ends against its type, then that every project, warehouse and material exists. */
-async function assertTransferEnds(tx: Tx, input: NewTransfer) {
+async function assertTransferEnds(tx: DbTx, input: NewTransfer) {
   const ends = TYPE_ENDS[input.type];
   const problems: Record<string, string[]> = {};
   const check = (field: keyof NewTransfer, needed: boolean, label: string) => {
@@ -152,32 +96,17 @@ async function assertTransferEnds(tx: Tx, input: NewTransfer) {
   }
 }
 
-async function loadTransfer(tx: Tx, mtId: number) {
-  const [row] = await tx.select().from(materialTransfer).where(eq(materialTransfer.MT_ID, mtId));
-  const [details] = await tx.select().from(transferringDetails).where(eq(transferringDetails.Material_transfer_ID, mtId));
-  const lines = await tx.select().from(transferredMaterials).where(eq(transferredMaterials.Material_transfer_ID, mtId)).orderBy(transferredMaterials.Material_code);
-  return toTransferDto(row!, details, lines);
-}
-
-/** ADM-010 (BD-02 default): records a Pending transfer, its ends and its lines in one transaction. */
+/**
+ * ADM-010 (BD-02 default): records a Pending transfer, its ends and its lines in one transaction.
+ * The material locks are taken first, so what the source can still give is checked against every
+ * other transfer being recorded at the same time (409 INSUFFICIENT_STOCK).
+ */
 export async function createMaterialTransfer(db: Database, input: NewTransfer) {
   return db.transaction(async (tx) => {
+    await lockMaterialCodes(tx, input.items.map((i) => i.materialCode));
     await assertTransferEnds(tx, input);
-    const [created] = await tx
-      .insert(materialTransfer)
-      .values({ MTdate: new Date(), MTstatus: "Pending", MTtype: input.type, Admin_id: input.adminId })
-      .returning({ id: materialTransfer.MT_ID });
-    const mtId = created!.id;
-    await tx.insert(transferringDetails).values({
-      Material_transfer_ID: mtId,
-      Source_project: input.sourceProjectId,
-      Destination_project: input.destinationProjectId,
-      Involved_warehouse_id: input.involvedWarehouseId,
-    });
-    await tx.insert(transferredMaterials).values(
-      input.items.map((line) => ({ Material_transfer_ID: mtId, Material_code: line.materialCode, Quantity: line.quantity.toFixed(3) })),
-    );
-    return loadTransfer(tx, mtId);
+    await assertSourceCanGive(tx, { warehouseId: input.involvedWarehouseId, projectId: input.sourceProjectId }, input.items);
+    return insertTransfer(tx, input, "Pending");
   });
 }
 
@@ -188,7 +117,7 @@ export type TransferStatusChange = (typeof TRANSFER_STATUS_CHANGES)[number];
 const FROM_STATUS: Record<TransferStatusChange, string> = { Approved: "Pending", Rejected: "Pending", Completed: "Approved" };
 
 /** Takes `quantity` out of the source; refuses when the source does not hold that much. */
-async function takeFromSource(tx: Tx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
+async function takeFromSource(tx: DbTx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
   if (details.Source_project != null) {
     // Allocated stock not yet consumed is what a project can give away.
     const [taken] = await tx
@@ -220,7 +149,7 @@ async function takeFromSource(tx: Tx, details: typeof transferringDetails.$infer
 }
 
 /** Adds `quantity` to the destination, creating its stock row when it has none. */
-async function addToDestination(tx: Tx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
+async function addToDestination(tx: DbTx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
   if (details.Destination_project != null) {
     await tx
       .insert(projectStock)
@@ -243,7 +172,9 @@ async function addToDestination(tx: Tx, details: typeof transferringDetails.$inf
 /**
  * ADM-011 (BD-03 default): Pending → Approved or Rejected, then Approved → Completed. Completing
  * moves every line from the source to the destination in the same transaction, so the stock moves
- * exactly once; if any line is short, nothing moves and the transfer stays Approved.
+ * exactly once; if any line is short, nothing moves and the transfer stays Approved. Approving and
+ * completing need the destination project In progress (409 TRANSFER_DESTINATION_INACTIVE), and
+ * refresh that project's requests afterwards.
  */
 export async function changeTransferStatus(db: Database, mtId: number, status: TransferStatusChange) {
   return db.transaction(async (tx) => {
@@ -253,8 +184,15 @@ export async function changeTransferStatus(db: Database, mtId: number, status: T
       throw new ConflictError(`A ${current.status} transfer cannot become ${status}.`, "TRANSFER_STATUS_CONFLICT");
     }
 
+    const [details] = await tx.select().from(transferringDetails).where(eq(transferringDetails.Material_transfer_ID, mtId));
+    const destination = details?.Destination_project ?? null;
+    if (status !== "Rejected" && destination !== null) {
+      const found = await lockProjectShared(tx, destination);
+      if (found.Pstatus !== "In progress") {
+        throw new ConflictError(`The destination project is ${found.Pstatus}; only an In progress project can receive material.`, "TRANSFER_DESTINATION_INACTIVE");
+      }
+    }
     if (status === "Completed") {
-      const [details] = await tx.select().from(transferringDetails).where(eq(transferringDetails.Material_transfer_ID, mtId));
       if (!details) throw new ConflictError("This transfer has no source or destination recorded.", "TRANSFER_INCOMPLETE");
       const lines = await tx.select().from(transferredMaterials).where(eq(transferredMaterials.Material_transfer_ID, mtId));
       for (const line of lines) {
@@ -263,6 +201,7 @@ export async function changeTransferStatus(db: Database, mtId: number, status: T
       }
     }
     await tx.update(materialTransfer).set({ MTstatus: status }).where(eq(materialTransfer.MT_ID, mtId));
+    if (status !== "Rejected" && destination !== null) await refreshProjectRequests(tx, [destination]);
     return loadTransfer(tx, mtId);
   });
 }

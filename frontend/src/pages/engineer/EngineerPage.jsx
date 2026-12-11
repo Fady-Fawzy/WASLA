@@ -35,6 +35,7 @@ import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
 import "../../styles/portalShell.css";
 import "./engineer.css";
+import { deriveDisplayRef } from "../../services/api/mappers.js";
 
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
@@ -99,8 +100,7 @@ function searchRows(data) {
     ...data.assignedProjects.map((record) => ["projects", record.id, record.name, record.displayRef]),
     ...data.tasks.map((record) => ["tasks", record.id, record.name, record.displayRef]),
     ...data.inspections.map((record) => ["inspections", record.id, record.description, record.displayRef]),
-    ...data.materialRequests.map((record) => ["materialRequests", record.id, `PR-${record.projectId}`, record.displayRef]),
-    ...data.incomingTransfers.map((record) => ["transfers", record.id, record.type, record.displayRef]),
+    ...data.materialRequests.map((record) => ["materialRequests", record.id, deriveDisplayRef("PR", record.projectId), record.displayRef]),
     ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
   ];
 }
@@ -118,14 +118,14 @@ function EngineerApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
     // Every page, so a long history is never silently cut off at the first one.
     const every = (list, params = {}) => fetchAllPages((page, pageSize) => list({ ...params, mode: "api", signal, page, pageSize }));
-    const [projPage, taskPage, inspPage, matPage, stockPage, pmrPage, trPage, threads, workerPage, engPage, contactPage, complaintPage] = await Promise.all([
+    // Engineers read no transfers (the server keeps them to administrators); each request line carries its own status.
+    const [projPage, taskPage, inspPage, matPage, stockPage, pmrPage, threads, workerPage, engPage, contactPage, complaintPage] = await Promise.all([
       every(projectService.listProjects),
       every(taskService.listTasks),
       every(inspectionService.listInspections),
       every(inventoryService.listMaterials),
       every(inventoryService.listProjectStock),
       every(inventoryService.listProjectMaterialRequests),
-      every(inventoryService.listMaterialTransfers),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
       every(accountService.listAccounts, { role: "Worker", status: "Active" }),
       every(accountService.listAccounts, { role: "Engineer", status: "Active" }),
@@ -152,8 +152,9 @@ function EngineerApiShell({ auth }) {
     }));
     const inspections = inspPage.items.map((i) => ({
       ...i,
-      projectName: projectById.get(i.projectId)?.name ?? (i.projectId == null ? "No project yet" : `PR-${i.projectId}`),
-      location: projectById.get(i.projectId)?.location ?? "—",
+      projectName: projectById.get(i.projectId)?.name ?? (i.projectId == null ? "No project yet" : deriveDisplayRef("PR", i.projectId)),
+      // A visit booked from a work request has no project yet, so it takes place at the request's site.
+      location: projectById.get(i.projectId)?.location ?? i.siteAddress ?? "—",
       conductorName: i.condEngineerName ?? "—",
     }));
     const materialRequests = pmrPage.items;
@@ -184,7 +185,6 @@ function EngineerApiShell({ auth }) {
           unit: matByCode[s.materialCode]?.unitOfMeasure ?? "",
         })),
       materialRequests,
-      incomingTransfers: trPage.items,
       crew,
       // The assignment and task forms read the flat shape (availability and taskId at the top level).
       workers: crew,
@@ -395,7 +395,7 @@ function EngineerShellView({ reloadError, reloading, reload, account: sourceAcco
                 <li key={entry.id}>
                   <div>
                     <OpenLink onClick={() => open(entry.kind, entry.recordId)}>{entry.title}</OpenLink>
-                    <small>{dateText(String(entry.date).slice(0, 10))}</small>
+                    <small>{dateText(entry.date)}</small>
                   </div>
                 </li>
               ))}

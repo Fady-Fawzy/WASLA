@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
 import { localIsoDate } from "../../src/shared/utils/dates.js";
-import { companyMaterialRequest, complaint, message, offerContainsMaterial, supplier, supplierOffer, userAccount } from "../../src/db/index.js";
+import { companyMaterialRequest, complaint, message, offerContainsMaterial, supplier, supplierOffer, userAccount, warehouseMaterial } from "../../src/db/index.js";
 import { ORIGIN, account, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
 /**
@@ -187,6 +187,23 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
       expect(new Set(sent.map((m) => m.Recipient_ID))).toEqual(new Set([ids.admin, ids.materialAdmin]));
       const shippedMessage = sent.find((m) => m.Msubject === `Order SO-${ids.offer} — Shipped`);
       expect(shippedMessage?.Mbody).toContain("carrier DHL #123");
+    });
+
+    it("adds a delivered order's lines to the receiving warehouse of its request, and only on delivery", async () => {
+      const [request] = await db.select().from(companyMaterialRequest).where(eq(companyMaterialRequest.CMR_ID, ids.cmr));
+      const stockOf = async (code: string) => {
+        const rows = await db.select().from(warehouseMaterial).where(eq(warehouseMaterial.Warehouse_id, request!.Warehouse_id));
+        return Number(rows.find((r) => r.Material_code === code)?.Available_Quantity ?? 0);
+      };
+      const before = { steel: await stockOf("ST-016"), cement: await stockOf("CM-042") };
+      await accept();
+      const sup = await as("supplier@wasla.test");
+      await step(sup, "Confirmed");
+      await step(sup, "Shipped");
+      expect({ steel: await stockOf("ST-016"), cement: await stockOf("CM-042") }).toEqual(before);
+      expect((await step(sup, "Delivered")).status).toBe(200);
+      expect(await stockOf("ST-016")).toBe(before.steel + 10);
+      expect(await stockOf("CM-042")).toBe(before.cement + 100);
     });
 
     it("refuses any other jump with 409 ORDER_STATUS_CONFLICT, and an offer that is not an order yet", async () => {

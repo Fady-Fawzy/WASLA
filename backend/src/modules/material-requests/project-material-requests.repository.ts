@@ -6,6 +6,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toNumber } from "../../shared/utils/dto.js";
 import { localIsoDate } from "../../shared/utils/dates.js";
+import { lineKey } from "../material-movement/allocation.js";
+import { requestCoverage, type LineProgress } from "../material-movement/movement.service.js";
 import { assertProjectInProgress, ledProjectIds, lockProjectShared } from "../projects/projects.repository.js";
 
 export interface ProjectMaterialRequestFilter extends PageFilter {
@@ -15,8 +17,13 @@ export interface ProjectMaterialRequestFilter extends PageFilter {
 
 type RequestLine = typeof projectMaterialRequestsMaterial.$inferSelect;
 
-/** ProjectMaterialRequestDto (ENG-010), with its material lines. */
-function toRequestDto(row: typeof projectMaterialRequest.$inferSelect, lines: RequestLine[]) {
+const NO_PROGRESS: LineProgress = { coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 0 };
+
+/**
+ * ProjectMaterialRequestDto (ENG-010), with its material lines. Each line also carries what the
+ * automatic movement derived: covered, delivered and shortage quantity (none for a Rejected request).
+ */
+function toRequestDto(row: typeof projectMaterialRequest.$inferSelect, lines: RequestLine[], progress: Map<string, LineProgress>) {
   return {
     id: row.PMR_ID,
     status: row.PMRstatus,
@@ -25,7 +32,11 @@ function toRequestDto(row: typeof projectMaterialRequest.$inferSelect, lines: Re
     notes: row.PMRnotes,
     neededByDate: row.PMRneeded_by_date,
     projectId: row.Project_ID,
-    items: lines.map((line) => ({ materialCode: line.Material_code, quantity: toNumber(line.Quantity) })),
+    items: lines.map((line) => ({
+      materialCode: line.Material_code,
+      quantity: toNumber(line.Quantity),
+      ...(progress.get(lineKey(row.PMR_ID, line.Material_code)) ?? NO_PROGRESS),
+    })),
   };
 }
 
@@ -68,7 +79,8 @@ export async function listProjectMaterialRequests(db: Database, filter: ProjectM
     : [];
   const linesByRequest = groupBy(lines, (line) => line.Project_material_request_id);
 
-  return toPage(rows.map((row) => toRequestDto(row, linesByRequest.get(row.PMR_ID) ?? [])), total, filter);
+  const progress = rows.length ? await requestCoverage(db) : new Map<string, LineProgress>();
+  return toPage(rows.map((row) => toRequestDto(row, linesByRequest.get(row.PMR_ID) ?? [], progress)), total, filter);
 }
 
 /** A new request waits for the material administrator's decision. */
@@ -121,35 +133,30 @@ export async function createProjectMaterialRequest(db: Database, actor: AuthStat
       .insert(projectMaterialRequestsMaterial)
       .values(input.items.map((line) => ({ Project_material_request_id: created!.PMR_ID, Material_code: line.materialCode, Quantity: line.quantity.toFixed(3) })))
       .returning();
-    return toRequestDto(created!, lines.sort((a, b) => a.Material_code.localeCompare(b.Material_code)));
+    return toRequestDto(created!, lines.sort((a, b) => a.Material_code.localeCompare(b.Material_code)), await requestCoverage(tx));
   });
 }
 
-export const REQUEST_STATUS_CHANGES = ["Approved", "Rejected", "Fulfilled"] as const;
-export type RequestStatusChange = (typeof REQUEST_STATUS_CHANGES)[number];
-
-/** The status a request must have for each change (BD-14 default). */
-const FROM_STATUS: Record<RequestStatusChange, string> = { Approved: "Pending", Rejected: "Pending", Fulfilled: "Approved" };
-
 /**
- * ADM-017 (BD-14 default): Pending → Approved or Rejected, then Approved → Fulfilled. Independent
- * of transfers: fulfilling a request moves no stock. One conditional UPDATE does it.
+ * ADM-017 (BD-14 default): an administrator can only reject a Pending request. Approved and
+ * Fulfilled are derived from the material that arrives (see material-movement); no stock moves here.
+ * One conditional UPDATE does it.
  */
-export async function changeProjectMaterialRequestStatus(db: Database, pmrId: number, status: RequestStatusChange) {
+export async function rejectProjectMaterialRequest(db: Database, pmrId: number) {
   const [updated] = await db
     .update(projectMaterialRequest)
-    .set({ PMRstatus: status })
-    .where(and(eq(projectMaterialRequest.PMR_ID, pmrId), eq(projectMaterialRequest.PMRstatus, FROM_STATUS[status])))
+    .set({ PMRstatus: "Rejected" })
+    .where(and(eq(projectMaterialRequest.PMR_ID, pmrId), eq(projectMaterialRequest.PMRstatus, "Pending")))
     .returning();
   if (!updated) {
     const [existing] = await db.select({ status: projectMaterialRequest.PMRstatus }).from(projectMaterialRequest).where(eq(projectMaterialRequest.PMR_ID, pmrId));
     if (!existing) throw new NotFoundError("No project material request exists with that ID.", "REQUEST_NOT_FOUND");
-    throw new ConflictError(`A ${existing.status} request cannot become ${status}.`, "REQUEST_STATUS_CONFLICT");
+    throw new ConflictError(`A ${existing.status} request cannot become Rejected.`, "REQUEST_STATUS_CONFLICT");
   }
   const lines = await db
     .select()
     .from(projectMaterialRequestsMaterial)
     .where(eq(projectMaterialRequestsMaterial.Project_material_request_id, pmrId))
     .orderBy(projectMaterialRequestsMaterial.Material_code);
-  return toRequestDto(updated, lines);
+  return toRequestDto(updated, lines, await requestCoverage(db));
 }

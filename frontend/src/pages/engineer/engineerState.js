@@ -1,9 +1,9 @@
 // This file enforces schema-aligned Engineer scopes, single Worker.Task_ID assignment and mutations.
 import { day } from "../admin/demoData.js";
 import {
+  deriveDisplayRef,
   groupMessagesIntoThreads,
   mapComplaintDto,
-  mapMaterialTransferDto,
   mapProjectDto,
   mapProjectMaterialRequestDto,
   mapProjectStockDto,
@@ -57,13 +57,14 @@ export const engineerPolicy = {
         inspection.projectId != null &&
         (inspection.condEngineerId === engineerId || engineerPolicy.isMainEngineer(project, engineerId)),
     ),
+  // A visit booked from a work request has no project yet (it comes before the quotation), so only a
+  // linked project has to be active, as the backend checks.
   canCompleteInspection: (inspection, engineerId, project) =>
     Boolean(
       inspection &&
-        inspection.projectId != null &&
         inspection.condEngineerId === engineerId &&
-        inspection.status !== "Completed" &&
-        engineerPolicy.isProjectActive(project),
+        (inspection.status === "Scheduled" || inspection.status === "In progress") &&
+        (inspection.projectId == null || engineerPolicy.isProjectActive(project)),
     ),
 };
 
@@ -111,7 +112,7 @@ export function engineerView(state, engineerId, today = day()) {
     if (proj) {
       taskContextProjects[proj.id] = {
         id: proj.id,
-        displayRef: proj.displayRef ?? `PR-${proj.id}`,
+        displayRef: proj.displayRef ?? deriveDisplayRef("PR", proj.id),
         name: proj.name,
         location: proj.location,
         status: proj.status,
@@ -131,7 +132,7 @@ export function engineerView(state, engineerId, today = day()) {
       const proj = state.projects.find((p) => p.id === si.projectId);
       return {
         ...si,
-        projectName: proj?.name ?? (si.projectId == null ? "No project yet" : `PR-${si.projectId}`),
+        projectName: proj?.name ?? (si.projectId == null ? "No project yet" : deriveDisplayRef("PR", si.projectId)),
         location: proj?.location ?? "—",
         conductorName: directory.get(si.condEngineerId)?.name ?? "—",
       };
@@ -152,10 +153,6 @@ export function engineerView(state, engineerId, today = day()) {
   const materialRequests = state.materialRequests
     .filter((r) => assignedProjectIds.has(r.projectId))
     .map((r) => mapProjectMaterialRequestDto(r));
-
-  const incomingTransfers = state.incomingTransfers
-    .map((t) => mapMaterialTransferDto(t))
-    .filter((t) => assignedProjectIds.has(t.destinationProjectId) || assignedProjectIds.has(t.sourceProjectId));
 
   const visibleTaskIds = new Set(tasks.map((t) => t.id));
   const crew = state.workers
@@ -190,7 +187,6 @@ export function engineerView(state, engineerId, today = day()) {
     stocks,
     materials: structuredClone(materialsCatalog),
     materialRequests,
-    incomingTransfers,
     crew,
     conversations,
     recipients,
@@ -219,7 +215,7 @@ export function updateEngineerDemo(state, engineerId, { action, id, values = {} 
       throw Error("Only the assigned Main Engineer can manage operations for this project.");
     }
     if (!engineerPolicy.isProjectActive(project)) {
-      throw Error(`Project PR-${project.id} is ${project.status} and is read-only.`);
+      throw Error(`Project ${deriveDisplayRef("PR", project.id)} is ${project.status} and is read-only.`);
     }
     return project;
   };

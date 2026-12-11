@@ -1,5 +1,5 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Badge, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, formatDateTime, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
@@ -107,6 +107,9 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState([]);
+  // Set once the save succeeded: the dialog's exit then closes the whole form. Without it the exit
+  // runs the confirm step's close, which only steps back to the filled-in form, inviting a duplicate.
+  const savedRef = useRef(false);
   const config = forms[kind];
   const editing = kind === "requestForm" && Boolean(record);
   const title = editing ? "Edit work request" : config.title;
@@ -121,6 +124,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
     setSubmitting(true);
     try {
       await apply(command, editing ? "Work request updated." : config.success);
+      savedRef.current = true;
       dismissDialog(null, close);
     } catch (problem) {
       setPending(null);
@@ -150,7 +154,10 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
     <Dialog
       compact={Boolean(pending)}
       title={pending ? config.confirm : title}
-      close={pending ? () => { if (!submitting) setPending(null); } : close}
+      close={() => {
+        if (savedRef.current || !pending) close();
+        else if (!submitting) setPending(null);
+      }}
     >
       <form className="ad-detail-body cl-form" onSubmit={review} hidden={Boolean(pending)}>
         {kind === "requestForm" && (

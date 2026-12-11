@@ -9,14 +9,16 @@ import Conversation, { ContactThreads } from "../../components/Conversation";
 import ActionList from "../../components/ActionList";
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
-import { formatDate } from "../../utils/dateFormat";
+import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import EngineerSiteStock from "./EngineerSiteStock";
+import EngineerRequestLines from "./EngineerRequestLines";
 import { money } from "../admin/operations";
 import { engineerPolicy } from "./engineerState";
+import { deriveDisplayRef } from "../../services/api/mappers.js";
 
 const dateOf = (value) => formatDate(value);
 const projectLabel = (projects, contextMap, id) =>
-  projects.find((p) => p.id === id)?.name ?? contextMap?.[id]?.name ?? `PR-${id}`;
+  projects.find((p) => p.id === id)?.name ?? contextMap?.[id]?.name ?? deriveDisplayRef("PR", id);
 const materialMeta = (materials, code) => (materials ?? []).find((m) => m.code === code);
 
 function ProjectCard({ project, open }) {
@@ -59,10 +61,12 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
   const overdueTasks = data.tasks.filter((item) => item.isOverdue);
   const pendingRequests = data.materialRequests.filter((item) => item.status === "Pending");
   const nextInspection = upcomingInspections[0];
+  // A visit whose day has passed without being completed is overdue, not the next one.
+  const nextIsOverdue = Boolean(nextInspection && toIsoDatePart(nextInspection.date) < localIsoDate());
 
   const kpis = [
     ["Assigned active projects", activeProjects.length, Building2, "projects"],
-    ["Upcoming inspections", upcomingInspections.length, CalendarDays, "inspections"],
+    ["Open inspections", upcomingInspections.length, CalendarDays, "inspections"],
     [`Open tasks (${overdueTasks.length} overdue)`, openTasks.length, ListChecks, "tasks"],
     ["Pending material requests", pendingRequests.length, Boxes, "materials"],
   ];
@@ -116,7 +120,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
             <button type="button" className="ws-brief-priority" onClick={() => open("inspections", nextInspection.id)}>
               <CalendarDays size={20} aria-hidden="true" />
               <span>
-                <small>Next site inspection · {dateOf(nextInspection.date)}</small>
+                <small>{nextIsOverdue ? "Overdue site inspection" : "Next site inspection"} · {dateOf(nextInspection.date)}</small>
                 <strong>{nextInspection.displayRef} · {nextInspection.location}</strong>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
@@ -288,7 +292,7 @@ export function Inspections({ data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Site inspections</h1>
-          <p>Site visits on your projects. Add notes and an estimated cost while the project is active.</p>
+          <p>Site visits assigned to you. Record your notes and complete each visit; WASLA Administration sets the estimated cost.</p>
         </div>
       </header>
       <Panel title="Assigned inspections" icon={CalendarDays} extra={<span className="ws-portal-record-total">{rows.length} of {data.inspections.length}</span>}>
@@ -313,7 +317,7 @@ export function Inspections({ data, open }) {
           rowKeys={rows.map((item) => item.id)}
           rows={rows.map((item) => [
             <><OpenLink onClick={() => open("inspections", item.id)}>{item.description}</OpenLink><small>{item.displayRef}</small></>,
-            item.projectName ?? (item.projectId == null ? "No project yet" : `PR-${item.projectId}`),
+            item.projectName ?? (item.projectId == null ? "No project yet" : deriveDisplayRef("PR", item.projectId)),
             item.location ?? "—",
             dateOf(item.date),
             money(item.estimatedCost),
@@ -342,11 +346,11 @@ export function TasksAndCrew({ data, open }) {
   const [statusFilter, setStatusFilter] = useState("All statuses");
 
   const hasActiveMainProject = data.assignedProjects.some(engineerPolicy.isProjectActive);
-  const projectRefs = [...new Set(data.tasks.map((t) => `PR-${t.projectId}`))];
+  const projectRefs = [...new Set(data.tasks.map((t) => deriveDisplayRef("PR", t.projectId)))];
   const term = query.trim().toLowerCase();
 
   const filteredTasks = data.tasks.filter((task) => {
-    const pRef = `PR-${task.projectId}`;
+    const pRef = deriveDisplayRef("PR", task.projectId);
     const pName = projectLabel(data.assignedProjects, data.taskContextProjects, task.projectId);
     const workerNames = (task.assignedWorkers ?? []).map((w) => w.name).join(" ");
     const matchesQuery = !term || [task.displayRef, task.name, pRef, pName, workerNames, task.scopeRole].join(" ").toLowerCase().includes(term);
@@ -435,7 +439,7 @@ export function TasksAndCrew({ data, open }) {
               rowKeys={filteredTasks.map((task) => task.id)}
               rows={filteredTasks.map((task) => [
                 <><OpenLink onClick={() => open("tasks", task.id)}>{task.name}</OpenLink><small>{task.displayRef}</small></>,
-                <>{projectLabel(data.assignedProjects, data.taskContextProjects, task.projectId)}<small>PR-{task.projectId}</small></>,
+                <>{projectLabel(data.assignedProjects, data.taskContextProjects, task.projectId)}<small>{deriveDisplayRef("PR", task.projectId)}</small></>,
                 <Badge>{task.scopeRole}</Badge>,
                 task.assignedWorkers?.length ? task.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned",
                 <DueDate value={task.deadlineDate} done={task.status === "Completed"} />,
@@ -476,12 +480,11 @@ export function Materials({ data, open }) {
   const [projectFilter, setProjectFilter] = useState("All projects");
   const hasActiveProject = data.assignedProjects.some(engineerPolicy.isProjectActive);
   const projectMap = Object.fromEntries(data.assignedProjects.map((p) => [p.id, p]));
-  const projectRefs = data.assignedProjects.map((p) => `PR-${p.id}`);
+  const projectRefs = data.assignedProjects.map((p) => deriveDisplayRef("PR", p.id));
 
-  const matchesProject = (id) => projectFilter === "All projects" || `PR-${id}` === projectFilter;
+  const matchesProject = (id) => projectFilter === "All projects" || deriveDisplayRef("PR", id) === projectFilter;
   const stocks = data.stocks.filter((s) => matchesProject(s.projectId));
   const requests = data.materialRequests.filter((r) => matchesProject(r.projectId));
-  const transfers = data.incomingTransfers.filter((t) => matchesProject(t.destinationProjectId) || matchesProject(t.sourceProjectId));
 
   return (
     <>
@@ -508,7 +511,7 @@ export function Materials({ data, open }) {
         }
       >
         <div className="ad-tabs en-tabs" role="group" aria-label="Material views">
-          {["Site stock", "Material requests", "Site transfers"].map((label) => (
+          {["Site stock", "Material requests"].map((label) => (
             <TabButton
               key={label}
               active={tab === label}
@@ -533,34 +536,18 @@ export function Materials({ data, open }) {
 
         {tab === "Material requests" && (
           <DataTable
-            headers={["Request", "Project", "Priority", "Materials", "Requested", "Needed by", "Status"]}
+            headers={["Request", "Project", "Priority", "Materials and status", "Requested", "Needed by", "Status"]}
             rowKeys={requests.map((r) => r.id)}
             rows={requests.map((req) => [
               <OpenLink onClick={() => open("materialRequests", req.id)}>{req.displayRef}</OpenLink>,
-              projectMap[req.projectId]?.name ?? `PR-${req.projectId}`,
+              projectMap[req.projectId]?.name ?? deriveDisplayRef("PR", req.projectId),
               <Badge>{req.priority}</Badge>,
-              req.items.map((line) => `${line.materialCode} (${line.quantity} ${materialMeta(data.materials, line.materialCode)?.unitOfMeasure ?? ""})`).join(", "),
+              <EngineerRequestLines request={req} unitOf={(code) => materialMeta(data.materials, code)?.unitOfMeasure ?? ""} />,
               dateOf(req.date),
               <DueDate value={req.neededByDate} />,
               <Badge>{req.status}</Badge>,
             ])}
             empty="No material requests found for your assigned projects."
-          />
-        )}
-
-        {tab === "Site transfers" && (
-          <DataTable
-            headers={["Transfer", "Type", "Route", "Materials", "Date", "Status"]}
-            rowKeys={transfers.map((t) => t.id)}
-            rows={transfers.map((item) => [
-              <OpenLink onClick={() => open("transfers", item.id)}>{item.displayRef}</OpenLink>,
-              item.type,
-              `${item.sourceProjectId ? `PR-${item.sourceProjectId}` : `WAR-${item.involvedWarehouseId}`} → ${item.destinationProjectId ? `PR-${item.destinationProjectId}` : `WAR-${item.involvedWarehouseId}`}`,
-              item.items.map((l) => `${l.materialCode} (${l.quantity})`).join(", "),
-              dateOf(item.date),
-              <Badge>{item.status}</Badge>,
-            ])}
-            empty="No site transfers found for your projects."
           />
         )}
       </Panel>

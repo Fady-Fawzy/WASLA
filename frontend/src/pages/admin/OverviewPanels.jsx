@@ -27,12 +27,14 @@ import {
   overdue,
   pending,
   siteName,
+  staffOnTask,
   workerAvailabilityLabel,
 } from "./operations";
 import { AnimatedNumber, Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Progress, Select, TabButton, useAnyDialogOpen } from "../../components/DashboardUI";
 import StockBalancesGrouped from "./StockBalancesGrouped";
 import PaymentsGrouped, { PaymentSummaryStrip } from "./PaymentsGrouped";
 import { buildPaymentGroups } from "./paymentsModel";
+import { suggestionCount } from "./movementModel";
 
 export function Metrics({ db, records, profile }) {
   const count = (kind) => records.filter((r) => r.kind === kind && pending(r)).length;
@@ -46,7 +48,8 @@ export function Metrics({ db, records, profile }) {
     ],
     ["Pending work requests", count("work"), ClipboardList, "Operations", "Work Requests"],
     ["Payments to verify", count("payment"), CircleDollarSign, "Finance", "Payments"],
-    ["Pending transfers", count("transfer"), ArrowLeftRight, "Inventory", "Material Transfers"],
+    // Suggested movements wait for a decision too, so they count with the pending transfer records.
+    ["Pending transfers", count("transfer") + suggestionCount(db), ArrowLeftRight, "Inventory", "Material Transfers"],
   ];
   return (
     <section aria-label="Operational indicators" className="ad-metrics">
@@ -253,8 +256,31 @@ export function Projects({ db, open, action = null }) {
 
 const inventoryTabs = ["Stock balances", "Material requests", "Transfers"];
 
-/** `requestAction(request)`, when given, adds a Decision cell to each material request row. */
-export function Inventory({ db, open, initialTab = "Stock balances", requestAction = null }) {
+/** What the system has lined up for each line of a request: covered, delivered and anything short. */
+function CoverageLines({ items }) {
+  return (
+    <ul className="ws-cell-lines">
+      {items.map((line) => {
+        const unit = material(line.code)?.unit ?? "";
+        return (
+          <li key={line.code}>
+            <span>
+              Covered {line.covered ?? 0} · Delivered {line.delivered ?? 0}
+              {unit && ` ${unit}`}
+            </span>
+            {line.shortage > 0 && <small className="ad-mv-short">Short {line.shortage}{unit && ` ${unit}`}</small>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * `requestAction(request)`, when given, adds a Decision cell to each material request row. `requestNote` is
+ * a sentence shown above the requests.
+ */
+export function Inventory({ db, open, initialTab = "Stock balances", requestAction = null, requestNote = null }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState(inventoryTabs.includes(initialTab) ? initialTab : "Stock balances");
   // A dispatch or receipt confirmed in the drawer is counted here once the drawer closes, so the move is seen.
@@ -277,19 +303,23 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
         <StockBalancesGrouped db={db} open={open} dialogOpen={dialogOpen} />
       )}
       {tab === "Material requests" && (
-        <DataTable
-          headers={["Request", "Project", "Priority", "Material lines", "Needed by", "Status", ...(requestAction ? ["Decision"] : [])]}
-          rowKeys={db.requests.map((r) => r.id)}
-          rows={db.requests.map((r) => [
-            r.id,
-            siteName(db, r.project),
-            <Badge>{r.priority ?? "Normal"}</Badge>,
-            <CellLines lines={(r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => [material(i.code)?.name ?? i.code, `${i.code} · ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()])} />,
-            r.neededBy ? <DueDate value={r.neededBy} /> : "—",
-            <Badge>{r.status ?? "Pending"}</Badge>,
-            ...(requestAction ? [requestAction(r)] : []),
-          ])}
-        />
+        <>
+          {requestNote && <p className="ad-note">{requestNote}</p>}
+          <DataTable
+            headers={["Request", "Project", "Priority", "Material lines", "Coverage", "Needed by", "Status", ...(requestAction ? ["Decision"] : [])]}
+            rowKeys={db.requests.map((r) => r.id)}
+            rows={db.requests.map((r) => [
+              r.id,
+              siteName(db, r.project),
+              <Badge>{r.priority ?? "Normal"}</Badge>,
+              <CellLines lines={(r.items ?? [{ code: r.code, qty: r.qty }]).map((i) => [material(i.code)?.name ?? i.code, `${i.code} · ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()])} />,
+              r.items?.length ? <CoverageLines items={r.items} /> : "—",
+              r.neededBy ? <DueDate value={r.neededBy} /> : "—",
+              <Badge>{r.status ?? "Pending"}</Badge>,
+              ...(requestAction ? [requestAction(r)] : []),
+            ])}
+          />
+        </>
       )}
       {tab === "Transfers" && (
         <DataTable
@@ -623,7 +653,7 @@ export function StaffDirectory({ db, open, action = null }) {
           s.role === "Engineer" ? `${s.years ?? 0} years` : "—",
           workerAvailabilityLabel(s),
           taskList
-            .filter((t) => t.supervisor === s.name || t.worker === s.name)
+            .filter((t) => staffOnTask(s, t))
             .map((t) => `${t.id} · ${t.name}`)
             .join(", ") || (s.taskId ?? "None"),
           <Badge>{s.accStatus ?? "Active"}</Badge>,

@@ -1,5 +1,6 @@
 // This file enforces schema-aligned 0..1 Worker task scope and direct supervisor messaging.
 import { day } from "../admin/demoData.js";
+import { toIsoDatePart } from "../../utils/dateFormat.js";
 import { groupMessagesIntoThreads, mapComplaintDto, mapProjectTaskDto } from "../../services/api/mappers.js";
 import { requirePositiveId, validateComplaintInput, validateMessageInput } from "../../services/schema/waslaSchema.js";
 import { staffDirectory, workerAccounts } from "./demoData.js";
@@ -112,7 +113,7 @@ export function workerView(state, workerId, today = day()) {
       kind: "conversations",
       recordId: thread.id,
       title: `${thread.title} · ${thread.contact}`,
-      date: String(thread.lastSentTime).slice(0, 10),
+      date: toIsoDatePart(thread.lastSentTime),
     })),
   ];
 

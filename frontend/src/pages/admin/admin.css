@@ -3035,3 +3035,133 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
     transition: none;
   }
 }
+
+/* Suggested material movements: cards the system prepared, which an admin approves or rejects. */
+.ad-mv-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 4px 21px 18px;
+  list-style: none;
+}
+.ad-mv-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+}
+.ad-mv-card[data-priority="Urgent"],
+.ad-mv-card[data-priority="High"] {
+  border-inline-start: 3px solid var(--warning-border);
+}
+.ad-mv-card[aria-busy="true"] {
+  opacity: 0.75;
+}
+.ad-mv-card > header {
+  display: grid;
+  gap: 6px;
+}
+.ad-mv-card > header small,
+.ad-mv-route small,
+.ad-mv-lines small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ad-mv-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ad-mv-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.ad-mv-route > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ad-mv-route strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ad-mv-route > svg {
+  color: var(--muted);
+}
+[dir="rtl"] .ad-mv-route > svg {
+  transform: scaleX(-1);
+}
+.ad-mv-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-mv-lines li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.ad-mv-lines li > span {
+  display: grid;
+  min-width: 0;
+}
+.ad-mv-lines b {
+  white-space: nowrap;
+}
+.ad-mv-card .ad-actions {
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.ad-mv-error {
+  margin: 0 21px 12px;
+}
+.ad-mv-section {
+  margin-top: 4px;
+  padding-bottom: 6px;
+}
+.ad-mv-section h3 {
+  margin: 8px 21px 0;
+  font-size: 14px;
+}
+.ad-mv-section .ad-note {
+  padding-top: 2px;
+  padding-bottom: 10px;
+}
+.ad-mv-short {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .ad-mv-list {
+    padding-inline: 14px;
+  }
+  .ad-mv-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ad-mv-route > svg {
+    transform: rotate(90deg);
+    justify-self: start;
+  }
+  .ad-mv-card .ad-actions button {
+    flex: 1 1 0;
+  }
+}
+@media (forced-colors: active) {
+  .ad-mv-card {
+    border: 1px solid CanvasText;
+  }
+}

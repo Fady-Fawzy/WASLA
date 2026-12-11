@@ -23,7 +23,7 @@ import {
   workRequest,
   workRequestSiteInspection,
 } from "../../src/db/index.js";
-import { hashPassword } from "../../src/modules/auth/password.js";
+import { randomBytes, scryptSync } from "node:crypto";
 import { createAccount } from "../../src/modules/users/account-repository.js";
 
 export const testDatabaseUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -60,11 +60,28 @@ export async function signIn(app: TestApp, email: string) {
   return agent;
 }
 
+/**
+ * The fixture password, hashed once per test process at a low scrypt cost (N=2^10). The stored hash carries
+ * its own parameters and verifyPassword reads them, so sign-in still runs the real verification, only fast.
+ * Each reset seeds about ten accounts and the production cost (N=2^17) takes about a second per hash, which made
+ * every test spend most of its time hashing. The app itself still hashes new passwords at full strength.
+ */
+let fixtureHash: string | null = null;
+function fixturePasswordHash() {
+  if (!fixtureHash) {
+    const [n, r, p] = [1024, 8, 1];
+    const salt = randomBytes(16);
+    const key = scryptSync(PASSWORD.normalize("NFKC"), salt, 32, { N: n, r, p });
+    fixtureHash = ["scrypt", n, r, p, salt.toString("base64"), key.toString("base64")].join("$");
+  }
+  return fixtureHash;
+}
+
 /** An Active account whose password is the shared fixture password, so `signIn` works for it. */
 export async function account(db: Database, email: string, subtype: Parameters<typeof createAccount>[2]) {
   return createAccount(
     db,
-    { name: email.split("@")[0]!, email, phone: null, passwordHash: await hashPassword(PASSWORD), status: "Active" },
+    { name: email.split("@")[0]!, email, phone: null, passwordHash: fixturePasswordHash(), status: "Active" },
     subtype,
   );
 }

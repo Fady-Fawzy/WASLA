@@ -36,9 +36,9 @@ export const groups = [
 export const legacyUnsupportedPaths = {
   "/admin/material-surplus": {
     title: "Material Surplus Unavailable",
-    message: "Material surplus queues are not used in this portal. Review Warehouse and Project Stock balances or create a Material Transfer instead.",
-    targetLabel: "Open Material Transfers",
-    targetPath: "/admin/material-transfers",
+    message: "Material surplus has no queue of its own any more. Stock left on a closed project is now offered as a suggested movement, to another project that needs it or back to a warehouse, and you approve or reject it under Suggested movements on Material Transfers.",
+    targetLabel: "Open Suggested movements",
+    targetPath: "/admin/material-transfers#suggested-movements",
   },
 };
 

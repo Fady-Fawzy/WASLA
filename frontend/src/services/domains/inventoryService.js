@@ -1,7 +1,18 @@
 // This service manages Warehouse, Material, WarehouseMaterial, ProjectStock, PMR and MaterialTransfer operations.
 import { validateProjectMaterialRequestInput, validateProjectStockConsumption, validateMaterialTransferInput } from "../schema/waslaSchema.js";
-import { mapMaterialDto, mapMaterialTransferDto, mapProjectMaterialRequestDto, mapProjectStockDto, mapWarehouseDto, mapWarehouseStockDto } from "../api/mappers.js";
+import { mapMaterialDto, mapMaterialTransferDto, mapMovementSuggestionsDto, mapProjectMaterialRequestDto, mapProjectStockDto, mapWarehouseDto, mapWarehouseStockDto } from "../api/mappers.js";
 import { normalizePage, runDomainOperation } from "./serviceRuntime.js";
+
+/** Adds the store's coverage to a mapped request (the server sends it with every line). */
+function withCoverage(request, coverage) {
+  return {
+    ...request,
+    items: request.items.map((line) => {
+      const c = coverage.get(`${request.id}|${line.materialCode}`);
+      return c ? { ...line, coveredQuantity: c.covered, deliveredQuantity: c.delivered, shortageQuantity: c.shortage } : line;
+    }),
+  };
+}
 
 export async function listWarehouses({ page, pageSize, ...options } = {}) {
   return runDomainOperation({
@@ -69,9 +80,10 @@ export async function listProjectMaterialRequests({ projectId, status, page, pag
     apiCall: async (http) => normalizePage(await http.request("/api/v1/project-material-requests", { method: "GET", query: { projectId, status, page, pageSize }, signal: options.signal }), (dto) => mapProjectMaterialRequestDto(dto)),
     devCall: (store) => {
       const snap = store.snapshot();
+      const { coverage } = store.movementState();
       const items = snap.projectMaterialRequests
         .filter((r) => (!projectId || r.Project_ID === projectId) && (!status || r.PMRstatus === status))
-        .map((r) => mapProjectMaterialRequestDto(r, snap.projectMaterialRequestsMaterials));
+        .map((r) => withCoverage(mapProjectMaterialRequestDto(r, snap.projectMaterialRequestsMaterials), coverage));
       return { items, total: items.length, page: 1, pageSize: items.length || 20 };
     },
   });
@@ -84,7 +96,7 @@ export async function createProjectMaterialRequest(input, options = {}) {
     apiCall: async (http) => mapProjectMaterialRequestDto(await http.request("/api/v1/project-material-requests", { method: "POST", body: clean, signal: options.signal })),
     devCall: (store) => {
       const snap = store.createProjectMaterialRequest(clean);
-      return mapProjectMaterialRequestDto(snap.projectMaterialRequests[0], snap.projectMaterialRequestsMaterials);
+      return withCoverage(mapProjectMaterialRequestDto(snap.projectMaterialRequests[0], snap.projectMaterialRequestsMaterials), store.movementState().coverage);
     },
   });
 }
@@ -128,14 +140,50 @@ export async function updateMaterialTransferStatus(mtId, status, options = {}) {
   });
 }
 
-/** ADM-017: Pending → Approved or Rejected, then Approved → Fulfilled. */
+/**
+ * GET /material-movements/suggestions (Super and Material Admin only): the movements the system proposes
+ * from open requests and closed-project surplus, the shortages no suggestion can source, and surplus
+ * awaiting a decision.
+ */
+export async function listMovementSuggestions(options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapMovementSuggestionsDto(await http.request("/api/v1/material-movements/suggestions", { method: "GET", signal: options.signal })),
+    devCall: (store) => {
+      const { suggestions, shortages, awaitingDecision } = store.movementState();
+      return mapMovementSuggestionsDto({ suggestions, shortages, awaitingDecision });
+    },
+  });
+}
+
+/**
+ * POST /material-movements/suggestions/decision: records the suggestion as an Approved or Rejected
+ * transfer. `lines` are the lines the admin saw; the server answers 409 SUGGESTION_CHANGED when they
+ * no longer match and 404 SUGGESTION_NOT_FOUND when the suggestion is gone. In the dev preview the
+ * deciding admin is `options.adminId`; the server takes it from the session.
+ */
+export async function decideMovementSuggestion({ key, decision, lines }, options = {}) {
+  if (!key || !["Approve", "Reject"].includes(decision)) throw Error("Choose a suggestion and Approve or Reject.");
+  const body = { key, decision, lines: lines.map((l) => ({ materialCode: l.materialCode, quantity: Number(l.quantity) })) };
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapMaterialTransferDto(await http.request("/api/v1/material-movements/suggestions/decision", { method: "POST", body, signal: options.signal })),
+    devCall: (store) => {
+      const { snapshot, mtId } = store.decideMovementSuggestion(body, options.adminId ?? 1);
+      const mt = snapshot.materialTransfers.find((t) => t.MT_ID === mtId);
+      return mapMaterialTransferDto(mt, snapshot.transferringDetails.find((d) => d.Material_transfer_ID === mtId), snapshot.transferredMaterials);
+    },
+  });
+}
+
+/** ADM-017: an administrator can only reject a Pending request; the system approves and fulfils them itself. */
 export async function updateProjectMaterialRequestStatus(pmrId, status, options = {}) {
   return runDomainOperation({
     ...options,
     apiCall: async (http) => mapProjectMaterialRequestDto(await http.request(`/api/v1/project-material-requests/${pmrId}/status`, { method: "PATCH", body: { status }, signal: options.signal })),
     devCall: (store) => {
       const snap = store.setProjectMaterialRequestStatus(pmrId, status);
-      return mapProjectMaterialRequestDto(snap.projectMaterialRequests.find((r) => r.PMR_ID === pmrId), snap.projectMaterialRequestsMaterials);
+      return withCoverage(mapProjectMaterialRequestDto(snap.projectMaterialRequests.find((r) => r.PMR_ID === pmrId), snap.projectMaterialRequestsMaterials), store.movementState().coverage);
     },
   });
 }

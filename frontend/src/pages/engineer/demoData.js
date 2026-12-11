@@ -1,5 +1,5 @@
 // This file seeds schema-aligned development preview records for the Engineer portal.
-import { day, projects as sharedProjects, warehouse } from "../admin/demoData.js";
+import { day, projects as sharedProjects } from "../admin/demoData.js";
 
 function initialsOf(name) {
   return String(name ?? "")
@@ -209,25 +209,40 @@ export function createEngineerDemo() {
     { projectId: 103, materialCode: "CM-042", allocatedQuantity: 90, consumedQuantity: 74 },
   ];
 
-  // Multi-line ProjectMaterialRequest + ProjectMaterialRequestsMaterial (no fulfilled column).
+  // Multi-line ProjectMaterialRequest + ProjectMaterialRequestsMaterial (no fulfilled column). The server
+  // derives each line's covered, delivered and shortage quantities from the project's transfers; engineers
+  // see only the resulting line status (Awaiting approval, In transit, Delivered or Shortage).
   const materialRequests = [
     {
       id: 31, displayRef: "PMR-31", projectId: 101,
       status: "Approved", priority: "High",
       date: day(-6), neededByDate: day(3),
       notes: "Needed ahead of podium slab concrete placement.",
-      items: [{ materialCode: "ST-016", quantity: 32 }],
+      items: [
+        { materialCode: "ST-016", quantity: 32, coveredQuantity: 32, deliveredQuantity: 0, shortageQuantity: 0 },
+        { materialCode: "CM-042", quantity: 10, coveredQuantity: 10, deliveredQuantity: 10, shortageQuantity: 0 },
+      ],
     },
-  ];
-
-  // MaterialTransfer + TransferringDetails + TransferredMaterials (no PMR_ID link).
-  const incomingTransfers = [
     {
-      id: 28, displayRef: "MT-28", date: day(-1) + "T10:00:00Z",
-      status: "Pending", type: "Warehouse to Project", adminId: 1,
-      sourceProjectId: null, destinationProjectId: 101, involvedWarehouseId: 1,
-      warehouseName: warehouse,
-      items: [{ materialCode: "ST-016", quantity: 12 }],
+      id: 34, displayRef: "PMR-34", projectId: 101,
+      status: "Pending", priority: "Normal",
+      date: day(-1), neededByDate: day(6),
+      notes: "Spare tie wire for the podium pour.",
+      items: [{ materialCode: "ST-016", quantity: 5, coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 0 }],
+    },
+    {
+      id: 32, displayRef: "PMR-32", projectId: 102,
+      status: "Pending", priority: "Normal",
+      date: day(-1), neededByDate: day(5),
+      notes: "Cement batch for loading bay aprons.",
+      items: [{ materialCode: "CM-042", quantity: 40, coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 0 }],
+    },
+    {
+      id: 33, displayRef: "PMR-33", projectId: 102,
+      status: "Pending", priority: "Low",
+      date: day(-1), neededByDate: day(8),
+      notes: "Extra steel for the loading bay portals.",
+      items: [{ materialCode: "ST-016", quantity: 20, coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 13 }],
     },
   ];
 
@@ -261,7 +276,6 @@ export function createEngineerDemo() {
     inspections,
     stocks,
     materialRequests,
-    incomingTransfers,
     messages,
   };
 }

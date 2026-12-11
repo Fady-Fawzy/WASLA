@@ -31,6 +31,8 @@ import DashboardHeader, { WorkspaceBrand } from "../../components/DashboardHeade
 import PhoneNavigation from "../../components/PhoneNavigation";
 import OperationsBriefing from "./OperationsBriefing";
 import { adminProfileFor, buildAdminWorkspace, dispatchAdminCommand } from "./apiWorkspace";
+import { EMPTY_MOVEMENT, STALE_SUGGESTION_CODES } from "./movementModel";
+import { withPreviewMovement } from "./movementPreview";
 import { day } from "./demoData";
 import { adminTypeForTitle, buildAdminSearchRows, can, canSeeRecord, dateText, pending, profiles } from "./operations";
 import { adminPath, groups, legacyUnsupportedPaths } from "./navigation";
@@ -204,12 +206,14 @@ function AdminApiShell({ auth }) {
       projectRequests: ifCan("Inventory", () => inventoryService.listProjectMaterialRequests(api)),
       transfers: ifCan("Inventory", () => inventoryService.listMaterialTransfers(api)),
     };
-    const results = await Promise.all(Object.values(loads));
+    // The suggested movements are not a page of rows, so they load beside the lists (Super and Material Admin only).
+    const movementLoad = can(access, "Inventory") ? inventoryService.listMovementSuggestions(api) : Promise.resolve(EMPTY_MOVEMENT);
+    const [results, movement] = await Promise.all([Promise.all(Object.values(loads)), movementLoad]);
     // Every load is a page except the conversations, which arrive as a plain list. A page holds at
     // most 100 rows; the lists that have more are named in `truncated`, so reports can say so.
     const keys = Object.keys(loads);
     const truncated = keys.filter((key, i) => !Array.isArray(results[i]) && results[i].total > results[i].items.length);
-    return { ...Object.fromEntries(keys.map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items])), truncated };
+    return { ...Object.fromEntries(keys.map((key, i) => [key, Array.isArray(results[i]) ? results[i] : results[i].items])), movement, truncated };
   }, [auth.user.userId]);
 
   const profile = useMemo(() => adminProfileFor(auth.user), [auth.user]);
@@ -262,6 +266,7 @@ function liveAdminApi(userId) {
     createTransfer: (input) => inventoryService.createMaterialTransfer({ ...input, adminId: userId }, options),
     setTransferStatus: (mtId, status) => inventoryService.updateMaterialTransferStatus(mtId, status, options),
     setRequestStatus: (pmrId, status) => inventoryService.updateProjectMaterialRequestStatus(pmrId, status, options),
+    decideSuggestion: (input) => inventoryService.decideMovementSuggestion(input, options),
     createProject: (input) => projectService.createProject(input, options),
     updateProject: (projectId, patch) => projectService.updateProject(projectId, patch, options),
     sendMessage: (input) => messageService.sendMessage({ ...input, senderId: userId }, options),
@@ -372,7 +377,9 @@ function AdminWorkspace({ auth, live }) {
   const [projectFrom, setProjectFrom] = useState(null);
   const profileMenu = useRef(null);
   const detailTrigger = useRef(null);
-  const db = live ? live.db : demoDb;
+  // The preview derives its suggested movements from its own stock and requests, with the server's rules.
+  const previewDb = useMemo(() => (demoDb ? withPreviewMovement(demoDb) : null), [demoDb]);
+  const db = live ? live.db : previewDb;
   const profile = live ? live.profile : profiles[profileKey];
   const source = live
     ? live.account
@@ -437,7 +444,14 @@ function AdminWorkspace({ auth, live }) {
       if (previewNotice) setNotice(previewNotice);
       return;
     }
-    const message = await live.dispatch(command, db);
+    let message;
+    try {
+      message = await live.dispatch(command, db);
+    } catch (problem) {
+      // A suggestion that changed or went away means the queue on screen is stale: reload it, then report.
+      if (STALE_SUGGESTION_CODES.includes(problem?.code)) await live.reload().catch(() => {});
+      throw problem;
+    }
     if (!message) return; // Nothing was saved, so there is nothing to reload.
     // Wait for the fresh data, so the action's buttons stay disabled until the saved record is on screen,
     // and the success message never sits above a record that still shows its old state.
@@ -601,7 +615,7 @@ function AdminWorkspace({ auth, live }) {
                     command={(command) =>
                       runCommand(
                         command,
-                        command.action === "setAccountStatus" ? `Account #${command.id} set to ${command.status}.` : "",
+                        command.action === "setAccountStatus" ? `Account #${command.id} set to ${command.status}.` : command.previewNotice ?? "",
                       )
                     }
                   />

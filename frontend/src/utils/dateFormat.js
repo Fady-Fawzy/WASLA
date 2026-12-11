@@ -36,10 +36,22 @@ export function localIsoDate(offsetDays = 0, now = new Date()) {
   ].join("-");
 }
 
+/** An ISO instant: a date and time with a zone ("Z" or "+02:00"), as the API sends timestamps. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * The calendar day of a value, "YYYY-MM-DD". A plain date is kept as it is; an instant is read in
+ * the viewer's time zone, so a request sent at 00:20 Cairo time (22:20 UTC the day before) shows
+ * the day it was sent there, not the UTC day.
+ */
 export function toIsoDatePart(value) {
   if (value == null) return null;
-  const raw = String(value).trim();
+  let raw = String(value).trim();
   if (!raw) return null;
+  if (ISO_INSTANT.test(raw)) {
+    const instant = new Date(raw);
+    if (Number.isFinite(instant.getTime())) raw = localIsoDate(0, instant);
+  }
   const match = ISO_DATE_PREFIX.exec(raw);
   if (!match) return null;
   const year = Number(match[1]);

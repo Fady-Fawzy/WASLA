@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
 import { payment, paymentProject, supplierOffer } from "../../src/db/index.js";
+import { localIsoDate } from "../../src/shared/utils/dates.js";
 import { ORIGIN, account, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
 /**
@@ -51,6 +52,19 @@ describe.skipIf(!testDatabaseUrl)("Phase 8 payments by kind (PostgreSQL integrat
       const finance = await as("finance@wasla.test");
       const verified = await finance.patch("/api/v1/payments/PAY-C1/verify", { status: "Verified" });
       expect(verified.body).toMatchObject({ status: "Verified", kind: "client", adminId: ids.finance });
+    });
+
+    it("accepts today's local date and refuses tomorrow's", async () => {
+      // A plain day is judged against the server's local calendar day, so a payment made today is never
+      // refused as "in the future" in the early hours east of Greenwich.
+      const client = await as("client@wasla.test");
+      const today = await client.post("/api/v1/payments", { ...clientPayment, date: localIsoDate(), projectId: ids.projects[0] });
+      expect(today.status).toBe(201);
+      const tomorrow = localIsoDate(new Date(Date.now() + 86_400_000));
+      const future = await client.post("/api/v1/payments", { ...clientPayment, payRef: "PAY-C2", date: tomorrow, projectId: ids.projects[0] });
+      expect(future.status).toBe(422);
+      expect(JSON.stringify(future.body)).toContain("cannot be in the future");
+      expect(await db.select().from(payment).where(eq(payment.PAY_ref, "PAY-C2"))).toHaveLength(0);
     });
 
     it("an administrator cannot record one, and a client cannot record a supplier payment", async () => {

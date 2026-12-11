@@ -1,8 +1,8 @@
-// These tests verify unsupported Engineer features reject honestly and inspections enforce non-null P_ID.
+// These tests verify unsupported Engineer features reject honestly and inspections stay in the engineer's scope.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngineerDemo } from "./demoData.js";
-import { engineerView, updateEngineerDemo } from "./engineerState.js";
+import { engineerPolicy, engineerView, updateEngineerDemo } from "./engineerState.js";
 
 const OMAR = 3;
 const LINA = 4;
@@ -14,7 +14,19 @@ test("unsupported Engineer commands (surplus, progress report logs, reschedule p
   assert.throws(() => updateEngineerDemo(state, OMAR, { action: "requestInspectionReschedule", id: 14, values: { requestedDate: "2026-12-10" } }), /unsupported/);
 });
 
-test("SiteInspection enforces non-null P_ID, cost >= 0, and assigned engineer scope", () => {
+test("the conducting engineer can complete a visit booked before any project exists", () => {
+  const booked = { id: 30, projectId: null, condEngineerId: OMAR, status: "Scheduled" };
+  assert.equal(engineerPolicy.canCompleteInspection(booked, OMAR, undefined), true);
+  assert.equal(engineerPolicy.canCompleteInspection(booked, LINA, undefined), false);
+  assert.equal(engineerPolicy.canCompleteInspection({ ...booked, status: "Requested" }, OMAR, undefined), false);
+  assert.equal(engineerPolicy.canCompleteInspection({ ...booked, status: "Completed" }, OMAR, undefined), false);
+  // A linked project still has to be active.
+  const linked = { ...booked, projectId: 101 };
+  assert.equal(engineerPolicy.canCompleteInspection(linked, OMAR, { id: 101, status: "On hold" }), false);
+  assert.equal(engineerPolicy.canCompleteInspection(linked, OMAR, { id: 101, status: "In progress" }), true);
+});
+
+test("SiteInspection enforces cost >= 0 and assigned engineer scope", () => {
   const state = createEngineerDemo();
   assert.throws(() => updateEngineerDemo(state, LINA, { action: "completeInspection", id: 14, values: { estimatedCost: 5000 } }), /unavailable/);
   assert.throws(() => updateEngineerDemo(state, OMAR, { action: "completeInspection", id: 14, values: { estimatedCost: -10 } }), /0 or greater/);

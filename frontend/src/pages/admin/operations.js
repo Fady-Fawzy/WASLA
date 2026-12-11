@@ -94,7 +94,13 @@ export const paymentsWithStatus = (rows, filter) => (filter === "All" ? rows : r
 
 // A missing amount (an inspection nobody has costed yet) shows a dash, not "EGP 0".
 const groupedNumber = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
-export const money = (n) => (n == null ? "—" : "EGP " + groupedNumber.format(Number(n)));
+// Whole pounds stay whole (EGP 29,260); anything else shows its piastres (EGP 30,060.10, not 30,060.1).
+const groupedMoney = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (n) => {
+  if (n == null) return "—";
+  const value = Number(n);
+  return "EGP " + (Number.isInteger(value) ? groupedNumber.format(value) : groupedMoney.format(value));
+};
 export const dateText = (d, fallback = "—") => formatDate(d, fallback);
 export const siteName = (db, id) => indexBy(db.projects, "id").get(id)?.name ?? id;
 
@@ -116,6 +122,12 @@ export function workerAvailabilityLabel(user) {
   if ((user.accStatus ?? "Active") !== "Active") return "Inactive";
   return user.available ? "Available" : "Assigned";
 }
+
+/**
+ * Whether a staff member works on a task: its supervisor, the worker the task names, or (since a task can
+ * have several workers but names only one) any worker whose own current task it is.
+ */
+export const staffOnTask = (s, t) => t.supervisor === s.name || t.worker === s.name || (s.role === "Worker" && s.taskId != null && s.taskId === t.id);
 
 export function activeStaffList(db) {
   return (db?.users ?? staff).filter(
@@ -251,6 +263,7 @@ export function applyAction(db, profile, id, action, option) {
     Dispatch: "Dispatched",
     "Confirm receipt": "Received",
     "Select offer": "Selected",
+    "Complete transfer": "Completed",
   };
   next.status = statuses[action];
 
@@ -274,7 +287,24 @@ export function applyAction(db, profile, id, action, option) {
     );
   }
 
-  if (item.kind === "transfer" && action !== "Reject") {
+  if (item.kind === "transfer" && action === "Complete transfer") {
+    // A transfer recorded from a suggestion moves all its lines in one step, like the server's completion.
+    for (const line of item.items ?? [{ code: item.code, qty: item.qty }]) {
+      const source = stocks.find((s) => s.site === item.from && s.code === line.code);
+      if (!source || !(line.qty > 0) || line.qty > available(source)) throw Error("The source has insufficient stock to complete this transfer.");
+      if (source.availableQuantity != null) source.availableQuantity = Number((source.availableQuantity - line.qty).toFixed(3));
+      else source.allocated = Number((source.allocated - line.qty).toFixed(3));
+      let dest = stocks.find((s) => s.site === item.to && s.code === line.code);
+      if (!dest) {
+        dest = item.to === warehouse
+          ? { site: warehouse, warehouseId: 1, code: line.code, availableQuantity: 0 }
+          : { site: item.to, projectId: db.projects.find((p) => p.id === item.to)?.numericId, code: line.code, allocated: 0, consumed: 0 };
+        stocks.push(dest);
+      }
+      if (dest.availableQuantity != null) dest.availableQuantity = Number((dest.availableQuantity + line.qty).toFixed(3));
+      else dest.allocated = Number((dest.allocated + line.qty).toFixed(3));
+    }
+  } else if (item.kind === "transfer" && action !== "Reject") {
     const source = stocks.find((s) => s.site === item.from && s.code === item.code);
     if (
       !source ||

@@ -1,5 +1,6 @@
 // This file enforces Supplier portal isolation, SQL offer/payment rules and mutations.
 import { day } from "../admin/demoData.js";
+import { toIsoDatePart } from "../../utils/dateFormat.js";
 import {
   groupMessagesIntoThreads,
   mapCompanyMaterialRequestDto,
@@ -136,13 +137,13 @@ export function supplierView(state, supplierId, today = day()) {
   const activityItems = [
     ...withActions.offers
       .filter((o) => o.isOrder && o.nextStep)
-      .map((o) => ({ id: `sup-act-order-${o.id}`, kind: "orders", recordId: o.id, title: `${o.displayRef} purchase order: ${o.nextStep.label.toLowerCase()}`, date: String(o.submissionDate).slice(0, 10) })),
+      .map((o) => ({ id: `sup-act-order-${o.id}`, kind: "orders", recordId: o.id, title: `${o.displayRef} purchase order: ${o.nextStep.label.toLowerCase()}`, date: toIsoDatePart(o.submissionDate) })),
     ...companyRequests
       .filter((r) => r.canSubmitOffer)
       .map((r) => ({ id: `sup-act-cmr-${r.id}`, kind: "requests", recordId: r.id, title: `${r.displayRef} open · ${r.warehouseName}`, date: r.closingDate ?? r.issueDate })),
     ...payments
       .filter((p) => p.status === "Pending")
-      .map((p) => ({ id: `sup-act-pay-${p.payRef}`, kind: "payments", recordId: p.payRef, title: `${p.payRef} payment pending verification`, date: String(p.date).slice(0, 10) })),
+      .map((p) => ({ id: `sup-act-pay-${p.payRef}`, kind: "payments", recordId: p.payRef, title: `${p.payRef} payment pending verification`, date: toIsoDatePart(p.date) })),
   ];
 
   return immutableView({

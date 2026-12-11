@@ -21,7 +21,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
     <OpenLink onClick={() => open("requests", r.id)}>{r.displayRef}</OpenLink>,
     r.warehouseName,
     <CellLines lines={r.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · Target ${money(i.targetUnitPrice)}`])} />,
-    <DueDate value={r.closingDate} />,
+    <DueDate value={r.closingDate} pastLabel="Closed" />,
     <OpenLink onClick={() => open("offerForm", r.id)}>{r.activeOfferId ? "Edit offer" : "Submit offer"}</OpenLink>,
   ];
 
@@ -117,7 +117,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
               <OpenLink onClick={() => open("offers", o.id)}>{o.displayRef}</OpenLink>,
               o.companyRequestRef,
               money(o.totalAmount),
-              o.status === "Submitted" ? <DueDate value={o.validUntilDate} /> : dateOf(o.validUntilDate),
+              o.status === "Submitted" ? <DueDate value={o.validUntilDate} pastLabel="Expired" /> : dateOf(o.validUntilDate),
               <Badge>{o.status}</Badge>,
             ])}
             empty="You have not submitted any offers yet."
@@ -165,7 +165,7 @@ export function CompanyRequests({ data, open }) {
             </>,
             <CellLines lines={r.items.map((line) => [line.materialName, `${line.materialCode} · Target ${money(line.targetUnitPrice)} / ${line.unit || "unit"}`])} />,
             dateOf(r.issueDate),
-            r.canSubmitOffer ? <DueDate value={r.closingDate} /> : dateOf(r.closingDate),
+            r.canSubmitOffer ? <DueDate value={r.closingDate} pastLabel="Closed" /> : dateOf(r.closingDate),
             <Badge>{r.status}</Badge>,
             r.activeOfferId ? (
               <OpenLink onClick={() => open("offerEdit", r.activeOfferId)}>Edit offer</OpenLink>
@@ -218,7 +218,7 @@ export function Offers({ data, open }) {
             <CellLines lines={o.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · ${i.qty} ${i.unit} × ${money(i.unitPrice)}`])} />,
             money(o.totalAmount),
             dateOf(o.submissionDate),
-            o.status === "Submitted" ? <DueDate value={o.validUntilDate} /> : dateOf(o.validUntilDate),
+            o.status === "Submitted" ? <DueDate value={o.validUntilDate} pastLabel="Expired" /> : dateOf(o.validUntilDate),
             <Badge>{o.status}</Badge>,
             offerActions(o),
           ])}

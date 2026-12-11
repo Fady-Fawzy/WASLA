@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isDevPreviewEnabled, resolveRuntimeDataMode } from "../demoConfig.js";
-import { ApiError, PendingBackendError, SessionExpiredError, createApiClient, onSessionExpired, redactSensitivePayload } from "./apiClient.js";
+import { ApiError, PendingBackendError, SessionExpiredError, createApiClient, fieldErrorSummary, onSessionExpired, redactSensitivePayload } from "./apiClient.js";
 import { createSchemaDemoStore } from "../demo/schemaDemoStore.js";
 import {
   accountService,
@@ -77,6 +77,30 @@ test("apiClient handles /health, ProblemDetails 422, 401 SessionExpiredError, an
     () => client.request("/api/v1/projects"),
     (err) => err instanceof PendingBackendError && err.isPendingBackend === true,
   );
+});
+
+test("a 422 tells the user what to fix, not only that validation failed", async () => {
+  const client = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async () =>
+      jsonResponse(
+        {
+          title: "Validation Failed",
+          status: 422,
+          detail: "One or more validation errors occurred.",
+          errors: { date: ["The payment date cannot be in the future."], "items.1.quantity": ["Must be more than 0."], _root: ["Change at least one field."] },
+        },
+        422,
+        "application/problem+json",
+      ),
+  });
+  await assert.rejects(client.request("/api/v1/payments", { method: "POST", body: {} }), (err) => {
+    assert.equal(err.message, "The payment date cannot be in the future. Quantity: Must be more than 0. Change at least one field.");
+    assert.equal(err.detail, "One or more validation errors occurred.");
+    return true;
+  });
+  assert.equal(fieldErrorSummary({}), "");
+  assert.equal(fieldErrorSummary({ approvedBudget: ["Must be >= 0"] }), "Approved budget: Must be >= 0");
 });
 
 test("redactSensitivePayload strips credentials before logging", () => {
@@ -170,7 +194,8 @@ test("dev-preview domain services enforce Pending->Active onboarding, single Tas
   // Material transfer from Central Warehouse (1) -> Project 101 updates Available_Quantity and Allocated_Quantity atomically.
   const whBefore = (await inventoryService.listWarehouseStock({ warehouseId: 1, materialCode: "ST-016", ...opts })).items[0];
   const prBefore = (await inventoryService.listProjectStock({ projectId: 101, materialCode: "ST-016", ...opts })).items[0];
-  await inventoryService.updateMaterialTransferStatus(28, "Received", opts);
+  await inventoryService.updateMaterialTransferStatus(28, "Approved", opts);
+  await inventoryService.updateMaterialTransferStatus(28, "Completed", opts);
   const whAfter = (await inventoryService.listWarehouseStock({ warehouseId: 1, materialCode: "ST-016", ...opts })).items[0];
   const prAfter = (await inventoryService.listProjectStock({ projectId: 101, materialCode: "ST-016", ...opts })).items[0];
   assert.equal(whAfter.availableQuantity, whBefore.availableQuantity - 12);
@@ -315,4 +340,12 @@ test("dev-preview supplier offers are edited, withdrawn and moved along as the s
   assert.equal((await procurementService.updateSupplierOrderStatus(second.id, { status: "Delivered" }, opts)).status, "Delivered");
   assert.ok(customStore.snapshot().messages.length > before);
   await assert.rejects(() => procurementService.withdrawSupplierOffer(second.id, opts), /Only Submitted offers/);
+});
+
+test("an inspection keeps its work request's site address, for visits with no project yet", async () => {
+  const { mapSiteInspectionDto } = await import("./mappers.js");
+  const booked = mapSiteInspectionDto({ id: 3, projectId: null, status: "Scheduled", workRequestIds: [7], siteAddress: "12 Nile St" });
+  assert.equal(booked.siteAddress, "12 Nile St");
+  assert.deepEqual(booked.workRequestIds, [7]);
+  assert.equal(mapSiteInspectionDto({ id: 4, projectId: 1, workRequestIds: [] }).siteAddress, null);
 });

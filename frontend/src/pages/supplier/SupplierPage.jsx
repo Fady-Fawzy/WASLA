@@ -359,7 +359,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
                 <li key={entry.id}>
                   <div>
                     <OpenLink onClick={() => open(entry.kind, entry.recordId)}>{entry.title}</OpenLink>
-                    <small>{dateText(String(entry.date).slice(0, 10))}</small>
+                    <small>{dateText(entry.date)}</small>
                   </div>
                 </li>
               ))}

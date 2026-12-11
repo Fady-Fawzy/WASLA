@@ -18,6 +18,7 @@ import {
   mapProjectStockDto,
   mapProjectMaterialRequestDto,
   mapMaterialTransferDto,
+  mapMovementSuggestionsDto,
   groupMessagesIntoThreads,
   mapMessageDto,
 } from "../../services/api/mappers.js";
@@ -122,7 +123,7 @@ test("maps quotations, tasks, offers, stock, project requests and transfers into
   ]);
   assert.deepEqual(db.requests[0], {
     id: "PMR-02", numericId: 2, project: "PR-07", priority: "High", status: "Pending", date: "2026-01-20", neededBy: "2026-01-30",
-    notes: null, code: "ST-016", qty: 12, items: [{ code: "ST-016", qty: 12 }],
+    notes: null, code: "ST-016", qty: 12, items: [{ code: "ST-016", qty: 12, covered: 0, delivered: 0, shortage: 0 }],
   });
   const transfer = db.records.find((r) => r.kind === "transfer");
   assert.equal(transfer.id, "MT-08");
@@ -148,14 +149,14 @@ test("sends transfer, offer and material-request decisions to the server", async
   );
   assert.equal(await dispatchAdminCommand({ id: "OFR-05", action: "Reject", offer: "SO-06/CM-042" }, db, api), "Cairo Stoneworks's offer rejected.");
   assert.throws(() => dispatchAdminCommand({ id: "OFR-05", action: "Reject" }, db, api), /Choose the offer to reject/);
-  assert.equal(await dispatchAdminCommand({ action: "setRequestStatus", pmrId: 2, status: "Approved" }, db, api), "PMR-02 approved.");
+  assert.equal(await dispatchAdminCommand({ action: "setRequestStatus", pmrId: 2, status: "Rejected" }, db, api), "PMR-02 rejected.");
   assert.deepEqual(calls, [
     ["setTransferStatus", 8, "Approved"],
     ["setTransferStatus", 8, "Completed"],
     ["setTransferStatus", 8, "Rejected"],
     ["decideSupplierOffer", 6, "Accepted"],
     ["decideSupplierOffer", 6, "Rejected"],
-    ["setRequestStatus", 2, "Approved"],
+    ["setRequestStatus", 2, "Rejected"],
   ]);
 });
 
@@ -324,9 +325,16 @@ function fakeApi() {
       },
       updateQuotation: record("updateQuotation"),
       assignWorker: record("assignWorker"),
+      decideSuggestion: async (input) => {
+        calls.push(["decideSuggestion", input]);
+        if (decide.error) throw decide.error;
+        return { displayRef: "MT-30" };
+      },
     },
   };
 }
+// Lets a test make the next decision fail the way the server does.
+const decide = { error: null };
 
 test("sends account, complaint and payment decisions to the server", async () => {
   const data = sampleData();
@@ -524,4 +532,75 @@ test("validation links open only for http(s) addresses", () => {
   assert.equal(safeExternalUrl("ftp://x.test/a"), null);
   assert.equal(safeExternalUrl("https://"), null);
   assert.equal(safeExternalUrl(null), null);
+});
+
+const movementDto = {
+  suggestions: [
+    { key: "WP:w1:p7:pmr2", type: "Warehouse to Project", sourceProjectId: null, destinationProjectId: 7, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 12.5 }], reason: { kind: "request", pmrIds: [2] }, priority: "High" },
+    { key: "PP:p9:p7", type: "Project to Project", sourceProjectId: 9, destinationProjectId: 7, warehouseId: null, lines: [{ materialCode: "ST-016", quantity: 2 }], reason: { kind: "closing", projectId: 9, pmrIds: [2] }, priority: "High" },
+    { key: "PW:p9:w1", type: "Project to Warehouse", sourceProjectId: 9, destinationProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 1 }], reason: { kind: "closing", projectId: 9, pmrIds: [] }, priority: null },
+  ],
+  shortages: [{ pmrId: 2, projectId: 7, materialCode: "ST-016", quantity: 4 }],
+  awaitingDecision: [{ projectId: 9, materialCode: "ST-016", quantity: 3, reason: "rejected" }, { projectId: 9, materialCode: "CM-042", quantity: 1, reason: "no-warehouse" }],
+};
+
+test("maps the movement queue and request coverage from the server", () => {
+  const queue = mapMovementSuggestionsDto(movementDto);
+  assert.equal(queue.suggestions.length, 3);
+  assert.deepEqual(mapMovementSuggestionsDto(undefined), { suggestions: [], shortages: [], awaitingDecision: [] });
+  const request = mapProjectMaterialRequestDto({ id: 2, status: "Pending", items: [{ materialCode: "ST-016", quantity: 12, coveredQuantity: 5, deliveredQuantity: 2.5, shortageQuantity: 7 }, { materialCode: "CM-042", quantity: 1 }] });
+  assert.deepEqual(request.items, [
+    { materialCode: "ST-016", quantity: 12, coveredQuantity: 5, deliveredQuantity: 2.5, shortageQuantity: 7 },
+    { materialCode: "CM-042", quantity: 1, coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 0 },
+  ]);
+
+  const data = { ...sampleData(), movement: queue, projectRequests: [request] };
+  const db = buildAdminWorkspace(data, adminProfileFor(me));
+  assert.deepEqual(db.requests[0].items[0], { code: "ST-016", qty: 12, covered: 5, delivered: 2.5, shortage: 7 });
+  const [wp, pp, pw] = db.movement.suggestions;
+  assert.deepEqual([wp.typeLabel, wp.from, wp.to, wp.reason], ["Warehouse → Project", "Central", "PR-07 · Alpha", "Request PMR-02 · High"]);
+  assert.deepEqual(wp.lines, [{ code: "ST-016", name: "Steel", unit: "t", quantity: 12.5 }]);
+  assert.deepEqual(wp.seen, [{ materialCode: "ST-016", quantity: 12.5 }]);
+  assert.equal(pp.reason, "Project PR-09 closed · serves PMR-02 · High");
+  assert.equal(pp.from, "PR-09");
+  assert.equal(pw.reason, "Project PR-09 closed · no open request needs it");
+  assert.equal(pw.to, "Central");
+  assert.equal(pw.priority, null);
+  assert.deepEqual(db.movement.shortages.map((s) => [s.request, s.project, s.code, s.quantity, s.unit]), [["PMR-02", "PR-07 · Alpha", "ST-016", 4, "t"]]);
+  assert.deepEqual(db.movement.awaiting.map((a) => [a.project, a.code, a.reason]), [
+    ["PR-09", "ST-016", "Its return to a warehouse was rejected."],
+    ["PR-09", "CM-042", "No warehouse exists to return it to."],
+  ]);
+  // Without a queue (the General Admin loads none) the page still builds.
+  assert.deepEqual(buildAdminWorkspace(sampleData(), adminProfileFor(me)).movement, { suggestions: [], shortages: [], awaiting: [] });
+});
+
+test("a decision on a suggestion reaches the server with the lines that were shown", async () => {
+  const db = buildAdminWorkspace({ ...sampleData(), movement: mapMovementSuggestionsDto(movementDto) }, adminProfileFor(me));
+  const { api, calls } = fakeApi();
+  const lines = db.movement.suggestions[0].seen;
+  decide.error = null;
+  assert.equal(
+    await dispatchAdminCommand({ action: "decideSuggestion", key: "WP:w1:p7:pmr2", decision: "Approve", lines }, db, api),
+    "Movement approved as MT-30. Complete it once the material has moved.",
+  );
+  assert.equal(await dispatchAdminCommand({ action: "decideSuggestion", key: "WP:w1:p7:pmr2", decision: "Reject", lines }, db, api), "Movement rejected and recorded as MT-30.");
+  assert.deepEqual(calls[0], ["decideSuggestion", { key: "WP:w1:p7:pmr2", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 12.5 }] }]);
+  assert.equal(calls[1][1].decision, "Reject");
+});
+
+test("a suggestion that changed or vanished gets a clear message and a code the page reloads on", async () => {
+  const db = buildAdminWorkspace(sampleData(), adminProfileFor(me));
+  const { api } = fakeApi();
+  for (const [code, text] of [["SUGGESTION_CHANGED", /changed while you were looking/], ["SUGGESTION_NOT_FOUND", /no longer needed/]]) {
+    decide.error = Object.assign(new Error("server text"), { code, status: 409 });
+    await assert.rejects(
+      () => dispatchAdminCommand({ action: "decideSuggestion", key: "K", decision: "Approve", lines: [] }, db, api),
+      (error) => text.test(error.message) && error.code === code,
+    );
+  }
+  // Any other failure (for example INSUFFICIENT_STOCK on a manual transfer) keeps the server's message.
+  decide.error = Object.assign(new Error("Not enough stock."), { code: "INSUFFICIENT_STOCK" });
+  await assert.rejects(() => dispatchAdminCommand({ action: "decideSuggestion", key: "K", decision: "Approve", lines: [] }, db, api), /Not enough stock/);
+  decide.error = null;
 });
