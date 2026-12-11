@@ -3,6 +3,7 @@ import { ContactLink, DataTable, Panel, SkeletonRows } from "../../components/Da
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { deleteApplicant, listAccounts, updateAccountStatus } from "../../services/domains/accountService";
+import { dateText } from "./operations";
 
 const APPLICANT_ROLES = new Set(["Worker", "Engineer"]);
 
@@ -96,7 +97,7 @@ export default function JobApplications() {
               <ContactLink kind="email" value={a.email} />,
               <ContactLink kind="phone" value={a.phone || "—"} />,
               details(a),
-              a.createdAt ? new Date(a.createdAt).toLocaleDateString() : "—",
+              dateText(a.createdAt),
               actions(a),
             ])}
             empty="No job applications waiting for review." />}

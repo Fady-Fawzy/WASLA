@@ -76,6 +76,32 @@ async function parseJsonSafe(response) {
   }
 }
 
+/** "approvedBudget" → "Approved budget"; "items.1.quantity" → "Quantity". */
+function fieldLabel(key) {
+  const last = String(key).split(".").filter((part) => part && !/^\d+$/.test(part)).pop() ?? String(key);
+  const words = last.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
+/**
+ * What the server said about each field, as one sentence a form can show: the problem's `detail` on a
+ * 422 is only "One or more validation errors occurred.", which does not tell the user what to fix.
+ * A message that does not already name its field is prefixed with it ("Quantity: Must be more than 0.").
+ */
+export function fieldErrorSummary(fieldErrors) {
+  if (!fieldErrors || typeof fieldErrors !== "object") return "";
+  const parts = [];
+  for (const [key, value] of Object.entries(fieldErrors)) {
+    const message = (Array.isArray(value) ? value : [value]).find((m) => typeof m === "string" && m.trim());
+    if (!message) continue;
+    // The server files errors about the whole body (or query, params) under "_root" or that name.
+    const label = ["_root", "body", "query", "params", ""].includes(key) ? "" : fieldLabel(key);
+    const named = !label || message.toLowerCase().includes(label.toLowerCase());
+    parts.push(named ? message.trim() : `${label}: ${message.trim()}`);
+  }
+  return [...new Set(parts)].join(" ");
+}
+
 function toProblemMeta(status, problem) {
   const errors = problem && typeof problem.errors === "object" && !Array.isArray(problem.errors) ? problem.errors : {};
   const title = typeof problem?.title === "string" && problem.title ? problem.title : `HTTP ${status}`;
@@ -129,7 +155,7 @@ export function createApiClient({ baseUrl = API_BASE_URL, fetchImpl = globalThis
 
     if (!response.ok) {
       const meta = toProblemMeta(response.status, isJson ? data : null);
-      throw new ApiError(meta.detail || meta.title, meta);
+      throw new ApiError(fieldErrorSummary(meta.fieldErrors) || meta.detail || meta.title, meta);
     }
 
     if (response.status === 204) return null;

@@ -690,3 +690,12 @@
     transition: none;
   }
 }
+
+/* Each material on a request, with where it stands. */
+:is(.ad-app, .ws-app) .ws-cell-lines.en-line-status li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+}

@@ -621,7 +621,8 @@ Subtype nested shapes (`null` when not that subtype):
       "condEngineerId": 3,
       "assignmentDate": "2026-11-22",
       "projectId": 101,
-      "workRequestIds": [10]
+      "workRequestIds": [10],
+      "siteAddress": "12 Nile St, Maadi"
     }
   ],
   "total": 1,

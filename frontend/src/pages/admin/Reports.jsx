@@ -4,7 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { BarChart3 } from "lucide-react";
 import { EASE_OUT, staggerDelay } from "../../utils/motion";
 import { tasks as defaultTasks } from "./demoData";
-import { activeStaffList, available, can, canSeeRecord, isWarehouseStock, materialCatalog, overdue, siteName } from "./operations";
+import { activeStaffList, available, can, canSeeRecord, isWarehouseStock, materialCatalog, overdue, siteName, staffOnTask } from "./operations";
 import { Panel, TabButton } from "../../components/DashboardUI";
 
 function counts(values) {
@@ -118,7 +118,7 @@ function buildSeries(db, profile, topic) {
       "Active staff assignments",
       activeStaffList(db).map((s) => [
         s.name,
-        taskList.filter((t) => !t.done && t.status !== "Completed" && [t.supervisor, t.worker].includes(s.name)).length,
+        taskList.filter((t) => !t.done && t.status !== "Completed" && staffOnTask(s, t)).length,
       ]),
     ],
   ];

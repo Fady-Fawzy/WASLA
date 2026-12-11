@@ -1,6 +1,16 @@
 // This development-only store validates and executes local schema-aligned preview commands.
+import { localIsoDate } from "../../utils/dateFormat.js";
 import { isDevPreviewEnabled } from "../demoConfig.js";
 import { createSchemaSeed } from "./schemaSeed.js";
+import { ORDER_NEXT_STEP } from "../schema/offerStatus.js";
+import {
+  MovementError,
+  computeMovement,
+  findSuggestion,
+  projectRemaining,
+  refreshRequestStatuses,
+  warehouseAtp,
+} from "./movementPlanner.js";
 import {
   assertAccountStatus,
   assertRoleSubtype,
@@ -34,8 +44,90 @@ function deepFreeze(value) {
   return value;
 }
 
+/** The supplier's own offer, which must still be Submitted. */
+function ownSubmittedOffer(draft, soId, supplierId, action) {
+  const offer = draft.supplierOffers.find((o) => o.SO_ID === soId && o.Supplier_id === supplierId);
+  if (!offer) throw Error("You have no supplier offer with that ID.");
+  if (offer.SOstatus !== "Submitted") throw Error(`Only Submitted offers can be ${action}; this one is ${offer.SOstatus}.`);
+  return offer;
+}
+
+/** Offers can change only while their request is Open and before its closing date. */
+function assertRequestOpen(draft, cmrId) {
+  const request = draft.companyMaterialRequests.find((r) => r.CMR_ID === cmrId);
+  if (!request || request.CMR_status !== "Open" || (request.CMRclosing_date && request.CMRclosing_date < localIsoDate())) {
+    throw Error("The material request is not open for offers (it is closed or past its closing date).");
+  }
+}
+
 function nextId(rows, key) {
   return rows.reduce((max, row) => Math.max(max, Number(row[key] ?? 0)), 0) + 1;
+}
+
+/** The planner's view of the store: the entities it reads, in natural units and camelCase. */
+export function movementSnapshotFromSchema(state) {
+  return {
+    projects: state.projects.map((p) => ({ id: p.P_ID, status: p.Pstatus })),
+    requests: state.projectMaterialRequests.map((r) => ({
+      id: r.PMR_ID,
+      projectId: r.Project_ID,
+      status: r.PMRstatus,
+      priority: r.PMRpriority,
+      date: r.PMRdate,
+      neededBy: r.PMRneeded_by_date,
+      items: state.projectMaterialRequestsMaterials
+        .filter((l) => l.Project_material_request_id === r.PMR_ID)
+        .map((l) => ({ code: l.Material_code, quantity: l.Quantity })),
+    })),
+    warehouses: state.warehouses.map((w) => ({ id: w.WAR_ID })),
+    warehouseStock: state.warehouseMaterials.map((s) => ({ warehouseId: s.Warehouse_id, code: s.Material_code, available: s.Available_Quantity })),
+    projectStock: state.projectStocks.map((s) => ({ projectId: s.Project_ID, code: s.Material_code, allocated: s.Allocated_Quantity, consumed: s.Consumed_Quantity })),
+    transfers: state.materialTransfers.map((t) => {
+      const details = state.transferringDetails.find((d) => d.Material_transfer_ID === t.MT_ID) ?? {};
+      return {
+        id: t.MT_ID,
+        type: t.MTtype,
+        status: t.MTstatus,
+        date: t.MTdate,
+        sourceProjectId: details.Source_project ?? null,
+        destinationProjectId: details.Destination_project ?? null,
+        warehouseId: details.Involved_warehouse_id ?? null,
+        items: state.transferredMaterials.filter((l) => l.Material_transfer_ID === t.MT_ID).map((l) => ({ code: l.Material_code, quantity: l.Quantity })),
+      };
+    }),
+  };
+}
+
+/** §5: re-derives the statuses of the given projects' requests on `draft`, never downgrading one. */
+function refreshProjectRequests(draft, projectIds) {
+  for (const change of refreshRequestStatuses(movementSnapshotFromSchema(draft), projectIds)) {
+    const request = draft.projectMaterialRequests.find((r) => r.PMR_ID === change.id);
+    if (request) request.PMRstatus = change.status;
+  }
+}
+
+/** Inserts the three transfer rows, the way the server records any transfer (manual or decided). */
+function insertTransfer(draft, { type, status, adminId, sourceProjectId, destinationProjectId, warehouseId, items }) {
+  const mtId = nextId(draft.materialTransfers, "MT_ID");
+  draft.materialTransfers.unshift({ MT_ID: mtId, MTdate: new Date().toISOString().slice(0, 19) + "Z", MTstatus: status, MTtype: type, Admin_id: adminId });
+  draft.transferringDetails.push({
+    Material_transfer_ID: mtId,
+    Source_project: sourceProjectId ?? null,
+    Destination_project: destinationProjectId ?? null,
+    Involved_warehouse_id: warehouseId ?? null,
+  });
+  for (const line of items) {
+    draft.transferredMaterials.push({ Material_transfer_ID: mtId, Material_code: line.materialCode, Quantity: line.quantity });
+  }
+  return mtId;
+}
+
+/** §4.3: a transfer to a project that is not In progress is refused when it is approved or completed. */
+function assertDestinationActive(draft, destinationProject) {
+  if (destinationProject == null) return;
+  if (draft.projects.find((p) => p.P_ID === destinationProject)?.Pstatus !== "In progress") {
+    throw new MovementError("The destination project is not In progress, so this transfer cannot go ahead.", { status: 409, code: "TRANSFER_DESTINATION_INACTIVE" });
+  }
 }
 
 export function resolveAccountRole(store, userId) {
@@ -530,15 +622,16 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
     },
-    /** Pending → Approved or Rejected, then Approved → Fulfilled (as the server allows). */
+    /** Only a Pending request can be rejected; the system moves it to Approved and Fulfilled itself (§5). */
     setProjectMaterialRequestStatus(pmrId, status) {
-      const from = { Approved: "Pending", Rejected: "Pending", Fulfilled: "Approved" }[status];
-      if (!from) throw Error("Choose Approved, Rejected or Fulfilled.");
+      if (status !== "Rejected") throw Error("Only Rejected can be set by hand; requests become Approved and Fulfilled by themselves.");
       return update((draft) => {
         const request = draft.projectMaterialRequests.find((r) => r.PMR_ID === pmrId);
         if (!request) throw Error("Project material request not found.");
-        if (request.PMRstatus !== from) throw Error(`Only a ${from} request can become ${status}.`);
-        request.PMRstatus = status;
+        if (request.PMRstatus !== "Pending") {
+          throw new MovementError("Only a Pending request can be rejected.", { status: 409, code: "REQUEST_STATUS_CONFLICT" });
+        }
+        request.PMRstatus = "Rejected";
         return draft;
       });
     },
@@ -567,6 +660,15 @@ export function createSchemaDemoStore({ environment } = {}) {
     createSupplierOffer(input) {
       const clean = validateSupplierOfferInput(input);
       return update((draft) => {
+        // The server's rules: an Open request, only its materials, and one Submitted offer per supplier.
+        assertRequestOpen(draft, clean.companyMaterialRequestId);
+        const asked = new Set(draft.companyRequestContainsMaterials.filter((l) => l.Company_material_request_id === clean.companyMaterialRequestId).map((l) => l.Material_code));
+        for (const line of clean.items) {
+          if (!asked.has(line.materialCode)) throw Error(`Material ${line.materialCode} is not requested in CMR-${clean.companyMaterialRequestId}.`);
+        }
+        if (draft.supplierOffers.some((o) => o.Supplier_id === clean.supplierId && o.Company_material_request_id === clean.companyMaterialRequestId && o.SOstatus === "Submitted")) {
+          throw Error("You already have a submitted offer on this request. Edit or withdraw it instead.");
+        }
         const soId = nextId(draft.supplierOffers, "SO_ID");
         draft.supplierOffers.unshift({
           SO_ID: soId,
@@ -598,52 +700,120 @@ export function createSchemaDemoStore({ environment } = {}) {
         return draft;
       });
     },
-    createMaterialTransfer(input) {
-      const clean = validateMaterialTransferInput(input);
+    /** Preview of PATCH /supplier-offers/:soId: the supplier edits their own Submitted offer while the request is open. */
+    updateSupplierOffer(soId, supplierId, changes) {
       return update((draft) => {
-        const mtId = nextId(draft.materialTransfers, "MT_ID");
-        draft.materialTransfers.unshift({
-          MT_ID: mtId,
-          MTdate: new Date().toISOString().slice(0, 19) + "Z",
-          MTstatus: "Pending",
-          MTtype: clean.type,
-          Admin_id: clean.adminId,
-        });
-        draft.transferringDetails.push({
-          Material_transfer_ID: mtId,
-          Source_project: clean.sourceProjectId,
-          Destination_project: clean.destinationProjectId,
-          Involved_warehouse_id: clean.involvedWarehouseId,
-        });
-        for (const line of clean.items) {
-          draft.transferredMaterials.push({
-            Material_transfer_ID: mtId,
-            Material_code: line.materialCode,
-            Quantity: line.quantity,
-          });
+        const offer = ownSubmittedOffer(draft, soId, supplierId, "edited");
+        assertRequestOpen(draft, offer.Company_material_request_id);
+        if (changes.validityDays !== undefined) offer.SOvalidity_days = changes.validityDays;
+        if (changes.items) {
+          const asked = new Set(draft.companyRequestContainsMaterials.filter((l) => l.Company_material_request_id === offer.Company_material_request_id).map((l) => l.Material_code));
+          for (const line of changes.items) {
+            if (!asked.has(line.materialCode)) throw Error(`Material ${line.materialCode} is not requested in CMR-${offer.Company_material_request_id}.`);
+          }
+          draft.offerContainsMaterials = draft.offerContainsMaterials.filter((l) => l.Supplier_offer_id !== soId);
+          for (const line of changes.items) {
+            draft.offerContainsMaterials.push({ Supplier_offer_id: soId, Material_code: line.materialCode, Qty: line.qty, Unit_Price: line.unitPrice });
+          }
         }
         return draft;
       });
     },
+    /** Preview of POST /supplier-offers/:soId/withdraw: the supplier takes back a Submitted offer. */
+    withdrawSupplierOffer(soId, supplierId) {
+      return update((draft) => {
+        ownSubmittedOffer(draft, soId, supplierId, "withdrawn").SOstatus = "Withdrawn";
+        return draft;
+      });
+    },
+    /** Preview of PATCH /supplier-offers/:soId/order-status: Accepted -> Confirmed -> Shipped -> Delivered, with notes sent to the administrators. */
+    updateSupplierOrderStatus(soId, supplierId, { status, deliveryNotes }) {
+      const next = update((draft) => {
+        const offer = draft.supplierOffers.find((o) => o.SO_ID === soId && o.Supplier_id === supplierId);
+        if (!offer) throw Error("You have no supplier offer with that ID.");
+        const from = Object.entries(ORDER_NEXT_STEP).find(([, step]) => step.status === status)?.[0];
+        if (!from || offer.SOstatus !== from) throw Error(`This order is ${offer.SOstatus}; it cannot be set to ${status}.`);
+        offer.SOstatus = status;
+        return draft;
+      });
+      const admins = state.administrators.filter((row) => ["Super Admin", "Material Admin"].includes(row.Atitle)).map((row) => row.User_ID);
+      const body = [`Order SO-${soId} was set to ${status}.`, deliveryNotes && `Delivery notes: ${deliveryNotes}`].filter(Boolean).join("\n\n");
+      admins.forEach((recipientId) => this.sendMessage({ subject: `Order SO-${soId} - ${status}`, body, senderId: supplierId, recipientId }));
+      return next;
+    },
+    /** A manual transfer: Pending, with the acting admin, and only for stock that is really free (§4.3). */
+    createMaterialTransfer(input) {
+      const clean = validateMaterialTransferInput(input);
+      return update((draft) => {
+        const snapshot = movementSnapshotFromSchema(draft);
+        for (const line of clean.items) {
+          const free = clean.sourceProjectId != null
+            ? projectRemaining(snapshot, clean.sourceProjectId, line.materialCode)
+            : warehouseAtp(snapshot, clean.involvedWarehouseId, line.materialCode);
+          if (line.quantity > free) {
+            throw new MovementError(`Not enough stock of ${line.materialCode}: only ${free} is free to move.`, { status: 409, code: "INSUFFICIENT_STOCK" });
+          }
+        }
+        insertTransfer(draft, {
+          type: clean.type,
+          status: "Pending",
+          adminId: clean.adminId,
+          sourceProjectId: clean.sourceProjectId,
+          destinationProjectId: clean.destinationProjectId,
+          warehouseId: clean.involvedWarehouseId,
+          items: clean.items,
+        });
+        return draft;
+      });
+    },
+    /** The live suggestions, shortages and surplus awaiting a decision, with every request line's coverage. */
+    movementState() {
+      return computeMovement(movementSnapshotFromSchema(state));
+    },
+    /** POST /material-movements/suggestions/decision: records an Approved or Rejected transfer for a suggestion. */
+    decideMovementSuggestion({ key, decision, lines }, adminId) {
+      if (!["Approve", "Reject"].includes(decision)) throw Error("Decision must be Approve or Reject.");
+      requirePositiveId(adminId, "Deciding administrator");
+      let createdId = null;
+      const snap = update((draft) => {
+        const suggestion = findSuggestion(computeMovement(movementSnapshotFromSchema(draft)), key, lines);
+        const approved = decision === "Approve";
+        if (approved) assertDestinationActive(draft, suggestion.destinationProjectId);
+        createdId = insertTransfer(draft, {
+          type: suggestion.type,
+          status: approved ? "Approved" : "Rejected",
+          adminId,
+          sourceProjectId: suggestion.sourceProjectId,
+          destinationProjectId: suggestion.destinationProjectId,
+          warehouseId: suggestion.warehouseId,
+          items: suggestion.lines,
+        });
+        if (approved && suggestion.destinationProjectId != null) refreshProjectRequests(draft, [suggestion.destinationProjectId]);
+        return draft;
+      });
+      return { snapshot: snap, mtId: createdId };
+    },
+    /** Pending → Approved or Rejected, then Approved → Completed, which moves the stock and refreshes the requests. */
     updateMaterialTransferStatus(mtId, nextStatus) {
-      if (!["Approved", "Dispatched", "Received", "Rejected"].includes(nextStatus)) {
-        throw Error("Invalid material transfer status.");
-      }
+      const from = { Approved: "Pending", Rejected: "Pending", Completed: "Approved" }[nextStatus];
+      if (!from) throw Error("Invalid material transfer status.");
       return update((draft) => {
         const transfer = draft.materialTransfers.find((t) => t.MT_ID === mtId);
         if (!transfer) throw Error("Material transfer not found.");
-        if (nextStatus === "Received" && transfer.MTstatus !== "Received") {
-          const details = draft.transferringDetails.find((d) => d.Material_transfer_ID === mtId);
-          const lines = draft.transferredMaterials.filter((l) => l.Material_transfer_ID === mtId);
-          for (const line of lines) {
+        if (transfer.MTstatus !== from) throw Error(`Only a ${from} transfer can become ${nextStatus}.`);
+        const details = draft.transferringDetails.find((d) => d.Material_transfer_ID === mtId);
+        if (nextStatus !== "Rejected") assertDestinationActive(draft, details?.Destination_project);
+        if (nextStatus === "Completed") {
+          const insufficient = (what) => new MovementError(`Insufficient ${what}.`, { status: 409, code: "INSUFFICIENT_STOCK" });
+          for (const line of draft.transferredMaterials.filter((l) => l.Material_transfer_ID === mtId)) {
             const qty = requirePositiveNumber(line.Quantity, "Transfer quantity");
             if (details?.Source_project) {
               const src = draft.projectStocks.find((s) => s.Project_ID === details.Source_project && s.Material_code === line.Material_code);
-              if (!src || src.Allocated_Quantity - src.Consumed_Quantity < qty) throw Error("Insufficient remaining project stock.");
+              if (!src || src.Allocated_Quantity - src.Consumed_Quantity < qty) throw insufficient("remaining project stock");
               src.Allocated_Quantity = Number((src.Allocated_Quantity - qty).toFixed(3));
             } else if (details?.Involved_warehouse_id && details?.Destination_project) {
               const ws = draft.warehouseMaterials.find((s) => s.Warehouse_id === details.Involved_warehouse_id && s.Material_code === line.Material_code);
-              if (!ws || ws.Available_Quantity < qty) throw Error("Insufficient available warehouse stock.");
+              if (!ws || ws.Available_Quantity < qty) throw insufficient("available warehouse stock");
               ws.Available_Quantity = Number((ws.Available_Quantity - qty).toFixed(3));
             }
             if (details?.Destination_project) {
@@ -664,6 +834,7 @@ export function createSchemaDemoStore({ environment } = {}) {
           }
         }
         transfer.MTstatus = nextStatus;
+        if (nextStatus === "Completed" && details?.Destination_project != null) refreshProjectRequests(draft, [details.Destination_project]);
         return draft;
       });
     },
@@ -745,6 +916,26 @@ export function createSchemaDemoStore({ environment } = {}) {
         });
         return draft;
       });
+    },
+    /** Preview of POST /tasks/:id/worker-requests: a message from the task's supervisor to every administrator. */
+    requestWorkers(taskId, input) {
+      const task = state.projectTasks.find((t) => t.PT_ID === taskId);
+      if (!task) throw Error("Project task not found.");
+      const admins = state.administrators.map((row) => row.User_ID);
+      if (!admins.length) throw Error("No administrator is available to receive the request.");
+      const subject = `Worker request - ${task.PTname} (${input.count})`;
+      const body = [`Please assign ${input.count} more worker(s) to "${task.PTname}".`, input.skills && `Skills: ${input.skills}`, input.notes && `Notes: ${input.notes}`].filter(Boolean).join("\n");
+      admins.forEach((recipientId) => this.sendMessage({ subject, body, senderId: task.Supervisor_eng_id, recipientId }));
+      return { items: admins.map((recipientId) => ({ recipientId, subject })), total: admins.length };
+    },
+    /** Preview of POST /workers/me/reports: a message from the assigned worker to the task's supervisor. */
+    reportTaskProgress(input) {
+      const task = state.projectTasks.find((t) => t.PT_ID === input.taskId);
+      const reporter = state.workers.find((w) => w.Task_ID === input.taskId);
+      if (!task || !reporter) throw Error("You can only report on the task you are currently assigned to.");
+      const subject = `${input.kind === "completed" ? "Task report: completed" : "Task problem"} - ${task.PTname}`;
+      this.sendMessage({ subject, body: input.details, senderId: reporter.User_ID, recipientId: task.Supervisor_eng_id });
+      return { items: [{ recipientId: task.Supervisor_eng_id, subject }], total: 1 };
     },
     createComplaint(input) {
       const clean = validateComplaintInput(input);

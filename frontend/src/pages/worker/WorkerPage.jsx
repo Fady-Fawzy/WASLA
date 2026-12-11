@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  ChevronsLeft, LayoutDashboard, ListChecks, Mail, Settings, UserRound,
+  ChevronsLeft, ClipboardCheck, LayoutDashboard, ListChecks, Mail, Settings, UserRound,
 } from "lucide-react";
 import AccountPage from "../../components/AccountPage";
 import { useAccountProfile } from "../../hooks/useAccountProfile";
@@ -10,16 +10,16 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice, ReloadErrorBanner } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_WORKER_SWITCHER } from "../../services/demoConfig";
 import { PendingBackendError } from "../../services/api/apiClient";
-import { messageService, taskService } from "../../services/domains/index";
+import { complaintService, fetchAllPages, messageService, taskService } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewWorkerWorkspace } from "../../services/demoWorkspace";
 import { workerAccounts } from "./demoData";
-import { Messages, Overview, Tasks, UnsupportedUpdatesNotice } from "./WorkerSections";
+import { Messages, Overview, Tasks, Updates } from "./WorkerSections";
 import WorkerDetails from "./WorkerDetails";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
@@ -28,7 +28,10 @@ import "./worker.css";
 
 const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
-  ["My Work", [["tasks", "My Assigned Task", "/tasks", ListChecks]]],
+  ["My Work", [
+    ["tasks", "My Assigned Task", "/tasks", ListChecks],
+    ["updates", "Report progress", "/updates", ClipboardCheck],
+  ]],
   ["Communication", [["messages", "Messages", "/messages", Mail]]],
   ["Account", [
     ["profile", "My profile", "/profile", UserRound],
@@ -94,9 +97,11 @@ export default function WorkerPage() {
 
 function WorkerApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [assignment, threads] = await Promise.all([
+    const [assignment, threads, contactPage, complaintPage] = await Promise.all([
       taskService.getWorkerAssignment(auth.user.userId, { mode: "api", signal }),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
+      messageService.listContacts({ mode: "api", signal }),
+      fetchAllPages((page, pageSize) => complaintService.listComplaints({ mode: "api", signal, page, pageSize })),
     ]);
     const assignedTask = assignment.assignedTask
       ? {
@@ -111,11 +116,6 @@ function WorkerApiShell({ auth }) {
           projectStatus: assignment.project?.status ?? "—",
         }
       : null;
-    const recipients = [];
-    if (assignment.supervisor) recipients.push(assignment.supervisor);
-    if (assignment.mainEngineer && assignment.mainEngineer.userId !== assignment.supervisor?.userId) {
-      recipients.push(assignment.mainEngineer);
-    }
     return {
       worker: {
         ...auth.user,
@@ -131,15 +131,18 @@ function WorkerApiShell({ auth }) {
       tasks: assignedTask ? [assignedTask] : [],
       projectContext: assignment.project,
       projectContexts: assignment.project ? { [assignment.project.id]: assignment.project } : {},
-      recipients,
+      // The server decides who a worker may write to: administrators, their supervisor and main engineer, and the crew on the same project.
+      recipients: contactPage.items,
       conversations: threads,
+      complaints: complaintPage.items,
       activityItems: [],
       isReadOnly: assignment.isReadOnly,
     };
   }, [auth.user.userId]);
 
   if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
-  if (resource.error) {
+  // The full-page gate is only for a first load that failed; a failed reload keeps the page and shows a banner.
+  if (resource.error && !resource.data) {
     return (
       <WorkspaceGate
         kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
@@ -158,14 +161,21 @@ function WorkerApiShell({ auth }) {
         subject: command.values?.subject,
         body: command.values?.text,
       }, { mode: "api" });
+    } else if (command.action === "reportTask") {
+      await taskService.reportTaskProgress(command.values, { mode: "api" });
+    } else if (command.action === "complaint") {
+      await complaintService.createComplaint({ subject: command.values?.subject, body: command.values?.body, compUserId: auth.user.userId }, { mode: "api" });
     } else {
       throw new PendingBackendError("This action is not available yet.");
     }
-    resource.reload();
+    await resource.reload();
   }
 
   return (
     <WorkerShellView
+      reloadError={resource.error}
+      reloading={resource.loading}
+      reload={resource.reload}
       account={resource.data.worker}
       data={resource.data}
       apply={applyApi}
@@ -199,7 +209,7 @@ function WorkerPreviewShell({ auth }) {
   );
 }
 
-function WorkerShellView({ account: sourceAccount, data, apply, canSwitchAccount, workerId, onSwitchWorker, onSignOut }) {
+function WorkerShellView({ reloadError, reloading, reload, account: sourceAccount, data, apply, canSwitchAccount, workerId, onSwitchWorker, onSignOut }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
@@ -208,9 +218,8 @@ function WorkerShellView({ account: sourceAccount, data, apply, canSwitchAccount
   const { account, showHomeActivity } = model;
 
   const normalized = pathname.replace(/\/$/, "");
-  const isLegacyUpdates = normalized === "/worker/updates";
   const destination = destinations.find(([, , suffix]) => "/worker" + suffix === normalized);
-  const [section, title] = isLegacyUpdates ? ["updates", "Updates unavailable"] : (destination ?? ["unknown", "Page not found"]);
+  const [section, title] = destination ?? ["unknown", "Page not found"];
 
   useEffect(() => {
     document.title = title + " · WASLA Worker Portal";
@@ -257,11 +266,12 @@ function WorkerShellView({ account: sourceAccount, data, apply, canSwitchAccount
         </DashboardHeader>
 
         <main className="ws-portal-main" id="wk-main" tabIndex={-1}>
+          {reloadError && <ReloadErrorBanner message={reloadError.message} retry={reload} busy={reloading} />}
           <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "tasks" ? <Tasks {...props} /> :
-              section === "updates" ? <UnsupportedUpdatesNotice pathFor={pathFor} /> :
+              section === "updates" ? <Updates {...props} /> :
               section === "messages" ? <Messages {...props} /> :
               ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               <NestedNotFoundPanel homeTo="/worker" homeLabel="Return to Worker overview" />}
@@ -296,7 +306,7 @@ function WorkerShellView({ account: sourceAccount, data, apply, canSwitchAccount
                 <li key={entry.id}>
                   <div>
                     <OpenLink onClick={() => open(entry.kind, entry.recordId)}>{entry.title}</OpenLink>
-                    <small>{dateText(String(entry.date).slice(0, 10))}</small>
+                    <small>{dateText(entry.date)}</small>
                   </div>
                 </li>
               ))}

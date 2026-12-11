@@ -32,3 +32,14 @@ export function assertActorIsSession(value: number | undefined, auth: AuthState,
     throw new ValidationError({ [field]: ["Must be your own account; the server takes it from your session."] });
   }
 }
+
+/** NUMERIC(18,3) quantity: more than zero, at most three decimals. */
+export const positiveQuantity = z
+  .number({ error: "Quantity must be a number." })
+  .finite()
+  .gt(0, "Must be more than 0.")
+  .max(999_999_999_999_999, "Is too large.")
+  .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, "Use at most 3 decimal places.");
+
+/** NUMERIC(18,2) unit price: 0 or more, at most two decimals. */
+export const unitPrice = nonNegativeMoney.refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use at most 2 decimal places.");

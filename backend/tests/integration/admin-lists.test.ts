@@ -41,9 +41,9 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
   });
 
   it("refuses roles a list is not meant for (role scoping is covered in role-scoping.test.ts)", async () => {
-    // Engineers may list projects, inspections, materials and their own messages.
+    // Engineers may list projects, inspections, materials, their own messages and their own complaints.
     const engineer = await signedIn("eng@wasla.test");
-    const engineerLists = ["/api/v1/projects", "/api/v1/inspections", "/api/v1/materials", "/api/v1/messages"];
+    const engineerLists = ["/api/v1/projects", "/api/v1/inspections", "/api/v1/materials", "/api/v1/messages", "/api/v1/complaints"];
     for (const path of LISTS.filter((p) => !engineerLists.includes(p))) {
       const res = await engineer.get(path);
       expect(res.status, path).toBe(403);
@@ -127,8 +127,10 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
       assignmentDate: "2026-01-20",
       projectId: ids.projects[0],
       workRequestIds: [ids.workRequest],
+      siteAddress: "a",
     });
     expect(res.body.items[1].workRequestIds).toEqual([]);
+    expect(res.body.items[1].siteAddress).toBeNull();
 
     const linked = await admin.get(`/api/v1/inspections?workRequestId=${ids.workRequest}`);
     expect(linked.body.items.map((i: { id: number }) => i.id)).toEqual([ids.inspection]);
@@ -184,6 +186,7 @@ describe.skipIf(!testDatabaseUrl)("admin dashboard lists (PostgreSQL integration
       validationLink: null,
       supplierOfferId: ids.offer,
       adminId: ids.admin,
+      adminName: "admin",
       verificationDate: null,
       projectId: ids.projects[0],
     });

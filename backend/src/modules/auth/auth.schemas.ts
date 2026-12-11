@@ -47,7 +47,8 @@ export const registerClientBody = z
 
 /**
  * `PATCH /auth/me/profile`: the fields an account may change itself. Email and password are not
- * editable here, and `address` belongs to Clients only (the route refuses it for other roles).
+ * editable here; `address` belongs to Clients and Suppliers, `taxRegNo` to Suppliers, `skills` to Workers and `specialization` /
+ * `yearsOfExp` to Engineers only (the repository refuses them for other roles).
  * An omitted key is left alone; `phone: null` or "" clears the phone number.
  */
 export const updateProfileBody = z
@@ -61,6 +62,16 @@ export const updateProfileBody = z
       .optional()
       .transform((v) => (v === undefined ? undefined : v || null)),
     address: requiredText("Address", 500).optional(),
+    taxRegNo: requiredText("Tax registration number", 50).optional(),
+    skills: z
+      .string()
+      .trim()
+      .max(4000, "Skills must be at most 4000 characters.")
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v || null)),
+    specialization: requiredText("Specialization", 150).optional(),
+    yearsOfExp: z.number().int("Use whole years.").min(0, "Years of experience must be 0 or greater.").max(80, "Years of experience must be at most 80.").optional(),
   })
   .refine((body) => Object.values(body).some((v) => v !== undefined), { message: "Change at least one field." });
 

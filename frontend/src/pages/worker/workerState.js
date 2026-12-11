@@ -1,7 +1,8 @@
 // This file enforces schema-aligned 0..1 Worker task scope and direct supervisor messaging.
 import { day } from "../admin/demoData.js";
-import { groupMessagesIntoThreads, mapProjectTaskDto } from "../../services/api/mappers.js";
-import { requirePositiveId, validateMessageInput } from "../../services/schema/waslaSchema.js";
+import { toIsoDatePart } from "../../utils/dateFormat.js";
+import { groupMessagesIntoThreads, mapComplaintDto, mapProjectTaskDto } from "../../services/api/mappers.js";
+import { requirePositiveId, validateComplaintInput, validateMessageInput } from "../../services/schema/waslaSchema.js";
 import { staffDirectory, workerAccounts } from "./demoData.js";
 
 function immutableView(value) {
@@ -112,7 +113,7 @@ export function workerView(state, workerId, today = day()) {
       kind: "conversations",
       recordId: thread.id,
       title: `${thread.title} · ${thread.contact}`,
-      date: String(thread.lastSentTime).slice(0, 10),
+      date: toIsoDatePart(thread.lastSentTime),
     })),
   ];
 
@@ -124,6 +125,7 @@ export function workerView(state, workerId, today = day()) {
     projectContexts: projectContext ? { [projectContext.id]: projectContext } : {},
     recipients: structuredClone(recipients),
     conversations,
+    complaints: (state.complaints ?? []).filter((c) => c.compUserId === worker.userId).map((c) => mapComplaintDto(c)),
     activityItems,
     isReadOnly: !workerPolicy.isTaskOperational(rawTask, project, worker),
   });
@@ -165,6 +167,47 @@ export function updateWorkerDemo(state, workerId, { action, id, values = {} }) {
         recipientId: clean.recipientId,
       };
       return { ...state, messages: [...state.messages, created] };
+    }
+
+    case "reportTask": {
+      const kind = values.kind;
+      if (!["completed", "problem"].includes(kind)) throw Error("Choose whether the work is done or there is a problem.");
+      const details = String(values.details ?? "").trim();
+      if (!details) throw Error("Describe what you are reporting.");
+      const taskId = requirePositiveId(values.taskId ?? id, "Task");
+      if (!workerPolicy.isTaskOperational(rawTask, project, worker) || rawTask.id !== taskId) {
+        throw Error("You can only report on your current task while its project is In progress.");
+      }
+      const recipients = allowedRecipientsForWorker(worker, rawTask, project);
+      if (!recipients.length) throw Error("Nobody is available to receive this report.");
+      const subject = `${kind === "completed" ? "Task report: completed" : "Task problem"} - ${rawTask.name}`;
+      let nextId = nextIntId(state.messages);
+      const created = recipients.map((person) => {
+        const clean = validateMessageInput({ senderId: worker.userId, recipientId: person.userId, subject, body: details });
+        return { id: nextId++, subject: clean.subject, body: clean.body, sentTime: new Date().toISOString().slice(0, 19) + "Z", senderId: clean.senderId, recipientId: clean.recipientId };
+      });
+      return { ...state, messages: [...state.messages, ...created] };
+    }
+
+    case "complaint": {
+      const clean = validateComplaintInput({ compUserId: worker.userId, subject: values.subject, body: values.body });
+      const complaints = state.complaints ?? [];
+      const nextId = nextIntId(complaints);
+      return {
+        ...state,
+        complaints: [
+          {
+            id: nextId,
+            displayRef: `CMP-${String(nextId).padStart(2, "0")}`,
+            subject: clean.subject,
+            body: clean.body,
+            sentDate: new Date().toISOString().slice(0, 19) + "Z",
+            status: "Open",
+            compUserId: clean.compUserId,
+          },
+          ...complaints,
+        ],
+      };
     }
 
     case "completeTask":

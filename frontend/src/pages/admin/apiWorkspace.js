@@ -3,8 +3,10 @@
 // display references ("PR-01"), names instead of IDs, and payments/complaints/pending accounts as
 // review records.
 import { deriveDisplayRef } from "../../services/api/mappers.js";
+import { isAwardedOffer } from "../../services/schema/offerStatus.js";
 import { localIsoDate } from "../../utils/dateFormat.js";
 import { adminAccess, adminTypeForTitle, setMaterialCatalog } from "./operations.js";
+import { STALE_SUGGESTION_CODES, buildMovementView, staleSuggestionMessage } from "./movementModel.js";
 
 /** Local calendar day (YYYY-MM-DD) of an ISO timestamp; DATE strings pass through unchanged. */
 export function localDay(value) {
@@ -343,7 +345,15 @@ export function buildAdminWorkspace(data, me) {
   ];
 
   const requests = data.projectRequests.map((r) => {
-    const items = r.items.map((line) => ({ code: line.materialCode, qty: line.quantity }));
+    // Each line carries what the system has lined up for it: covered (approved or completed transfers),
+    // delivered (completed ones) and shortage (what no suggestion can source).
+    const items = r.items.map((line) => ({
+      code: line.materialCode,
+      qty: line.quantity,
+      covered: line.coveredQuantity ?? 0,
+      delivered: line.deliveredQuantity ?? 0,
+      shortage: line.shortageQuantity ?? 0,
+    }));
     return {
       id: r.displayRef,
       numericId: r.id,
@@ -399,10 +409,12 @@ export function buildAdminWorkspace(data, me) {
         request.issueDate,
         waiting ? "Pending" : request.status === "Open" ? "No open offers" : request.status,
         { Request: request.id, Warehouse: request.warehouse, "Closing date": request.closingDate ?? "—" },
-        { offer: rows.find((o) => o.status === "Accepted")?.id },
+        { offer: rows.find((o) => isAwardedOffer(o.status))?.id },
       ),
     );
   }
+
+  const movement = buildMovementView(data.movement, { projects, warehouses: data.warehouses, requests });
 
   return {
     users: data.users.map(toUserRow),
@@ -421,6 +433,8 @@ export function buildAdminWorkspace(data, me) {
     quotations,
     stocks,
     requests,
+    // The suggested material movements (Super and Material Admin only), with names and units resolved.
+    movement,
     records: [...workRecords, ...transferRecords, ...offerRecords, ...paymentRecords, ...complaintRecords, ...accountRecords],
   };
 }
@@ -491,6 +505,19 @@ export function dispatchAdminCommand(command, db, api) {
   }
   if (action === "setRequestStatus") {
     return api.setRequestStatus(command.pmrId, command.status).then((r) => `${r.displayRef} ${command.status.toLowerCase()}.`);
+  }
+  if (action === "decideSuggestion") {
+    const approved = command.decision === "Approve";
+    return api
+      .decideSuggestion({ key: command.key, decision: command.decision, lines: command.lines })
+      .then((t) => (approved ? `Movement approved as ${t.displayRef}. Complete it once the material has moved.` : `Movement rejected and recorded as ${t.displayRef}.`))
+      .catch((problem) => {
+        // The queue moved on while the admin looked at it: say so plainly (the page reloads the queue).
+        if (STALE_SUGGESTION_CODES.includes(problem?.code)) {
+          throw Object.assign(new Error(staleSuggestionMessage(problem.code)), { code: problem.code });
+        }
+        throw problem;
+      });
   }
   if (action === "createStaff") {
     return api.createStaff(command.input).then((u) => `${u.name} added as an Active administrator.`);

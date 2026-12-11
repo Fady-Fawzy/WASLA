@@ -56,8 +56,8 @@ function OfferSummaryStrip({ summary, statusFilter, onTogglePending }) {
       <SummaryStat
         icon={CheckCircle2}
         value={summary.acceptedOffers}
-        label="Accepted / Selected"
-        note="Winning procurement offers"
+        label="Awarded"
+        note="Accepted offers and their purchase orders"
         tone={summary.acceptedOffers > 0 ? "healthy" : undefined}
       />
       <SummaryStat icon={Users} value={summary.supplierCount} label="Suppliers" note="Participating vendors" />
@@ -278,7 +278,7 @@ export default function SupplierOffers({ db, open }) {
         if (o.status) raw.add(o.status);
       }
     }
-    return ["All statuses", "Awaiting review", "Accepted / Selected", ...[...raw].filter((s) => !["Pending", "Submitted", "Accepted", "Selected"].includes(s))];
+    return ["All statuses", "Awaiting review", "Awarded", ...[...raw].filter((s) => !["Pending", "Submitted", "Accepted", "Selected"].includes(s))];
   }, [activeGroups]);
 
   const activeStatus = statusOptions.includes(statusFilter) ? statusFilter : "All statuses";

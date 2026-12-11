@@ -28,6 +28,17 @@ test("toIsoDatePart extracts strict YYYY-MM-DD prefixes safely", () => {
   assert.equal(toIsoDatePart(null), null);
 });
 
+test("an API timestamp shows the viewer's local day, not the UTC day, around midnight", () => {
+  // 00:20 local on 10 Dec, sent by the API as a UTC instant (the day before in UTC east of Greenwich).
+  const justAfterMidnight = new Date(2026, 11, 10, 0, 20, 0).toISOString();
+  assert.equal(toIsoDatePart(justAfterMidnight), "2026-12-10");
+  assert.equal(formatDate(justAfterMidnight), "10 Dec 2026");
+  const justBeforeMidnight = new Date(2026, 11, 9, 23, 50, 0).toISOString();
+  assert.equal(formatDate(justBeforeMidnight), "9 Dec 2026");
+  // A plain calendar date is never shifted.
+  assert.equal(toIsoDatePart("2026-12-10"), "2026-12-10");
+});
+
 test("formatDate renders uniform D MMM YYYY across date-only and ISO timestamp values", () => {
   assert.equal(formatDate("2026-11-26"), "26 Nov 2026");
   assert.equal(formatDate("2026-11-05T14:30:00Z"), "5 Nov 2026");

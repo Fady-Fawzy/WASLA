@@ -116,7 +116,8 @@ describe.skipIf(!testDatabaseUrl)("role-scoped lists (PostgreSQL integration)", 
     expect(await (await viewAs("admin@wasla.test"))("/api/v1/projects")).toEqual(sorted([alpha, beta, more.gamma]));
     expect(await (await viewAs("client@wasla.test"))("/api/v1/projects")).toEqual([alpha, beta]);
     expect(await (await viewAs("client2@wasla.test"))("/api/v1/projects")).toEqual([more.gamma]);
-    expect(await (await viewAs("eng@wasla.test"))("/api/v1/projects")).toEqual([alpha, beta]);
+    // Leads Alpha and Beta, and conducts an inspection on Gamma.
+    expect(await (await viewAs("eng@wasla.test"))("/api/v1/projects")).toEqual(sorted([alpha, beta, more.gamma]));
     // Leads Gamma, supervises a task on Beta.
     expect(await (await viewAs("eng2@wasla.test"))("/api/v1/projects")).toEqual(sorted([beta, more.gamma]));
     expect(await (await viewAs("worker@wasla.test"))("/api/v1/projects")).toEqual([beta]);
@@ -169,11 +170,13 @@ describe.skipIf(!testDatabaseUrl)("role-scoped lists (PostgreSQL integration)", 
     expect(await statusFor("eng@wasla.test", "get", "/api/v1/payments")).toBe(403);
   });
 
-  it("shows clients and suppliers only the complaints they sent", async () => {
+  it("shows clients, suppliers, engineers and workers only the complaints they sent", async () => {
     expect(await (await viewAs("client@wasla.test"))("/api/v1/complaints", "subject")).toEqual(["Older"]);
     expect(await (await viewAs("supplier@wasla.test"))("/api/v1/complaints", "subject")).toEqual(["Newer"]);
     expect(await (await viewAs("client2@wasla.test"))("/api/v1/complaints", "subject")).toEqual(["Client2's"]);
-    expect(await statusFor("eng@wasla.test", "get", "/api/v1/complaints")).toBe(403);
+    // Engineers and workers can file complaints now, and see only their own (none are filed here).
+    expect(await (await viewAs("eng@wasla.test"))("/api/v1/complaints", "subject")).toEqual([]);
+    expect(await (await viewAs("worker@wasla.test"))("/api/v1/complaints", "subject")).toEqual([]);
   });
 
   it("opens the catalogs to the roles that use them", async () => {

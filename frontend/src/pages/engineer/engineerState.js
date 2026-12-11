@@ -1,8 +1,9 @@
 // This file enforces schema-aligned Engineer scopes, single Worker.Task_ID assignment and mutations.
 import { day } from "../admin/demoData.js";
 import {
+  deriveDisplayRef,
   groupMessagesIntoThreads,
-  mapMaterialTransferDto,
+  mapComplaintDto,
   mapProjectDto,
   mapProjectMaterialRequestDto,
   mapProjectStockDto,
@@ -13,6 +14,7 @@ import {
   optionalString,
   requireNonNegativeNumber,
   requirePositiveId,
+  validateComplaintInput,
   validateMessageInput,
   validateProjectMaterialRequestInput,
   validateProjectStockConsumption,
@@ -23,7 +25,7 @@ import {
 import { engineerAccounts, materialsCatalog, staffDirectory } from "./demoData.js";
 
 export const taskStatuses = TASK_STATUSES;
-export const pmrPriorities = ["Normal", "High", "Urgent"];
+export const pmrPriorities = ["Low", "Normal", "High", "Urgent"];
 
 function nextIntId(rows) {
   return rows.reduce((max, row) => Math.max(max, Number(row.id ?? 0)), 0) + 1;
@@ -55,13 +57,14 @@ export const engineerPolicy = {
         inspection.projectId != null &&
         (inspection.condEngineerId === engineerId || engineerPolicy.isMainEngineer(project, engineerId)),
     ),
+  // A visit booked from a work request has no project yet (it comes before the quotation), so only a
+  // linked project has to be active, as the backend checks.
   canCompleteInspection: (inspection, engineerId, project) =>
     Boolean(
       inspection &&
-        inspection.projectId != null &&
         inspection.condEngineerId === engineerId &&
-        inspection.status !== "Completed" &&
-        engineerPolicy.isProjectActive(project),
+        (inspection.status === "Scheduled" || inspection.status === "In progress") &&
+        (inspection.projectId == null || engineerPolicy.isProjectActive(project)),
     ),
 };
 
@@ -109,7 +112,7 @@ export function engineerView(state, engineerId, today = day()) {
     if (proj) {
       taskContextProjects[proj.id] = {
         id: proj.id,
-        displayRef: proj.displayRef ?? `PR-${proj.id}`,
+        displayRef: proj.displayRef ?? deriveDisplayRef("PR", proj.id),
         name: proj.name,
         location: proj.location,
         status: proj.status,
@@ -129,7 +132,7 @@ export function engineerView(state, engineerId, today = day()) {
       const proj = state.projects.find((p) => p.id === si.projectId);
       return {
         ...si,
-        projectName: proj?.name ?? (si.projectId == null ? "No project yet" : `PR-${si.projectId}`),
+        projectName: proj?.name ?? (si.projectId == null ? "No project yet" : deriveDisplayRef("PR", si.projectId)),
         location: proj?.location ?? "—",
         conductorName: directory.get(si.condEngineerId)?.name ?? "—",
       };
@@ -150,10 +153,6 @@ export function engineerView(state, engineerId, today = day()) {
   const materialRequests = state.materialRequests
     .filter((r) => assignedProjectIds.has(r.projectId))
     .map((r) => mapProjectMaterialRequestDto(r));
-
-  const incomingTransfers = state.incomingTransfers
-    .map((t) => mapMaterialTransferDto(t))
-    .filter((t) => assignedProjectIds.has(t.destinationProjectId) || assignedProjectIds.has(t.sourceProjectId));
 
   const visibleTaskIds = new Set(tasks.map((t) => t.id));
   const crew = state.workers
@@ -188,10 +187,10 @@ export function engineerView(state, engineerId, today = day()) {
     stocks,
     materials: structuredClone(materialsCatalog),
     materialRequests,
-    incomingTransfers,
     crew,
     conversations,
     recipients,
+    complaints: (state.complaints ?? []).filter((c) => c.compUserId === engineerId).map((c) => mapComplaintDto(c)),
     activityItems,
     workers: structuredClone(state.workers),
     engineers: structuredClone(engineerAccounts),
@@ -216,7 +215,7 @@ export function updateEngineerDemo(state, engineerId, { action, id, values = {} 
       throw Error("Only the assigned Main Engineer can manage operations for this project.");
     }
     if (!engineerPolicy.isProjectActive(project)) {
-      throw Error(`Project PR-${project.id} is ${project.status} and is read-only.`);
+      throw Error(`Project ${deriveDisplayRef("PR", project.id)} is ${project.status} and is read-only.`);
     }
     return project;
   };
@@ -410,6 +409,47 @@ export function updateEngineerDemo(state, engineerId, { action, id, values = {} 
         projects: state.projects.map((p) =>
           p.id === project.id ? { ...p, completionPercent: Number(pct.toFixed(2)) } : p,
         ),
+      };
+    }
+
+    case "requestWorkers": {
+      const taskId = requirePositiveId(id, "Project task");
+      const task = state.tasks.find((t) => t.id === taskId);
+      const project = task ? findProject(task.projectId) : null;
+      if (!engineerPolicy.canUpdateTask(task, project, engineerId) || task.taskStatus === "Completed") {
+        throw Error("Workers can only be requested for an open task you lead or supervise.");
+      }
+      const count = Number(values.count);
+      if (!Number.isInteger(count) || count < 1 || count > 50) throw Error("Ask for between 1 and 50 workers.");
+      const details = [`Please assign ${count} more worker(s) to "${task.name}".`, values.skills && `Skills: ${values.skills}`, values.notes && `Notes: ${values.notes}`].filter(Boolean).join("\n");
+      const clean = validateMessageInput({
+        senderId: engineerId,
+        recipientId: staffDirectory[0].userId,
+        subject: `Worker request - ${task.name} (${count})`,
+        body: details,
+      });
+      const nextMsg = { id: nextIntId(state.messages), subject: clean.subject, body: clean.body, sentTime: new Date().toISOString().slice(0, 19) + "Z", senderId: clean.senderId, recipientId: clean.recipientId };
+      return { ...state, messages: [...state.messages, nextMsg] };
+    }
+
+    case "complaint": {
+      const clean = validateComplaintInput({ compUserId: engineerId, subject: values.subject, body: values.body });
+      const complaints = state.complaints ?? [];
+      const nextId = nextIntId(complaints);
+      return {
+        ...state,
+        complaints: [
+          {
+            id: nextId,
+            displayRef: `CMP-${String(nextId).padStart(2, "0")}`,
+            subject: clean.subject,
+            body: clean.body,
+            sentDate: new Date().toISOString().slice(0, 19) + "Z",
+            status: "Open",
+            compUserId: clean.compUserId,
+          },
+          ...complaints,
+        ],
       };
     }
 

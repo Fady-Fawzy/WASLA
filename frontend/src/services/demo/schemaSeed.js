@@ -108,12 +108,20 @@ export function createSchemaSeed({ environment } = {}) {
       { Project_ID: 101, Material_code: "CM-042", Allocated_Quantity: 280, Consumed_Quantity: 150 },
       { Project_ID: 102, Material_code: "ST-016", Allocated_Quantity: 22, Consumed_Quantity: 11 },
       { Project_ID: 103, Material_code: "CM-042", Allocated_Quantity: 90, Consumed_Quantity: 74 },
+      // Northline Site Office is Completed and still holds unconsumed stock: surplus the system moves on.
+      { Project_ID: 104, Material_code: "ST-016", Allocated_Quantity: 10, Consumed_Quantity: 4 },
+      { Project_ID: 104, Material_code: "CM-042", Allocated_Quantity: 75, Consumed_Quantity: 20 },
     ],
     projectMaterialRequests: [
-      { PMR_ID: 31, PMRstatus: "Approved", PMRpriority: "High", PMRdate: isoDay(-6), PMRnotes: "Needed ahead of podium slab concrete placement.", PMRneeded_by_date: isoDay(3), Project_ID: 101 },
+      // Requests start Pending; the system moves them to Approved and Fulfilled as material is covered and delivered.
+      { PMR_ID: 31, PMRstatus: "Pending", PMRpriority: "High", PMRdate: isoDay(-6), PMRnotes: "Needed ahead of podium slab concrete placement.", PMRneeded_by_date: isoDay(3), Project_ID: 101 },
+      { PMR_ID: 32, PMRstatus: "Pending", PMRpriority: "Normal", PMRdate: isoDay(-1), PMRnotes: "Cement batch for loading bay aprons.", PMRneeded_by_date: isoDay(5), Project_ID: 102 },
+      { PMR_ID: 33, PMRstatus: "Pending", PMRpriority: "Low", PMRdate: isoDay(-1), PMRnotes: "Extra steel for the loading bay portals.", PMRneeded_by_date: isoDay(8), Project_ID: 102 },
     ],
     projectMaterialRequestsMaterials: [
       { Project_material_request_id: 31, Material_code: "ST-016", Quantity: 32 },
+      { Project_material_request_id: 32, Material_code: "CM-042", Quantity: 40 },
+      { Project_material_request_id: 33, Material_code: "ST-016", Quantity: 20 },
     ],
     companyMaterialRequests: [
       { CMR_ID: 36, CMRclosing_date: isoDay(10), CMRissue_date: isoDay(-3), CMR_status: "Open", Admin_id: 1, Warehouse_id: 1 },

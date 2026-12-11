@@ -101,3 +101,26 @@ test("filters and sorts offer groups by material, supplier, and status", () => {
   assert.deepEqual(byMaterial.map((g) => g.title), ["Atlas Steel"]);
   assert.equal(byMaterial[0].matchedByChildOnly, true);
 });
+
+test("an order the supplier has confirmed, shipped or delivered still counts as awarded, and withdrawn offers do not set the lowest price", () => {
+  const db = {
+    ...sampleDb,
+    supplierOffers: [
+      ...sampleDb.supplierOffers.filter((o) => o.offerRef !== "OF-043"),
+      { id: "OF-043", offerId: 43, offerRef: "OF-043", requestId: "CMR-01", supplier: "Nile Metals", code: "ST-016", qty: 10, price: 36000, issued: "2026-11-22", valid: "2026-12-28", status: "Shipped" },
+      { id: "OF-044", offerId: 44, offerRef: "OF-044", requestId: "CMR-01", supplier: "Delta Supply", code: "ST-016", qty: 10, price: 1000, issued: "2026-11-23", valid: "2026-12-28", status: "Withdrawn" },
+    ],
+  };
+  for (const status of ["Accepted", "Confirmed", "Shipped", "Delivered"]) {
+    const { offers } = consolidateSupplierOffers({ ...db, supplierOffers: db.supplierOffers.map((o) => (o.offerRef === "OF-043" ? { ...o, status } : o)) }, "2026-12-05");
+    assert.equal(offers.find((o) => o.offerRef === "OF-043").isAccepted, true, status);
+  }
+  const { offers } = consolidateSupplierOffers(db, "2026-12-05");
+  assert.equal(offers.find((o) => o.offerRef === "OF-044").isAccepted, false);
+  assert.equal(offers.find((o) => o.offerRef === "OF-044").isPending, false);
+  const { requestGroups, summary } = buildSupplierOfferGroups(db, { today: "2026-12-05" });
+  assert.equal(summary.acceptedOffers, 1);
+  assert.equal(requestGroups[0].lowestOfferValue, 360000);
+  const awarded = filterAndSortOfferGroups(requestGroups, { status: "Awarded" });
+  assert.deepEqual(awarded[0].offers.map((o) => o.offerRef), ["OF-043"]);
+});

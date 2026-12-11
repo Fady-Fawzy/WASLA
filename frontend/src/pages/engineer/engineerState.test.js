@@ -64,3 +64,21 @@ test("Workers enforce single nullable Task_ID and ProjectStock enforces Allocate
   });
   assert.equal(engineerView(pmr, OMAR).materialRequests[0].priority, "Urgent");
 });
+
+test("preview: the leader or supervisor can request workers and any engineer can file a complaint", () => {
+  const state = createEngineerDemo();
+  // Lina supervises PT-101 (in PR-101, led by Omar): both may ask administration for workers.
+  const requested = updateEngineerDemo(state, LINA, { action: "requestWorkers", id: 101, values: { count: "2", skills: "Welding", notes: "Rush" } });
+  const sent = requested.messages.at(-1);
+  assert.match(sent.subject, /Worker request/);
+  assert.match(sent.body, /Welding/);
+  assert.equal(sent.senderId, LINA);
+  assert.doesNotThrow(() => updateEngineerDemo(state, OMAR, { action: "requestWorkers", id: 101, values: { count: 1 } }));
+  assert.throws(() => updateEngineerDemo(state, OMAR, { action: "requestWorkers", id: 101, values: { count: 0 } }), /between 1 and 50/);
+  assert.throws(() => updateEngineerDemo(state, LINA, { action: "requestWorkers", id: 104, values: { count: 1 } }), /open task/);
+
+  const filed = updateEngineerDemo(state, OMAR, { action: "complaint", values: { subject: "Gate access", body: "The site gate is blocked." } });
+  assert.equal(engineerView(filed, OMAR).complaints.length, 1);
+  assert.equal(engineerView(filed, LINA).complaints.length, 0);
+  assert.throws(() => updateEngineerDemo(state, OMAR, { action: "complaint", values: { subject: "", body: "x" } }));
+});

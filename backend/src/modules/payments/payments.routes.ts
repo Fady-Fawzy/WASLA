@@ -7,18 +7,40 @@ import { ForbiddenError } from "../../shared/errors/app-error.js";
 import { actorId, assertActorIsSession, nonNegativeMoney, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
+import { localIsoDate } from "../../shared/utils/dates.js";
 import { PAYMENT_DECISIONS, PAYMENT_KINDS, createClientPayment, createSupplierPayment, decidePayment, listPayments } from "./payments.repository.js";
 
 const paymentParams = z.object({ payRef: requiredText("Payment reference", 100) });
 const decisionBody = z.strictObject({ status: z.enum(PAYMENT_DECISIONS) });
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A date (YYYY-MM-DD) or an instant; a payment cannot be dated in the future. A plain day is judged
+ * against the server's local calendar day, like every other day the API compares (PMRdate, closing
+ * and validity dates): read as midnight UTC it would look "in the future" for the first hours of the
+ * local day east of Greenwich. An instant is judged against the clock.
+ */
+const paymentDate = z
+  .union([z.string().trim(), z.number(), z.date()], { error: "Use a valid payment date." })
+  .transform((raw, ctx) => {
+    const date = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(date.getTime())) {
+      ctx.addIssue({ code: "custom", message: "Use a valid payment date." });
+      return z.NEVER;
+    }
+    const future = typeof raw === "string" && ISO_DAY.test(raw) ? raw > localIsoDate() : date.getTime() > Date.now() + 60_000;
+    if (future) {
+      ctx.addIssue({ code: "custom", message: "The payment date cannot be in the future." });
+      return z.NEVER;
+    }
+    return date;
+  });
+
 const paymentFields = {
   payRef: requiredText("Payment reference", 100),
   amount: nonNegativeMoney,
-  // A date (YYYY-MM-DD) or an instant; a payment cannot be dated in the future.
-  date: z.coerce
-    .date({ message: "Use a valid payment date." })
-    .refine((d) => d.getTime() <= Date.now() + 60_000, "The payment date cannot be in the future."),
+  date: paymentDate,
   validationLink: z
     .string()
     .trim()

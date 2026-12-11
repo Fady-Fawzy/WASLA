@@ -105,10 +105,13 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
       expect(inactive.body.code).toBe("RECIPIENT_NOT_ACTIVE");
     });
 
-    it("stays unavailable to other roles until BD-17 is decided", async () => {
-      const engineer = await as("eng@wasla.test");
-      const res = await engineer.post("/api/v1/messages", { recipientId: ids.admin, subject: "s", body: "b" });
-      expect(res.status).toBe(501);
+    it("lets a supplier message administrators only (every other role sends to its contacts too)", async () => {
+      const supplier = await as("supplier@wasla.test");
+      const res = await supplier.post("/api/v1/messages", { recipientId: ids.admin, subject: "s", body: "b" });
+      expect(res.status).toBe(201);
+      const refused = await supplier.post("/api/v1/messages", { recipientId: ids.client, subject: "s", body: "b" });
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe("RECIPIENT_NOT_ALLOWED");
     });
   });
 
@@ -139,6 +142,7 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
         assignmentDate: "2026-03-01",
         projectId: ids.projects[0],
         workRequestIds: [ids.workRequest],
+        siteAddress: "a",
       });
       const linked = await admin.get(`/api/v1/inspections?workRequestId=${ids.workRequest}`);
       expect(linked.body.items.map((i: { id: number }) => i.id)).toContain(res.body.id);

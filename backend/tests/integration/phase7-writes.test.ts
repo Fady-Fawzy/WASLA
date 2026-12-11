@@ -195,14 +195,30 @@ describe.skipIf(!testDatabaseUrl)("Phase 7 admin writes (PostgreSQL integration)
       expect([await warehouseQty(), await alphaAllocated()]).toEqual([6, 4]);
     });
 
-    it("moves nothing when the source is short, and keeps the transfer Approved", async () => {
+    it("refuses a transfer the source cannot cover, counting what other transfers already hold", async () => {
       const admin = await as("admin@wasla.test");
-      const created = await admin.post("/api/v1/material-transfers", toAlpha(25));
+      const tooMuch = await admin.post("/api/v1/material-transfers", toAlpha(25));
+      expect([tooMuch.status, tooMuch.body.code]).toEqual([409, "INSUFFICIENT_STOCK"]);
+      expect((await admin.post("/api/v1/material-transfers", toAlpha(8))).status).toBe(201);
+      const second = await admin.post("/api/v1/material-transfers", toAlpha(3));
+      expect([second.status, second.body.code]).toEqual([409, "INSUFFICIENT_STOCK"]);
+      expect((await admin.post("/api/v1/material-transfers", toAlpha(2))).status).toBe(201);
+      // A project can only give away what it has not consumed.
+      await db.insert(projectStock).values({ Project_ID: ids.projects[0], Material_code: "CM-042", Allocated_Quantity: "5.000", Consumed_Quantity: "2.000" });
+      const fromAlpha = (qty: number) => ({ type: "Project to Warehouse", sourceProjectId: ids.projects[0], involvedWarehouseId: ids.warehouse, items: [{ materialCode: "CM-042", quantity: qty }] });
+      expect((await admin.post("/api/v1/material-transfers", fromAlpha(3.5))).body.code).toBe("INSUFFICIENT_STOCK");
+      expect((await admin.post("/api/v1/material-transfers", fromAlpha(3))).status).toBe(201);
+    });
+
+    it("moves nothing when the source is short at completion, and keeps the transfer Approved", async () => {
+      const admin = await as("admin@wasla.test");
+      const created = await admin.post("/api/v1/material-transfers", toAlpha(8));
       const path = `/api/v1/material-transfers/${created.body.id}/status`;
       await admin.patch(path, { status: "Approved" });
+      await db.update(warehouseMaterial).set({ Available_Quantity: "5.000" }).where(eq(warehouseMaterial.Warehouse_id, ids.warehouse));
       const short = await admin.patch(path, { status: "Completed" });
       expect([short.status, short.body.code]).toEqual([409, "INSUFFICIENT_STOCK"]);
-      expect([await warehouseQty(), await alphaAllocated()]).toEqual([10, 0]);
+      expect([await warehouseQty(), await alphaAllocated()]).toEqual([5, 0]);
       expect((await admin.get("/api/v1/material-transfers")).body.items[0].status).toBe("Approved");
     });
 
@@ -217,18 +233,18 @@ describe.skipIf(!testDatabaseUrl)("Phase 7 admin writes (PostgreSQL integration)
     });
   });
 
-  it("moves a project material request Pending → Approved → Fulfilled", async () => {
+  it("lets an administrator only reject a Pending project material request", async () => {
     const admin = await as("admin@wasla.test");
     const [pmr] = await db
       .insert(projectMaterialRequest)
       .values({ PMRstatus: "Pending", PMRpriority: "High", PMRdate: "2026-02-01", PMRneeded_by_date: "2026-02-10", Project_ID: ids.projects[0] })
       .returning({ id: projectMaterialRequest.PMR_ID });
     const path = `/api/v1/project-material-requests/${pmr!.id}/status`;
-    expect((await admin.patch(path, { status: "Fulfilled" })).body.code).toBe("REQUEST_STATUS_CONFLICT");
-    expect((await admin.patch(path, { status: "Approved" })).body.status).toBe("Approved");
-    expect((await admin.patch(path, { status: "Rejected" })).status).toBe(409);
-    expect((await admin.patch(path, { status: "Fulfilled" })).body.status).toBe("Fulfilled");
-    expect((await admin.patch("/api/v1/project-material-requests/9999/status", { status: "Approved" })).status).toBe(404);
+    // Approved and Fulfilled follow the material that arrives; they are no longer set by hand.
+    for (const status of ["Approved", "Fulfilled", "Pending"]) expect((await admin.patch(path, { status })).status, status).toBe(422);
+    expect((await admin.patch(path, { status: "Rejected" })).body.status).toBe("Rejected");
+    expect((await admin.patch(path, { status: "Rejected" })).body.code).toBe("REQUEST_STATUS_CONFLICT");
+    expect((await admin.patch("/api/v1/project-material-requests/9999/status", { status: "Rejected" })).status).toBe(404);
   });
 
   describe("payments", () => {

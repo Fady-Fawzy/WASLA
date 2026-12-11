@@ -1,5 +1,6 @@
 // This file renders Worker task inspection details and direct supervisor message composition.
 import { useState } from "react";
+import { Link } from "react-router";
 import Conversation from "../../components/Conversation";
 import { Badge, DetailText, Dialog, DrawerSummary, DueDate, Facts, Select } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
@@ -20,7 +21,7 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
     const subject = String(fields.get("subject") ?? "").trim();
     const text = String(fields.get("text") ?? "").trim();
     if (!recipientId || !subject || !text) {
-      setError("Choose a supervisor, enter a subject, and write your message.");
+      setError("Choose a recipient, enter a subject, and write your message.");
       return;
     }
     setSubmitting(true);
@@ -35,7 +36,7 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
   }
 
   return (
-    <Dialog title="Message supervisor or main engineer" close={close}>
+    <Dialog title="New message" close={close}>
       <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
         <label>
           Recipient
@@ -61,8 +62,65 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
   );
 }
 
-export default function WorkerDetails({ overlay, data, account, apply, open, close }) {
+function ComplaintForm({ apply, close }) {
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    const subject = String(fields.get("subject") ?? "").trim();
+    const body = String(fields.get("body") ?? "").trim();
+    if (!subject || !body) {
+      setError("Enter a subject and describe the issue.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apply({ action: "complaint", values: { subject, body } }, "Complaint recorded.");
+      close();
+    } catch (problem) {
+      setError(problem?.message || "Unable to send the complaint.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog title="Report an issue to administration" close={close}>
+      <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
+        <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
+        <label>Details<textarea name="body" required rows={4} maxLength={2000} /></label>
+        {error && <p className="cl-error" role="alert">{error}</p>}
+        <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
+          {submitting ? "Sending…" : "Send complaint"}
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+
+export default function WorkerDetails({ overlay, data, account, apply, open, close, pathFor }) {
   const { kind, id } = overlay;
+
+  if (kind === "complaintForm") return <ComplaintForm apply={apply} close={close} />;
+
+  if (kind === "complaints") {
+    const complaint = (data.complaints ?? []).find((item) => item.id === id);
+    return (
+      <Dialog drawer title={complaint?.subject ?? "Complaint unavailable"} close={close}>
+        <div className="ad-detail-body">
+          {complaint ? (
+            <>
+              <DrawerSummary status={complaint.status} title={complaint.subject} meta={`${complaint.displayRef} · ${dateOf(complaint.sentDate)}`} />
+              <DetailText title="Complaint details">{complaint.body}</DetailText>
+            </>
+          ) : <p className="ad-empty">This complaint is unavailable.</p>}
+        </div>
+      </Dialog>
+    );
+  }
 
   if (kind === "newMessageForm") {
     return (
@@ -119,6 +177,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
                       Message supervisor
                     </button>
                   )}
+                  <Link className="ad-secondary" to={pathFor("updates")}>Report progress</Link>
                 </div>
               )}
               <p className="wk-muted-note">

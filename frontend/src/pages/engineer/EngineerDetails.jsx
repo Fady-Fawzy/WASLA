@@ -7,6 +7,8 @@ import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
 import { money } from "../admin/operations";
 import { engineerPolicy, pmrPriorities, taskStatuses } from "./engineerState";
+import { requestLineStatus } from "./requestLineStatus";
+import { deriveDisplayRef } from "../../services/api/mappers.js";
 
 const dateOf = (value) => formatDate(value);
 const materialMeta = (materials, code) => (materials ?? []).find((m) => m.code === code);
@@ -18,6 +20,8 @@ const formConfigs = {
   inspectionReportForm: { title: "Complete site inspection", action: "completeInspection", submit: "Review inspection update", confirm: "Mark inspection Completed?", success: "Inspection recorded as Completed." },
   projectCompletionForm: { title: "Update official completion %", action: "updateProjectCompletion", submit: "Save completion %", success: "Official completion updated." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
+  workerRequestForm: { title: "Request more workers", action: "requestWorkers", submit: "Review request", confirm: "Send this worker request to administration?", success: "Worker request sent to administration." },
+  complaintForm: { title: "Report an issue to administration", action: "complaint", submit: "Send complaint", success: "Complaint recorded." },
 };
 
 function RecordForm({ kind, prefill, record, data, apply, close }) {
@@ -44,7 +48,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const [startDate, setStartDate] = useState(day());
   const [stockKey, setStockKey] = useState(defaultStockKey);
   const chosenStock = activeStocks.find((s) => `${s.projectId}:${s.materialCode}` === stockKey);
-  const projectName = (id) => data.assignedProjects.find((p) => p.id === id)?.name ?? `PR-${id}`;
+  const projectName = (id) => data.assignedProjects.find((p) => p.id === id)?.name ?? deriveDisplayRef("PR", id);
   const parsedCompletion = Number(completionInput);
   const completionPct = completionInput.trim() !== "" && Number.isFinite(parsedCompletion)
     ? Math.max(0, Math.min(100, parsedCompletion))
@@ -287,8 +291,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 
         {kind === "inspectionReportForm" && record && (
           <>
-            <Facts values={{ Inspection: record.displayRef, Project: record.projectName ?? (record.projectId == null ? "No project yet" : `PR-${record.projectId}`), Location: record.location, Scheduled: dateOf(record.date) }} />
-            <label>Estimated cost (EGP)<input name="estimatedCost" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={record.estimatedCost ?? ""} /></label>
+            <Facts values={{ Inspection: record.displayRef, Project: record.projectName ?? (record.projectId == null ? "No project yet" : deriveDisplayRef("PR", record.projectId)), Location: record.location, Scheduled: dateOf(record.date) }} />
             <label>Inspection notes<textarea name="notes" rows={4} maxLength={1200} defaultValue={record.notes ?? ""} /></label>
           </>
         )}
@@ -350,6 +353,23 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
           </>
         )}
 
+        {kind === "workerRequestForm" && record && (
+          <>
+            <Facts values={{ Task: record.displayRef, Name: record.name, Project: deriveDisplayRef("PR", record.projectId), "Crew now": record.assignedWorkers?.length ? record.assignedWorkers.map((w) => w.name).join(", ") : "Unassigned" }} />
+            <p className="en-form-note">Administration reviews the request and assigns available workers; you are told by message.</p>
+            <label>Workers needed<input name="count" type="number" inputMode="numeric" min="1" max="50" step="1" required defaultValue="1" /></label>
+            <label>Skills needed (optional)<input name="skills" maxLength={1000} /></label>
+            <label>Notes (optional)<textarea name="notes" rows={3} maxLength={2000} /></label>
+          </>
+        )}
+
+        {kind === "complaintForm" && (
+          <>
+            <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
+            <label>Details<textarea name="body" rows={4} required maxLength={2000} /></label>
+          </>
+        )}
+
         {kind === "newMessageForm" && (
           <>
             <label>
@@ -398,12 +418,11 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
 function ProjectDetail({ project, account, data, open }) {
   const tabGroupId = useId();
   const [tab, setTab] = useState("Overview");
-  const tabs = ["Overview", "Tasks & crew", "Site stock", "Inspections", "Transfers"];
+  const tabs = ["Overview", "Tasks & crew", "Site stock", "Inspections"];
   const canManage = engineerPolicy.canManageProject(project, account.userId);
   const projectTasks = data.tasks.filter((t) => t.projectId === project.id);
   const projectStocks = data.stocks.filter((s) => s.projectId === project.id);
   const projectInspections = data.inspections.filter((i) => i.projectId === project.id);
-  const projectTransfers = data.incomingTransfers.filter((t) => t.destinationProjectId === project.id || t.sourceProjectId === project.id);
 
   return (
     <>
@@ -513,27 +532,11 @@ function ProjectDetail({ project, account, data, open }) {
           empty="No site inspections linked to this project."
         />
       )}
-
-      {tab === "Transfers" && (
-        <DataTable
-          headers={["Transfer", "Type", "Materials", "Status"]}
-          rowKeys={projectTransfers.map((t) => t.id)}
-          rows={projectTransfers.map((t) => [
-            <OpenLink onClick={() => open("transfers", t.id)}>{t.displayRef}</OpenLink>,
-            itemLabel(t),
-            t.items.map((l) => `${l.materialCode} (${l.quantity})`).join(", "),
-            <Badge>{t.status}</Badge>,
-          ])}
-          empty="No material transfers linked to this project."
-        />
-      )}
     </>
   );
 }
 
-const itemLabel = (transfer) => transfer.type || "Material transfer";
-
-function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
+function TaskDetail({ task, account, data, apply, open, setFeedback, setError }) {
   const [busyAction, setBusyAction] = useState("");
   const fullProject = data.assignedProjects.find((p) => p.id === task.projectId);
   const contextProject = fullProject ?? data.taskContextProjects[task.projectId];
@@ -541,13 +544,14 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
   const canUpdate = engineerPolicy.canUpdateTask(task, contextProject, account.userId);
   const canReassign = engineerPolicy.canReassignWorker(fullProject, account.userId);
   const availableWorkers = (data.workers ?? []).filter((w) => w.accStatus === "Active" && w.availability && w.taskId == null);
+  const canRequestWorkers = canUpdate && task.status !== "Completed";
 
   return (
     <>
       <Facts
         values={{
           Task: task.displayRef,
-          Project: `${contextProject?.name ?? `PR-${task.projectId}`} (PR-${task.projectId})`,
+          Project: `${contextProject?.name ?? deriveDisplayRef("PR", task.projectId)} (${deriveDisplayRef("PR", task.projectId)})`,
           "Project status": contextProject?.status ?? "—",
           "Your scope": task.scopeRole,
           "Start date": dateOf(task.startDate),
@@ -606,6 +610,14 @@ function TaskDetail({ task, account, data, apply, setFeedback, setError }) {
               {busyAction === "save" ? "Saving…" : "Save task update"}
             </button>
           </form>
+
+          {canRequestWorkers && (
+            <div className="ws-portal-actions-row">
+              <button type="button" className="ad-secondary" onClick={() => open("workerRequestForm", task.id)}>
+                Request more workers
+              </button>
+            </div>
+          )}
 
           {canReassign && (
             <div className="en-worker-assign">
@@ -697,6 +709,15 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
           </Dialog>
         );
       }
+    } else if (kind === "workerRequestForm") {
+      record = data.tasks.find((t) => t.id === Number(id));
+      if (!record) {
+        return (
+          <Dialog drawer title="Task unavailable" close={close}>
+            <div className="ad-detail-body"><p className="ad-empty">This task is unavailable in your scope.</p></div>
+          </Dialog>
+        );
+      }
     } else if (kind === "projectCompletionForm") {
       record = data.assignedProjects.find((p) => p.id === Number(id));
       if (!record) {
@@ -719,12 +740,12 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
     tasks: data.tasks,
     inspections: data.inspections,
     materialRequests: data.materialRequests,
-    transfers: data.incomingTransfers,
     conversations: data.conversations,
+    complaints: data.complaints ?? [],
   };
   const record = lookup[kind]?.find((item) => item.id === id);
 
-  const recordTitle = record ? (record.title ?? record.name ?? record.description ?? record.displayRef) : "Record unavailable";
+  const recordTitle = record ? (record.title ?? record.name ?? record.subject ?? record.description ?? record.displayRef) : "Record unavailable";
   const recordMeta = record
     ? kind === "projects"
       ? `${record.displayRef} · ${record.location}`
@@ -734,8 +755,8 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
           ? `${record.displayRef} · ${record.location}`
           : kind === "materialRequests"
             ? `${record.displayRef} · Needed ${dateOf(record.neededByDate)}`
-            : kind === "transfers"
-              ? `${record.displayRef} · ${dateOf(record.date)}`
+            : kind === "complaints"
+              ? `${record.displayRef} · ${dateOf(record.sentDate)}`
               : record.displayRef
     : null;
 
@@ -758,15 +779,16 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
             {error && <p className="cl-error" role="alert">{error}</p>}
 
             {kind === "projects" && <ProjectDetail project={record} account={account} data={data} open={open} />}
-            {kind === "tasks" && <TaskDetail task={record} account={account} data={data} apply={apply} setFeedback={setFeedback} setError={setError} />}
+            {kind === "tasks" && <TaskDetail task={record} account={account} data={data} apply={apply} open={open} setFeedback={setFeedback} setError={setError} />}
             {kind === "conversations" && <Conversation thread={record} apply={apply} />}
+            {kind === "complaints" && <DetailText title="Complaint details">{record.body}</DetailText>}
 
             {kind === "inspections" && (
               <>
                 <Facts
                   values={{
                     Reference: record.displayRef,
-                    Project: record.projectName ?? (record.projectId == null ? "No project yet" : `PR-${record.projectId}`),
+                    Project: record.projectName ?? (record.projectId == null ? "No project yet" : deriveDisplayRef("PR", record.projectId)),
                     Location: record.location,
                     "Scheduled date": dateOf(record.date),
                     "Assigned on": dateOf(record.assignmentDate),
@@ -793,7 +815,7 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                   textKeys={["Notes"]}
                   values={{
                     Request: record.displayRef,
-                    Project: `PR-${record.projectId}`,
+                    Project: deriveDisplayRef("PR", record.projectId),
                     Priority: record.priority,
                     Submitted: dateOf(record.date),
                     "Needed by": dateOf(record.neededByDate),
@@ -801,38 +823,26 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                   }}
                 />
                 <DataTable
-                  headers={["Material", "Code", "Quantity"]}
+                  headers={["Material", "Code", "Quantity", "Covered", "Delivered", "Status"]}
                   rowKeys={record.items.map((l) => l.materialCode)}
-                  rows={record.items.map((l) => [
-                    materialMeta(data.materials, l.materialCode)?.name ?? l.materialCode,
-                    l.materialCode,
-                    `${l.quantity} ${materialMeta(data.materials, l.materialCode)?.unitOfMeasure ?? ""}`,
-                  ])}
+                  rows={record.items.map((l) => {
+                    const unit = materialMeta(data.materials, l.materialCode)?.unitOfMeasure ?? "";
+                    return [
+                      materialMeta(data.materials, l.materialCode)?.name ?? l.materialCode,
+                      l.materialCode,
+                      `${l.quantity} ${unit}`,
+                      `${l.coveredQuantity ?? 0} ${unit}`,
+                      `${l.deliveredQuantity ?? 0} ${unit}`,
+                      <>
+                        <Badge>{requestLineStatus(l, record.status)}</Badge>
+                        {l.shortageQuantity > 0 && record.status !== "Rejected" && <small>Short by {l.shortageQuantity} {unit}</small>}
+                      </>,
+                    ];
+                  })}
                 />
-              </>
-            )}
-
-            {kind === "transfers" && (
-              <>
-                <Facts
-                  values={{
-                    Transfer: record.displayRef,
-                    Type: record.type,
-                    Date: dateOf(record.date),
-                    Source: record.sourceProjectId ? `PR-${record.sourceProjectId}` : `WAR-${record.involvedWarehouseId}`,
-                    Destination: record.destinationProjectId ? `PR-${record.destinationProjectId}` : `WAR-${record.involvedWarehouseId}`,
-                    Status: record.status,
-                  }}
-                />
-                <DataTable
-                  headers={["Material", "Code", "Quantity"]}
-                  rowKeys={record.items.map((l) => l.materialCode)}
-                  rows={record.items.map((l) => [
-                    materialMeta(data.materials, l.materialCode)?.name ?? l.materialCode,
-                    l.materialCode,
-                    `${l.quantity} ${materialMeta(data.materials, l.materialCode)?.unitOfMeasure ?? ""}`,
-                  ])}
-                />
+                <p className="ad-note">
+                  The administration lines up stock for each material. A line reads In transit once its stock is on the way and Delivered once it reaches your site.
+                </p>
               </>
             )}
           </>

@@ -10,7 +10,7 @@ import ActionList from "../../components/ActionList";
 export { Conversation };
 import siteImage from "../../assets/construction-planning.webp";
 import { AnimatedNumber, Badge, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Progress, Select, TabButton } from "../../components/DashboardUI";
-import { formatDate, formatDateTime, formatDueDate } from "../../utils/dateFormat";
+import { formatDate, formatDateTime, formatDueDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
@@ -94,7 +94,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
   const openComplaints = data.complaints.filter((item) => item.status === "Open");
   const today = day();
   const nextVisit = data.inspections
-    .filter((item) => item.status === "Scheduled" && String(item.date).slice(0, 10) >= today)
+    .filter((item) => item.status === "Scheduled" && toIsoDatePart(item.date) >= today)
     .sort((first, second) => String(first.date).localeCompare(String(second.date)))[0];
 
   const kpis = [

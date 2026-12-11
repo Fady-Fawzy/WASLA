@@ -7,11 +7,11 @@ import { createListRouter } from "../../shared/http/list-route.js";
 import { idFilter, pageQueryFields, statusFilter } from "../../shared/http/pagination.js";
 import {
   TRANSFER_STATUS_CHANGES,
-  TRANSFER_TYPES,
   changeTransferStatus,
   createMaterialTransfer,
   listMaterialTransfers,
 } from "./material-transfers.repository.js";
+import { TRANSFER_TYPES } from "./transfer-records.js";
 
 /** NUMERIC(18,3) quantity, more than zero. */
 const quantity = z.number().finite().gt(0, "Must be more than 0.").max(999_999_999_999_999, "Is too large.");
@@ -33,14 +33,14 @@ const transferParams = z.object({ mtId: positiveId });
 const statusBody = z.strictObject({ status: z.enum(TRANSFER_STATUS_CHANGES) });
 
 /**
- * ENG-012 (list): Administrators see every transfer, Engineers (read-only) those touching a project
- * they lead; loaded whole, so it defaults to 100 rows. ADM-010 (create) and ADM-011 (approve,
- * reject, complete) are Administrators only.
+ * ENG-012 (list), ADM-010 (create) and ADM-011 (approve, reject, complete) are for the Super Admin and
+ * Material Admin only; Engineers see their request progress instead (D5). The list is loaded
+ * whole, so it defaults to 100 rows.
  */
 export function createMaterialTransfersRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
     getDb,
-    roles: ["Administrator", "Engineer"],
+    roles: ["Administrator"],
     adminTypes: ["material"],
     query: z.object({ projectId: idFilter, warehouseId: idFilter, status: statusFilter, ...pageQueryFields(100) }),
     load: listMaterialTransfers,

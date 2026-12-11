@@ -214,6 +214,7 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
         { materialCode: "CM-042", qty: 20, unitPrice: 11.75 },
         { materialCode: "ST-016", qty: 10.5, unitPrice: 400 },
       ],
+      totalValue: 4435,
     });
     expect((await admin.get(`/api/v1/supplier-offers?supplierId=${more.supplier2}`)).body.items.map((o: { id: number }) => o.id)).toEqual([more.offer2]);
 
@@ -252,7 +253,7 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
       notes: null,
       neededByDate: "2026-01-30",
       projectId: ids.projects[1],
-      items: [{ materialCode: "CM-042", quantity: 12 }],
+      items: [{ materialCode: "CM-042", quantity: 12, coveredQuantity: 0, deliveredQuantity: 0, shortageQuantity: 0 }],
     });
     expect((await admin.get("/api/v1/project-material-requests?status=Approved")).body.total).toBe(1);
 
@@ -261,7 +262,7 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
     expect(await statusFor("client@wasla.test", "/api/v1/project-material-requests")).toBe(403);
   });
 
-  it("lists transfers with details and lines, filtered by project and scoped to the engineer", async () => {
+  it("lists transfers with details and lines, filtered by project, for administrators only", async () => {
     const admin = await signIn(app, "admin@wasla.test");
     const res = await admin.get("/api/v1/material-transfers");
     expect(res.body.items.map((t: { id: number }) => t.id)).toEqual([more.fromGamma, more.toAlpha]);
@@ -277,8 +278,9 @@ describe.skipIf(!testDatabaseUrl)("phase 5 lists (PostgreSQL integration)", () =
     expect((await admin.get(`/api/v1/material-transfers?projectId=${more.gamma}`)).body.items.map((t: { id: number }) => t.id)).toEqual([more.fromGamma]);
     expect((await admin.get(`/api/v1/material-transfers?warehouseId=${ids.warehouse}`)).body.total).toBe(2);
 
-    expect(await (await viewAs("eng@wasla.test"))("/api/v1/material-transfers")).toEqual([more.toAlpha]);
-    expect(await (await viewAs("eng2@wasla.test"))("/api/v1/material-transfers")).toEqual([more.fromGamma]);
+    // Engineers follow their request lines instead (D5), so the transfer list is closed to them.
+    expect(await statusFor("eng@wasla.test", "/api/v1/material-transfers")).toBe(403);
+    expect(await statusFor("eng2@wasla.test", "/api/v1/material-transfers")).toBe(403);
     expect(await statusFor("supplier@wasla.test", "/api/v1/material-transfers")).toBe(403);
   });
 });

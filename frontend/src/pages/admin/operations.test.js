@@ -142,3 +142,21 @@ test("lists every material of a server request and the single material of a demo
   ]);
   assert.equal(requestMaterialLines({}, { code: "XX-1", target: 5 })[0][1], "XX-1 · Target EGP 5 / unit");
 });
+
+test("money keeps whole pounds whole and always shows two decimals otherwise", async () => {
+  const { money } = await import("./operations.js");
+  assert.equal(money(29260), "EGP 29,260");
+  assert.equal(money(30060.1), "EGP 30,060.10");
+  assert.equal(money("415.25"), "EGP 415.25");
+  assert.equal(money(null), "—");
+});
+
+test("staffOnTask counts every worker on a task, not only the one the task names", async () => {
+  const { staffOnTask } = await import("./operations.js");
+  const task = { id: "PT-01", supervisor: "eng", worker: "worker" };
+  assert.equal(staffOnTask({ name: "eng", role: "Engineer" }, task), true);
+  assert.equal(staffOnTask({ name: "worker", role: "Worker", taskId: "PT-01" }, task), true);
+  assert.equal(staffOnTask({ name: "worker2", role: "Worker", taskId: "PT-01" }, task), true);
+  assert.equal(staffOnTask({ name: "worker3", role: "Worker", taskId: null }, task), false);
+  assert.equal(staffOnTask({ name: "eng2", role: "Engineer" }, task), false);
+});

@@ -272,9 +272,10 @@ export const offers = [
 export const requests = [
   {
     id: "PMR-031",
+    numericId: 31,
     project: "PR-101",
     priority: "High",
-    status: "Approved",
+    status: "Pending",
     date: day(-6),
     neededBy: day(3),
     notes: "Needed ahead of podium slab concrete placement.",
@@ -284,6 +285,7 @@ export const requests = [
   },
   {
     id: "PMR-032",
+    numericId: 32,
     project: "PR-102",
     priority: "Normal",
     status: "Pending",
@@ -293,6 +295,19 @@ export const requests = [
     code: "CM-042",
     qty: 40,
     items: [{ code: "CM-042", qty: 40 }],
+  },
+  {
+    id: "PMR-033",
+    numericId: 33,
+    project: "PR-102",
+    priority: "Low",
+    status: "Pending",
+    date: day(-1),
+    neededBy: day(8),
+    notes: "Extra steel for the loading bay portals.",
+    code: "ST-016",
+    qty: 20,
+    items: [{ code: "ST-016", qty: 20 }],
   },
 ];
 
@@ -432,6 +447,9 @@ export function initialData() {
       { site: "PR-101", projectId: 101, code: "CM-042", allocated: 280, consumed: 150 },
       { site: "PR-102", projectId: 102, code: "ST-016", allocated: 22, consumed: 11 },
       { site: "PR-103", projectId: 103, code: "CM-042", allocated: 90, consumed: 74 },
+      // The completed project still holds unconsumed stock: surplus that the movement queue proposes to move.
+      { site: "PR-104", projectId: 104, code: "ST-016", allocated: 10, consumed: 4 },
+      { site: "PR-104", projectId: 104, code: "CM-042", allocated: 75, consumed: 20 },
     ],
     requests: requests.map((r) => ({ ...r })),
     records: [

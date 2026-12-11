@@ -8,6 +8,7 @@ import { createComplaintsRouter } from "../modules/complaints/complaints.routes.
 import { createInspectionsRouter } from "../modules/inspections/inspections.routes.js";
 import { createMaterialsRouter, createWarehousesRouter } from "../modules/inventory/inventory.routes.js";
 import { createProjectStockRouter, createWarehouseStockRouter } from "../modules/inventory/stock.routes.js";
+import { createMaterialMovementsRouter } from "../modules/material-movement/movement.routes.js";
 import { createProjectMaterialRequestsRouter } from "../modules/material-requests/project-material-requests.routes.js";
 import { createMaterialTransfersRouter } from "../modules/material-transfers/material-transfers.routes.js";
 import { createMessagesRouter } from "../modules/messages/messages.routes.js";
@@ -59,6 +60,7 @@ export function createRootRouter({ env, getDb, signInLimiter }: RootRouterDeps):
   api.use("/inventory/project-stock", createProjectStockRouter({ getDb }));
   api.use("/project-material-requests", createProjectMaterialRequestsRouter({ getDb }));
   api.use("/material-transfers", createMaterialTransfersRouter({ getDb }));
+  api.use("/material-movements", createMaterialMovementsRouter({ getDb }));
   api.use("/workers", createWorkersRouter({ getDb }));
   // Domain endpoints that aren't built yet answer 501, which the frontend renders as an honest
   // "not available yet" notice instead of a hard connection error (API-DATA-CONTRACTS §0.3).

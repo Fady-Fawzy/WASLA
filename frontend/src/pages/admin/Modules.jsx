@@ -1,7 +1,7 @@
 // The sidebar destinations reuse overview data for schema-aligned administrative modules.
 import { useState } from "react";
 import { clients, materials, suppliers as defaultSuppliers } from "./demoData";
-import { ADMIN_TYPES, dateText } from "./operations";
+import { ADMIN_TYPES, can, dateText } from "./operations";
 import {
   Projects,
   StaffDirectory,
@@ -17,6 +17,7 @@ import TasksAssignments from "./TasksAssignments";
 import SiteInspections from "./SiteInspections";
 import { Badge, ContactLink, DataTable, Dialog, dismissDialog, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ReviewQueue } from "./Reviews";
+import SuggestedMovements from "./SuggestedMovements";
 import {
   CreateProjectDialog,
   PaymentDialog,
@@ -261,16 +262,21 @@ function PaymentsModule({ db, open, profile, live, command }) {
   );
 }
 
-function TransfersModule({ db, open, live, command }) {
+function TransfersModule({ db, open, profile, live, command }) {
   const [creating, setCreating] = useState(false);
   return (
     <>
+      {/* The system's suggested movements are for the admins who handle inventory (Super and Material Admin). */}
+      {can(profile, "Inventory") && db.movement && <SuggestedMovements movement={db.movement} command={command} />}
       {live && (
         <Panel
           title="Material transfers"
           extra={<button type="button" className="ad-primary" onClick={() => setCreating(true)}>New transfer</button>}
         >
-          <p className="ad-note">Pending transfers wait for approval. Stock moves once an approved transfer is completed.</p>
+          <p className="ad-note">
+            Approved movements and manual transfers are listed below. Pending transfers wait for approval, and stock moves once an
+            approved transfer is completed.
+          </p>
         </Panel>
       )}
       <ReviewQueue records={db.records.filter((r) => r.kind === "transfer")} open={open} />
@@ -279,11 +285,11 @@ function TransfersModule({ db, open, live, command }) {
   );
 }
 
-const REQUEST_NEXT = { Pending: [["Approve", "Approved"], ["Reject", "Rejected"]], Approved: [["Mark fulfilled", "Fulfilled"]] };
+// The system approves a request once its material is lined up and fulfils it once delivered, so the only
+// decision left to an administrator is to reject a request that is still Pending.
+const REQUEST_NEXT = { Pending: [["Reject", "Rejected"]] };
 const REQUEST_CONFIRM = {
-  Approved: "Approving it accepts the engineer’s request for these materials.",
   Rejected: "Rejecting it closes the request; the engineer will need to send a new one.",
-  Fulfilled: "Mark it fulfilled only once the project has received all of its materials. This cannot be undone.",
 };
 
 /** The decision buttons for one project material request, each confirmed first, with its own busy state and error. */
@@ -338,7 +344,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
     "Work Requests": "work",
     "Pending Accounts": "account",
   };
-  if (name === "Material Transfers") return <TransfersModule db={db} open={open} live={live} command={command} />;
+  if (name === "Material Transfers") return <TransfersModule db={db} open={open} profile={profile} live={live} command={command} />;
   if (kind[name])
     return <ReviewQueue key={name} records={db.records.filter((r) => r.kind === kind[name])} open={open} />;
   if (name === "Projects") return <ProjectsModule db={db} open={open} live={live} command={command} />;
@@ -358,6 +364,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
         db={db}
         open={open}
         initialTab="Material requests"
+        requestNote="The system approves a request once its material is lined up and marks it fulfilled once the material is delivered. You can reject a request that is still Pending."
         requestAction={live ? (request) => <RequestDecision request={request} command={command} /> : null}
       />
     );

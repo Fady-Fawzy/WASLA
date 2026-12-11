@@ -218,6 +218,8 @@ export function mapSiteInspectionDto(dto, workRequestLinks = []) {
     assignmentDate: pick(dto, "Assignment_date", "assignmentDate") ?? null,
     projectId: projectId ?? null,
     workRequestIds: Array.isArray(inline) ? inline : linked,
+    // The first linked work request's site address: where a visit booked before any project takes place.
+    siteAddress: pick(dto, "siteAddress", "WRsite_address") ?? null,
   };
 }
 
@@ -273,9 +275,14 @@ export function mapProjectMaterialRequestDto(dto, lines = []) {
     notes: pick(dto, "PMRnotes", "notes") ?? null,
     neededByDate: pick(dto, "PMRneeded_by_date", "neededByDate") ?? null,
     projectId: pick(dto, "Project_ID", "projectId"),
+    // The server derives coverage from the transfers recorded for the project: covered (approved or
+    // completed), delivered (completed) and shortage (what no suggestion can source). Absent means none.
     items: rawItems.map((line) => ({
       materialCode: pick(line, "Material_code", "materialCode") ?? "",
       quantity: Number(pick(line, "Quantity", "quantity") ?? 0),
+      coveredQuantity: Number(pick(line, "coveredQuantity") ?? 0),
+      deliveredQuantity: Number(pick(line, "deliveredQuantity") ?? 0),
+      shortageQuantity: Number(pick(line, "shortageQuantity") ?? 0),
     })),
   };
 }
@@ -355,6 +362,35 @@ export function mapMaterialTransferDto(dto, detailsRow = null, lines = []) {
   };
 }
 
+/** GET /material-movements/suggestions: what the system proposes, what is short, and surplus no one decided. */
+export function mapMovementSuggestionsDto(dto) {
+  const line = (l) => ({ materialCode: String(l?.materialCode ?? ""), quantity: Number(l?.quantity ?? 0) });
+  return {
+    suggestions: (Array.isArray(dto?.suggestions) ? dto.suggestions : []).map((s) => ({
+      key: String(s.key),
+      type: s.type ?? "",
+      sourceProjectId: s.sourceProjectId ?? null,
+      destinationProjectId: s.destinationProjectId ?? null,
+      warehouseId: s.warehouseId ?? null,
+      lines: (Array.isArray(s.lines) ? s.lines : []).map(line),
+      reason: { kind: s.reason?.kind ?? "request", projectId: s.reason?.projectId ?? null, pmrIds: Array.isArray(s.reason?.pmrIds) ? s.reason.pmrIds.map(Number) : [] },
+      priority: s.priority ?? null,
+    })),
+    shortages: (Array.isArray(dto?.shortages) ? dto.shortages : []).map((s) => ({
+      pmrId: s.pmrId,
+      projectId: s.projectId,
+      materialCode: String(s.materialCode ?? ""),
+      quantity: Number(s.quantity ?? 0),
+    })),
+    awaitingDecision: (Array.isArray(dto?.awaitingDecision) ? dto.awaitingDecision : []).map((a) => ({
+      projectId: a.projectId,
+      materialCode: String(a.materialCode ?? ""),
+      quantity: Number(a.quantity ?? 0),
+      reason: a.reason ?? "rejected",
+    })),
+  };
+}
+
 /** A client payment has no supplier offer (migration 0002); `kind` says which one a payment is. */
 export function mapPaymentDto(dto, paymentProjectRow = null) {
   const payRef = pick(dto, "PAY_ref", "payRef") ?? "";
@@ -368,6 +404,8 @@ export function mapPaymentDto(dto, paymentProjectRow = null) {
     validationLink: pick(dto, "PAYvalidation_link", "validationLink") ?? null,
     supplierOfferId,
     adminId: pick(dto, "Admin_id", "adminId") ?? null,
+    // The recording administrator's name, sent by the server so a supplier can see who recorded the payment.
+    adminName: pick(dto, "adminName") ?? null,
     verificationDate: pick(dto, "Verification_date", "verificationDate") ?? null,
     projectId: pick(paymentProjectRow ?? dto, "Project_ID", "projectId") ?? null,
   };

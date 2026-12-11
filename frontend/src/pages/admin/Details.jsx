@@ -24,7 +24,9 @@ import { procurementView } from "../../services/demoWorkspace";
 
 function TransferJourney({ db, row }) {
   const unit = material(row.code)?.unit ?? "";
-  const stages = ["Pending", "Approved", "Dispatched", "Received"];
+  // A transfer from the server (it carries `mtId`) is completed in one step; the older preview ones dispatch, then receive.
+  const server = row.mtId != null;
+  const stages = server ? ["Pending", "Approved", "Completed"] : ["Pending", "Approved", "Dispatched", "Received"];
   const source = stockAt(db, row.from, row.code);
   const destination = stockAt(db, row.to, row.code);
   const stage = stages.indexOf(row.status);
@@ -38,7 +40,10 @@ function TransferJourney({ db, row }) {
   }, [stage]);
   const stepText = {
     Pending: "Approve this transfer after verifying " + available(source) + " " + unit + " is available at source.",
-    Approved: "Dispatch deducts " + row.qty + " " + unit + " from the source balance.",
+    Approved: server
+      ? "Complete it once the material has moved: the stock is taken from the source and added to the destination."
+      : "Dispatch deducts " + row.qty + " " + unit + " from the source balance.",
+    Completed: "Stock movement recorded at both source and destination.",
     Dispatched: "Confirm receipt to credit " + row.qty + " " + unit + " to the destination balance.",
     Received: "Stock movement recorded at both source and destination.",
     Rejected: "This transfer was declined.",
@@ -252,9 +257,14 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
           "Complete transfer": "Complete the transfer: take " + amount + " from " + source + " and add it to " + destination + "?",
         }[confirm] ?? confirmationText;
     }
-    title = (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
+    // An offer review compares every offer on one company request, so it is named after that request:
+    // its own review id (OFR-…) is internal and matches no offer the supplier sees.
+    title = r.kind === "offer" && r.fields?.Request
+      ? "Offer review · " + r.fields.Request
+      : (kinds[r.kind]?.[0] ?? "Record") + " · " + id;
     const fields = { ...r.fields };
     if (fields["Payment date"]) fields["Payment date"] = dateText(fields["Payment date"]);
+    if (fields["Closing date"]) fields["Closing date"] = dateText(fields["Closing date"]);
     const linkUrl = safeExternalUrl(fields["Validation link"]);
     if (linkUrl) {
       fields["Validation link"] = (
@@ -266,7 +276,7 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
     }
     if (r.project) fields.Project = siteName(db, r.project);
     if (r.amount) fields.Amount = money(r.amount);
-    if (r.code) {
+    if (r.code && !(r.kind === "transfer" && r.items?.length > 1)) {
       const mat = material(r.code);
       Object.assign(fields, {
         Material: mat?.name ?? r.code,
@@ -275,6 +285,9 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
       });
     }
     if (r.transferType) fields["Transfer type"] = r.transferType;
+    if (r.kind === "transfer" && r.items?.length > 1) {
+      fields.Materials = r.items.map((i) => `${material(i.code)?.name ?? i.code} (${i.code}): ${i.qty} ${material(i.code)?.unit ?? ""}`.trim()).join("; ");
+    }
     for (const entry of r.history ?? []) fields[entry.action] = dateText(entry.date) + " · " + entry.by;
     if (r.reviewer) fields["Reviewed by"] = r.reviewer;
     if (r.kind === "payment" && r.status !== "Pending") fields["Verification date"] = dateText(r.verificationDate);

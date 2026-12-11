@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  ChevronsLeft, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, PackageSearch, Settings, UserRound,
+  ChevronsLeft, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, PackageCheck, PackageSearch, Settings, UserRound,
 } from "lucide-react";
 import AccountPage from "../../components/AccountPage";
 import { useAccountProfile } from "../../hooks/useAccountProfile";
@@ -10,15 +10,15 @@ import DashboardHeader, { PortalAccountMenu, WorkspaceBrand } from "../../compon
 import PhoneNavigation from "../../components/PhoneNavigation";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, OpenLink, PortalNotice } from "../../components/DashboardUI";
+import { Dialog, NavMarker, OpenLink, PortalNotice, ReloadErrorBanner } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_SUPPLIER_SWITCHER } from "../../services/demoConfig";
 import { PendingBackendError } from "../../services/api/apiClient";
 import {
-  accountService,
   complaintService,
+  fetchAllPages,
   inventoryService,
   messageService,
   paymentService,
@@ -26,8 +26,9 @@ import {
 } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewSupplierWorkspace } from "../../services/demoWorkspace";
 import { supplierAccounts } from "./demoData";
-import { CompanyRequests, Complaints, Messages, Offers, Overview, Payments } from "./SupplierSections";
+import { CompanyRequests, Complaints, Messages, Offers, Orders, Overview, Payments } from "./SupplierSections";
 import SupplierDetails from "./SupplierDetails";
+import { supplierPolicy, withOfferActions } from "./supplierState";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
 import "../../styles/portalShell.css";
@@ -38,6 +39,7 @@ const navigation = [
   ["Procurement", [
     ["requests", "Material requests", "/requests", PackageSearch],
     ["offers", "My offers", "/offers", FileCheck2],
+    ["orders", "Purchase orders", "/orders", PackageCheck],
     ["payments", "Payments", "/payments", Coins],
   ]],
   ["Communication", [
@@ -94,6 +96,7 @@ function searchRows(data) {
   return [
     ...data.companyRequests.map((record) => ["requests", record.id, record.warehouseName, record.displayRef]),
     ...data.offers.map((record) => ["offers", record.id, record.companyRequestRef, record.displayRef]),
+    ...data.offers.filter((record) => record.isOrder).map((record) => ["orders", record.id, record.companyRequestRef, record.displayRef]),
     ...data.payments.map((record) => ["payments", record.payRef, record.offerRef, record.payRef]),
     ...data.complaints.map((record) => ["complaints", record.id, record.subject, record.displayRef]),
     ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
@@ -111,41 +114,44 @@ export default function SupplierPage() {
 
 function SupplierApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
-    const [cmrPage, offerPage, payPage, warPage, matPage, cmpPage, threads, adminPage] = await Promise.all([
-      procurementService.listCompanyMaterialRequests({ mode: "api", signal }),
-      procurementService.listSupplierOffers({ supplierId: auth.user.userId, mode: "api", signal }),
-      paymentService.listPayments({ supplierId: auth.user.userId, mode: "api", signal }),
-      inventoryService.listWarehouses({ mode: "api", signal }),
-      inventoryService.listMaterials({ mode: "api", signal }),
-      complaintService.listComplaints({ compUserId: auth.user.userId, mode: "api", signal }),
+    // Every page, so a long history is never silently cut off at the first one.
+    const every = (list, params = {}) => fetchAllPages((page, pageSize) => list({ ...params, mode: "api", signal, page, pageSize }));
+    const [cmrPage, offerPage, payPage, warPage, matPage, cmpPage, threads, contactPage] = await Promise.all([
+      every(procurementService.listCompanyMaterialRequests),
+      every(procurementService.listSupplierOffers),
+      every(paymentService.listPayments),
+      every(inventoryService.listWarehouses),
+      every(inventoryService.listMaterials),
+      every(complaintService.listComplaints),
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
-      accountService.listAccounts({ role: "Administrator", status: "Active", mode: "api", signal }),
+      // The server decides who a supplier may write to: WASLA administrators.
+      messageService.listContacts({ mode: "api", signal }),
     ]);
     const warehouseById = Object.fromEntries(warPage.items.map((w) => [w.id, w]));
     const matByCode = Object.fromEntries(matPage.items.map((m) => [m.code, m]));
-    const companyRequests = cmrPage.items.map((cmr) => ({
+    const withMaterial = (line) => ({
+      ...line,
+      materialName: matByCode[line.materialCode]?.name ?? line.materialCode,
+      unit: matByCode[line.materialCode]?.unitOfMeasure ?? "",
+    });
+    const requests = cmrPage.items.map((cmr) => ({
       ...cmr,
       warehouseName: warehouseById[cmr.warehouseId]?.name ?? `WAR-${cmr.warehouseId}`,
       warehouseAddress: warehouseById[cmr.warehouseId]?.address ?? "—",
-      adminName: "WASLA Admin",
-      canSubmitOffer: cmr.status === "Open",
-      items: cmr.items.map((line) => ({
-        ...line,
-        materialName: matByCode[line.materialCode]?.name ?? line.materialCode,
-        unit: matByCode[line.materialCode]?.unitOfMeasure ?? "",
-      })),
+      adminName: "WASLA Administration",
+      canSubmitOffer: supplierPolicy.canSubmitOffer(cmr),
+      items: cmr.items.map(withMaterial),
     }));
-    const cmrById = Object.fromEntries(companyRequests.map((r) => [r.id, r]));
-    const offers = offerPage.items.map((o) => ({
-      ...o,
-      companyRequestRef: cmrById[o.companyMaterialRequestId]?.displayRef ?? `CMR-${o.companyMaterialRequestId}`,
-      warehouseName: cmrById[o.companyMaterialRequestId]?.warehouseName ?? "—",
-      items: o.items.map((line) => ({
-        ...line,
-        materialName: matByCode[line.materialCode]?.name ?? line.materialCode,
-        unit: matByCode[line.materialCode]?.unitOfMeasure ?? "",
+    const cmrById = Object.fromEntries(requests.map((r) => [r.id, r]));
+    const { companyRequests, offers } = withOfferActions(
+      requests,
+      offerPage.items.map((o) => ({
+        ...o,
+        companyRequestRef: cmrById[o.companyMaterialRequestId]?.displayRef ?? `CMR-${o.companyMaterialRequestId}`,
+        warehouseName: cmrById[o.companyMaterialRequestId]?.warehouseName ?? "—",
+        items: o.items.map(withMaterial),
       })),
-    }));
+    );
     const offerById = Object.fromEntries(offers.map((o) => [o.id, o]));
     return {
       supplier: {
@@ -164,11 +170,11 @@ function SupplierApiShell({ auth }) {
         offerRef: offerById[p.supplierOfferId]?.displayRef ?? `SO-${p.supplierOfferId}`,
         projectRef: p.projectId != null ? `PR-${p.projectId}` : null,
         // The recording administrator; the supplier is the one who verifies.
-        recorderName: adminPage.items.find((a) => a.userId === p.adminId)?.name ?? "WASLA Administration",
+        recorderName: p.adminName ?? "WASLA Administration",
       })),
       complaints: cmpPage.items,
       conversations: threads,
-      recipients: adminPage.items,
+      recipients: contactPage.items,
       warehouses: warPage.items,
       materials: matPage.items,
       activityItems: [],
@@ -176,7 +182,8 @@ function SupplierApiShell({ auth }) {
   }, [auth.user.userId]);
 
   if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
-  if (resource.error) {
+  // The full-page gate is only for a first load that failed; a failed reload keeps the page and shows a banner.
+  if (resource.error && !resource.data) {
     return (
       <WorkspaceGate
         kind={resource.error.isPendingBackend ? "pending-backend" : "error"}
@@ -187,8 +194,15 @@ function SupplierApiShell({ auth }) {
   }
 
   async function applyApi(command) {
+    const options = { mode: "api" };
     if (command.action === "submitOffer") {
-      await procurementService.createSupplierOffer({ ...command.values, supplierId: auth.user.userId }, { mode: "api" });
+      await procurementService.createSupplierOffer({ ...command.values, supplierId: auth.user.userId }, options);
+    } else if (command.action === "updateOffer") {
+      await procurementService.updateSupplierOffer(command.id, command.values, options);
+    } else if (command.action === "withdrawOffer") {
+      await procurementService.withdrawSupplierOffer(command.id, options);
+    } else if (command.action === "updateOrderStatus") {
+      await procurementService.updateSupplierOrderStatus(command.id, command.values, options);
     } else if (command.action === "message") {
       const recipientId = Number(command.values?.recipientId ?? String(command.id).replace("THREAD-", ""));
       await messageService.sendMessage({
@@ -196,19 +210,22 @@ function SupplierApiShell({ auth }) {
         recipientId,
         subject: command.values?.subject,
         body: command.values?.text,
-      }, { mode: "api" });
+      }, options);
     } else if (command.action === "complaint") {
-      await complaintService.createComplaint({ ...command.values, compUserId: auth.user.userId }, { mode: "api" });
+      await complaintService.createComplaint({ subject: command.values?.subject, body: command.values?.body, compUserId: auth.user.userId }, options);
     } else if (command.action === "verifyPayment") {
-      await paymentService.verifyPayment(command.id, auth.user.userId, command.status, { mode: "api" });
+      await paymentService.verifyPayment(command.id, auth.user.userId, command.status, options);
     } else {
       throw new PendingBackendError("This action is not available yet.");
     }
-    resource.reload();
+    await resource.reload();
   }
 
   return (
     <SupplierShellView
+      reloadError={resource.error}
+      reloading={resource.loading}
+      reload={resource.reload}
       account={resource.data.supplier}
       data={resource.data}
       apply={applyApi}
@@ -242,7 +259,7 @@ function SupplierPreviewShell({ auth }) {
   );
 }
 
-function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccount, supplierId, onSwitchSupplier, onSignOut }) {
+function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccount, supplierId, onSwitchSupplier, onSignOut, reloadError, reloading, reload }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState(null);
@@ -298,11 +315,13 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
         </DashboardHeader>
 
         <main className="ws-portal-main" id="sp-main" tabIndex={-1}>
+          {reloadError && <ReloadErrorBanner message={reloadError.message} retry={reload} busy={reloading} />}
           <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "requests" ? <CompanyRequests {...props} /> :
               section === "offers" ? <Offers {...props} /> :
+              section === "orders" ? <Orders {...props} /> :
               section === "payments" ? <Payments {...props} /> :
               section === "messages" ? <Messages {...props} /> :
               section === "complaints" ? <Complaints {...props} /> :
@@ -321,6 +340,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
           { label: "Overview", icon: LayoutDashboard, to: pathFor("overview") },
           { label: "Requests", icon: PackageSearch, to: pathFor("requests"), count: data.companyRequests.filter((request) => request.canSubmitOffer).length, countLabel: "open for offers" },
           { label: "My offers", icon: FileCheck2, to: pathFor("offers") },
+          { label: "Orders", icon: PackageCheck, to: pathFor("orders"), count: data.offers.filter((offer) => offer.isOrder && offer.nextStep).length, countLabel: "purchase orders to action" },
         ]}
         onMenu={() => open("navigation")}
         menuOpen={overlay?.kind === "navigation"}
@@ -333,13 +353,13 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
       {overlay?.kind === "activity" && (
         <Dialog title="Procurement activity" close={close} drawer>
           <div className="ad-detail-body">
-            <p className="sp-readonly-note">Recent open company material requests and pending offer payments.</p>
+            <p className="sp-readonly-note">Open company material requests, purchase orders waiting on you, and payments to verify.</p>
             <ul className="ws-portal-activity">
               {data.activityItems.map((entry) => (
                 <li key={entry.id}>
                   <div>
                     <OpenLink onClick={() => open(entry.kind, entry.recordId)}>{entry.title}</OpenLink>
-                    <small>{dateText(String(entry.date).slice(0, 10))}</small>
+                    <small>{dateText(entry.date)}</small>
                   </div>
                 </li>
               ))}

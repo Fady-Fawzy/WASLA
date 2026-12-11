@@ -44,6 +44,41 @@
         "VITE_FORCE_API_MODE": "false"
       },
       "port": 5179
+    },
+    {
+      "name": "wasla-backend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "backend"
+      ],
+      "env": {
+        "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5177"
+      },
+      "port": 5080,
+      "autoPort": false
+    },
+    {
+      "name": "wasla-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "frontend",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "env": {
+        "VITE_FORCE_API_MODE": "true",
+        "VITE_API_BASE_URL": "http://localhost:5080"
+      },
+      "port": 5173,
+      "autoPort": false
     }
   ]
 }

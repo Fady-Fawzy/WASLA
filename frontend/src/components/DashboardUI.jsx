@@ -26,19 +26,26 @@ export function ReloadErrorBanner({ message, retry, busy = false }) {
 
 export function PortalNotice({ message, onDismiss }) {
   const reduced = useReducedMotion();
+  // Parents pass a fresh onDismiss each render; keep the latest in a ref so a re-render does not
+  // restart the countdown. Only a new message does.
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const dismissible = Boolean(onDismiss);
   useEffect(() => {
-    if (!message || !onDismiss) return undefined;
-    const timer = window.setTimeout(onDismiss, 4500);
+    if (!message || !dismissible) return undefined;
+    const timer = window.setTimeout(() => dismissRef.current?.(), 4500);
     return () => window.clearTimeout(timer);
-  }, [message, onDismiss]);
+  }, [message, dismissible]);
 
   return (
     <div role="status" aria-live="polite">
       <AnimatePresence initial={false}>
         {message && (
           // The outer layer opens and closes the space, so the page below glides instead of jumping.
+          // One banner whose text changes: keying it by message made a new notice open while the old
+          // one was still closing, so two stacked for a moment.
           <m.div
-            key={message}
+            key="notice"
             className="ws-notice-slot"
             initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto", transition: enter(DURATION.slow) }}
@@ -147,17 +154,18 @@ export function Badge({ children, stamp = false }) {
   const firstValue = useRef(children);
   const changed = stamp || firstValue.current !== children;
   // Work under way is blue, so it never looks the same as work that is finished (green).
-  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock"].includes(children)
+  const tone = ["Rejected", "Cancelled", "Inactive", "Urgent", "Overdue", "Expired", "Depleted", "Out of stock", "Shortage"].includes(children)
     ? "red"
-    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting you"].includes(children)
+    : ["High", "On hold", "Open", "Pending", "Requested", "Scheduled", "Submitted", "Dispatched", "Low", "Awaiting you", "Awaiting approval"].includes(children)
       ? "amber"
-      : ["In progress", "Assigned"].includes(children)
+      : ["In progress", "Assigned", "Confirmed", "Shipped", "In transit"].includes(children)
         ? "info"
         : [
             "Verified",
             "Resolved",
             "Approved",
             "Accepted",
+            "Delivered",
             "Received",
             "Completed",
             "Selected",

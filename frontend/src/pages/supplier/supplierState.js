@@ -1,5 +1,6 @@
 // This file enforces Supplier portal isolation, SQL offer/payment rules and mutations.
 import { day } from "../admin/demoData.js";
+import { toIsoDatePart } from "../../utils/dateFormat.js";
 import {
   groupMessagesIntoThreads,
   mapCompanyMaterialRequestDto,
@@ -7,9 +8,12 @@ import {
   mapPaymentDto,
   mapSupplierOfferDto,
 } from "../../services/api/mappers.js";
+import { isAwardedOffer, nextOrderStep } from "../../services/schema/offerStatus.js";
 import {
   validateComplaintInput,
   validateMessageInput,
+  validateOrderStatusInput,
+  validateSupplierOfferChangeInput,
   validateSupplierOfferInput,
 } from "../../services/schema/waslaSchema.js";
 import { adminContacts, materialsCatalog, supplierAccounts, warehouses } from "./demoData.js";
@@ -44,6 +48,26 @@ export const supplierPolicy = {
   canSubmitOffer: (cmr, today = day()) =>
     Boolean(cmr && cmr.status === "Open" && (!cmr.closingDate || cmr.closingDate >= today)),
 };
+
+/**
+ * Adds what the screens need to know about each offer and request: whether an offer is a purchase
+ * order, the step the supplier can take on it, whether it can still be edited or withdrawn, and the
+ * Submitted offer the supplier already has on each request. Used by both the live and preview shells.
+ */
+export function withOfferActions(companyRequests, offers) {
+  const requestById = new Map(companyRequests.map((request) => [request.id, request]));
+  const decorated = offers.map((offer) => ({
+    ...offer,
+    isOrder: isAwardedOffer(offer.status),
+    nextStep: nextOrderStep(offer.status),
+    // The server lets a supplier edit a Submitted offer only while its request is Open and before its closing date.
+    canEdit: offer.status === "Submitted" && Boolean(requestById.get(offer.companyMaterialRequestId)?.canSubmitOffer),
+    canWithdraw: offer.status === "Submitted",
+  }));
+  const activeOfferByRequest = new Map(decorated.filter((offer) => offer.status === "Submitted").map((offer) => [offer.companyMaterialRequestId, offer.id]));
+  const requests = companyRequests.map((request) => ({ ...request, activeOfferId: activeOfferByRequest.get(request.id) ?? null }));
+  return { companyRequests: requests, offers: decorated };
+}
 
 export function supplierView(state, supplierId, today = day()) {
   const supplier = structuredClone(requireActiveSupplier(supplierId));
@@ -87,7 +111,8 @@ export function supplierView(state, supplierId, today = day()) {
       };
     });
 
-  const offerById = Object.fromEntries(offers.map((o) => [o.id, o]));
+  const withActions = withOfferActions(companyRequests, offers);
+  const offerById = Object.fromEntries(withActions.offers.map((o) => [o.id, o]));
   const ownedOfferIds = new Set(offers.map((o) => o.id));
 
   const payments = state.payments
@@ -110,18 +135,21 @@ export function supplierView(state, supplierId, today = day()) {
   const conversations = groupMessagesIntoThreads(state.messages, supplier.userId, directory);
 
   const activityItems = [
+    ...withActions.offers
+      .filter((o) => o.isOrder && o.nextStep)
+      .map((o) => ({ id: `sup-act-order-${o.id}`, kind: "orders", recordId: o.id, title: `${o.displayRef} purchase order: ${o.nextStep.label.toLowerCase()}`, date: toIsoDatePart(o.submissionDate) })),
     ...companyRequests
       .filter((r) => r.canSubmitOffer)
       .map((r) => ({ id: `sup-act-cmr-${r.id}`, kind: "requests", recordId: r.id, title: `${r.displayRef} open · ${r.warehouseName}`, date: r.closingDate ?? r.issueDate })),
     ...payments
       .filter((p) => p.status === "Pending")
-      .map((p) => ({ id: `sup-act-pay-${p.payRef}`, kind: "payments", recordId: p.payRef, title: `${p.payRef} payment pending verification`, date: String(p.date).slice(0, 10) })),
+      .map((p) => ({ id: `sup-act-pay-${p.payRef}`, kind: "payments", recordId: p.payRef, title: `${p.payRef} payment pending verification`, date: toIsoDatePart(p.date) })),
   ];
 
   return immutableView({
     supplier,
-    companyRequests,
-    offers,
+    companyRequests: withActions.companyRequests,
+    offers: withActions.offers,
     payments,
     complaints,
     conversations,
@@ -137,6 +165,26 @@ function resolveRecipientId(id, values, conversations) {
   if (typeof id === "string" && id.startsWith("THREAD-")) return Number(id.slice("THREAD-".length));
   const found = conversations.find((t) => t.id === id);
   return found ? found.counterpartyId : Number(id);
+}
+
+/** The supplier's own offer, or an error that does not reveal other suppliers' offers. */
+function ownOffer(state, supplier, id) {
+  const offer = state.supplierOffers.find((o) => o.id === Number(id) && o.supplierId === supplier.userId);
+  if (!offer) throw Error("You have no supplier offer with that ID.");
+  return offer;
+}
+
+function requireSubmitted(offer, verb) {
+  if (offer.status !== "Submitted") throw Error(`Only Submitted offers can be ${verb}; this one is ${offer.status}.`);
+}
+
+function requireLinesInRequest(cmr, items) {
+  const allowedCodes = new Set(cmr.items.map((line) => line.materialCode));
+  for (const item of items) {
+    if (!allowedCodes.has(item.materialCode)) {
+      throw Error(`Material ${item.materialCode} is not requested in CMR-${cmr.id}.`);
+    }
+  }
 }
 
 export function updateSupplierDemo(state, supplierId, { action, id, status, values = {} }) {
@@ -155,11 +203,9 @@ export function updateSupplierDemo(state, supplierId, { action, id, status, valu
       if (!cmr || !supplierPolicy.canSubmitOffer(cmr)) {
         throw Error("Offers can only be submitted for open company material requests before their closing date.");
       }
-      const allowedCodes = new Set(cmr.items.map((line) => line.materialCode));
-      for (const item of clean.items) {
-        if (!allowedCodes.has(item.materialCode)) {
-          throw Error(`Material ${item.materialCode} is not requested in CMR-${cmr.id}.`);
-        }
+      requireLinesInRequest(cmr, clean.items);
+      if (state.supplierOffers.some((o) => o.supplierId === supplier.userId && o.companyMaterialRequestId === cmr.id && o.status === "Submitted")) {
+        throw Error("You already have a submitted offer on this request. Edit or withdraw it instead.");
       }
       const nextId = nextIntId(state.supplierOffers);
       const created = {
@@ -173,6 +219,52 @@ export function updateSupplierDemo(state, supplierId, { action, id, status, valu
         items: clean.items,
       };
       return { ...state, supplierOffers: [created, ...state.supplierOffers] };
+    }
+
+    // The supplier edits their own Submitted offer while its request is still open.
+    case "updateOffer": {
+      const offer = ownOffer(state, supplier, id);
+      requireSubmitted(offer, "edited");
+      const cmr = state.companyRequests.find((r) => r.id === offer.companyMaterialRequestId);
+      if (!cmr || !supplierPolicy.canSubmitOffer(cmr)) {
+        throw Error("The material request is not open for offers (it is closed or past its closing date).");
+      }
+      const changes = validateSupplierOfferChangeInput({ validityDays: values.validityDays, items: values.items });
+      if (changes.items) requireLinesInRequest(cmr, changes.items);
+      return { ...state, supplierOffers: state.supplierOffers.map((o) => (o === offer ? { ...o, ...changes } : o)) };
+    }
+
+    // The supplier takes back a Submitted offer, whatever the request's closing date.
+    case "withdrawOffer": {
+      const offer = ownOffer(state, supplier, id);
+      requireSubmitted(offer, "withdrawn");
+      return { ...state, supplierOffers: state.supplierOffers.map((o) => (o === offer ? { ...o, status: "Withdrawn" } : o)) };
+    }
+
+    // The supplier moves an awarded offer (the purchase order) one step on; notes go to the administrators as messages.
+    case "updateOrderStatus": {
+      const offer = ownOffer(state, supplier, id);
+      const clean = validateOrderStatusInput({ status: values.status ?? status, deliveryNotes: values.deliveryNotes });
+      if (nextOrderStep(offer.status)?.status !== clean.status) {
+        throw Error(`This order is ${offer.status}; it cannot be set to ${clean.status}.`);
+      }
+      const sentTime = new Date().toISOString().slice(0, 19) + "Z";
+      let nextMessageId = nextIntId(state.messages);
+      const sent = adminContacts
+        .filter((admin) => ["Super Admin", "Material Admin"].includes(admin.title))
+        .map((admin) => ({
+          id: nextMessageId++,
+          subject: `Order ${offer.displayRef} — ${clean.status}`,
+          body: [`${supplier.name} set order ${offer.displayRef} to ${clean.status}.`, clean.deliveryNotes && `Delivery notes: ${clean.deliveryNotes}`].filter(Boolean).join("\n\n"),
+          sentTime,
+          senderId: supplier.userId,
+          recipientId: admin.userId,
+        }));
+      return {
+        ...state,
+        supplierOffers: state.supplierOffers.map((o) => (o === offer ? { ...o, status: clean.status } : o)),
+        messages: [...state.messages, ...sent],
+      };
     }
 
     case "message": {

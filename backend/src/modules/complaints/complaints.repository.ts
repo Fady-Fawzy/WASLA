@@ -57,7 +57,7 @@ export interface NewComplaint {
   body: string;
 }
 
-/** COMM-004: a Client files a complaint. It is sent now and starts as the first status (Open). */
+/** COMM-004: a Client, Supplier, Engineer or Worker files a complaint. It is sent now and starts as the first status (Open). */
 export async function createComplaint(db: Database, input: NewComplaint) {
   const [created] = await db
     .insert(complaint)
