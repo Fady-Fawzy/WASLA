@@ -434,8 +434,11 @@ describe("complaints for staff (COMM-003, COMM-004)", () => {
       expect((await call("get", "/api/v1/complaints", who)).status, who).toBe(200);
     }
     expect(complaints.createComplaint).toHaveBeenLastCalledWith(db, { compUserId: 7, subject: "Unsafe scaffold", body: "Level 3 has no rail." });
-    const own = await call("post", "/api/v1/complaints", "superAdmin", { subject: "s", body: "b" });
-    expect([own.status, own.body.code]).toEqual([403, "SUPER_ADMIN_RECEIVES_COMPLAINTS"]);
+    // Refused whatever the body holds, even an invalid one.
+    for (const body of [{ subject: "s", body: "b" }, { subject: " " }]) {
+      const own = await call("post", "/api/v1/complaints", "superAdmin", body);
+      expect([own.status, own.body.code]).toEqual([403, "SUPER_ADMIN_RECEIVES_COMPLAINTS"]);
+    }
   });
 
   it("lets only the Super Admin change a complaint's status", async () => {

@@ -8,6 +8,7 @@ import {
   available,
   requestMaterialLines,
   buildAdminSearchRows,
+  canSeeRecord,
   profiles,
   resolveDetailTarget,
   stockAt,
@@ -171,4 +172,12 @@ test("in preview, General and Material Admins send complaints to the Super Admin
   assert.throws(() => executeDemoCommand("admin", db, profiles.material, { action: "fileComplaint", subject: " ", body: "b" }), /Enter a subject/);
   assert.throws(() => applyAction(db, profiles.material, sent.id, "Resolve"), /unavailable/);
   assert.equal(applyAction(db, profiles.super, sent.id, "Resolve").records.find((r) => r.id === sent.id).status, "Resolved");
+});
+
+test("an admin who doesn't receive complaints finds the ones they sent in search", async () => {
+  const { executeDemoCommand } = await import("../../services/demoWorkspace.js");
+  const db = executeDemoCommand("admin", initialData(), profiles.material, { action: "fileComplaint", subject: "Forklift broken", body: "Down two days" });
+  const visible = db.records.filter((r) => canSeeRecord(profiles.material, r));
+  const found = buildAdminSearchRows(db, visible, profiles.material).filter(([, , detail]) => /Forklift|Loading dock/.test(detail));
+  assert.deepEqual(found.map(([, , detail]) => detail), ["Forklift broken · Karim Nabil"]);
 });

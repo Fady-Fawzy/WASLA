@@ -195,7 +195,8 @@ function AdminApiShell({ auth }) {
       warehouses: inventoryService.listWarehouses(api),
       companyRequests: ifCan("Procurement", () => procurementService.listCompanyMaterialRequests(api)),
       payments: every(paymentService.listPayments),
-      complaints: complaintService.listComplaints(api),
+      // The Super Admin receives every complaint, so every page of them is loaded.
+      complaints: every(complaintService.listComplaints),
       conversations: messageService.listThreadsForUser(auth.user.userId, api),
       workRequests: ifCan("Operations", () => every(projectService.listWorkRequests)),
       quotations: ifCan("Operations", () => projectService.listQuotations(most)),

@@ -149,11 +149,13 @@ export function buildAdminSearchRows(db, records, profile) {
   const activeClients = db?.users ? clientRows : clients;
   const activeStaff = db?.users ? staffRows : staff;
   const activeSuppliers = db?.users ? supplierRows : suppliers;
+  // `records` are the ones this admin decides on; an admin who doesn't receive complaints still finds the ones they sent.
+  const ownComplaints = receivesComplaints(profile) ? [] : (db?.records ?? []).filter((r) => r.kind === "complaint" && r.mine);
 
   // [open type, id, detail, title (optional), what kind of thing it is — shown on the result and searchable]
   return [
     ...(can(profile, "Projects") ? (db?.projects ?? []).map((p) => ["project", p.id, p.name, undefined, "Project"]) : []),
-    ...records.map((r) => ["record", r.id, r.title + " · " + r.who, undefined, kinds[r.kind]?.[0] ?? "Request"]),
+    ...[...records, ...ownComplaints].map((r) => ["record", r.id, r.title + " · " + r.who, undefined, kinds[r.kind]?.[0] ?? "Request"]),
     ...(can(profile, "People")
       ? [
           ...activeClients.map((c) => ["client", c.name, `${c.address ?? ""} · ${c.accStatus ?? "Active"}`, undefined, "Client"]),

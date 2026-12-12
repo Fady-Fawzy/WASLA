@@ -1,3 +1,4 @@
+import type { RequestHandler } from "express";
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
 import { adminTypeOf, requireAdminType, requireRole } from "../../middleware/authenticate.js";
@@ -17,6 +18,15 @@ const createBody = z.strictObject({
   subject: requiredText("Complaint subject", 255),
   body: requiredText("Complaint details", 10_000),
 });
+
+/** The Super Admin receives complaints and never files one; refused before the body is read, so the answer doesn't depend on it. */
+const refuseSuperAdmin: RequestHandler = (_req, res, next) => {
+  if (adminTypeOf(res.locals.auth!) === "super") {
+    next(new ForbiddenError("Complaints are sent to the Super Admin, so the Super Admin does not file them.", "SUPER_ADMIN_RECEIVES_COMPLAINTS"));
+    return;
+  }
+  next();
+};
 
 /**
  * Complaints go to the Super Admin. COMM-003: the Super Admin sees every complaint; everyone else
@@ -39,11 +49,8 @@ export function createComplaintsRouter({ getDb }: { getDb: () => Database }) {
     res.status(200).json(await updateComplaintStatus(getDb(), comId, status));
   });
 
-  router.post("/", requireRole("Administrator", "Client", "Supplier", "Engineer", "Worker"), validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator", "Client", "Supplier", "Engineer", "Worker"), refuseSuperAdmin, validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
-    if (adminTypeOf(auth) === "super") {
-      throw new ForbiddenError("Complaints are sent to the Super Admin, so the Super Admin does not file them.", "SUPER_ADMIN_RECEIVES_COMPLAINTS");
-    }
     const { compUserId, subject, body } = req.body as z.output<typeof createBody>;
     assertActorIsSession(compUserId, auth, "compUserId");
     res.status(201).json(await createComplaint(getDb(), { compUserId: auth.userId, subject, body }));
