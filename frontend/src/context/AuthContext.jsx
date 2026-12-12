@@ -7,6 +7,7 @@ import { canAccountAccessOperationalDashboard, canAccountAuthenticate } from "..
 import { isValidRole } from "../routes/routeAccess.js";
 import { accountService, authService } from "../services/domains/index.js";
 import { updateMyProfile } from "../services/domains/profileService.js";
+import { clearChatDrafts } from "../utils/chatDrafts.js";
 
 const AuthContext = createContext(null);
 
@@ -49,10 +50,20 @@ export function AuthProvider({ children }) {
     } catch (problem) {
       if (problem?.name === "AbortError") return null;
       setUser(null);
-      setStatus("unauthenticated");
+      // Only a 401 means there is no session. Anything else (server down, network gone) means it could
+      // not be checked: the workspace stays closed and offers a retry instead of asking to sign in again.
+      if (problem?.status === 401) {
+        setStatus("unauthenticated");
+        setError("");
+      } else {
+        setStatus("unreachable");
+        setError(problem?.message || "Unable to reach the WASLA service right now.");
+      }
       return null;
     }
   }, [mode]);
+
+  const retrySession = useCallback(() => refreshSession(), [refreshSession]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,6 +118,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear local session state even if the remote sign-out endpoint is unreachable.
     } finally {
+      clearChatDrafts();
       setUser(null);
       setStatus("unauthenticated");
       setSessionExpired(false);
@@ -121,6 +133,7 @@ export function AuthProvider({ children }) {
     const list = await accountService.listAccounts({ mode: "dev-preview" });
     const target = list.items.find((acc) => acc.userId === Number(userId));
     if (!target) throw new Error("Preview account not found.");
+    clearChatDrafts();
     setUser(target);
     setStatus("authenticated");
     setSessionExpired(false);
@@ -155,11 +168,12 @@ export function AuthProvider({ children }) {
     requestPasswordRecovery: (email) => authService.requestPasswordRecovery(email, { mode }),
     resetPassword: (input) => authService.resetPassword(input, { mode }),
     refreshSession,
+    retrySession,
     switchPreviewUser,
     canAccessRole,
   }), [
     status, user, mode, error, sessionExpired, isDevPreview, previewAccounts,
-    signIn, signOut, refreshSession, switchPreviewUser, canAccessRole,
+    signIn, signOut, refreshSession, retrySession, switchPreviewUser, canAccessRole,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

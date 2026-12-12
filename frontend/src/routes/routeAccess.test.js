@@ -47,6 +47,11 @@ test("API mode route access enforces loading, session expiry, unauthenticated bl
     resolveRouteAccess({ mode: "api", status: "unauthenticated", sessionExpired: true, expectedRole: "Client" }),
     "session-expired",
   );
+  // A session check that could not reach the server is not a sign-out.
+  assert.equal(
+    resolveRouteAccess({ mode: "api", status: "unreachable", expectedRole: "Client" }),
+    "session-unreachable",
+  );
   assert.equal(
     resolveRouteAccess({
       mode: "api",

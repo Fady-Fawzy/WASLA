@@ -8,7 +8,7 @@ import {
 import sitePhoto from "../../assets/construction-sunset.webp";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, Panel, ReloadErrorBanner, dialogIsClosing, dismissDialog } from "../../components/DashboardUI";
+import { Dialog, NavMarker, Panel, ReloadErrorBanner, dialogIsClosing, dismissDialog, focusIsElsewhere } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
@@ -432,6 +432,8 @@ function AdminWorkspace({ auth, live }) {
     selectionStore.set(null);
     if (notice) setNotice("");
     requestAnimationFrame(() => {
+      // Back to the row that opened the drawer, unless the person has already moved on to something else.
+      if (focusIsElsewhere(document.querySelector("dialog[data-closing]"))) return;
       const fallback = document.getElementById("decisions") ?? document.getElementById("admin-content");
       (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
     });

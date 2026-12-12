@@ -5,6 +5,7 @@ import { EASE_OUT, staggerDelay } from "../utils/motion";
 import { Mail, SendHorizontal, Sparkles } from "lucide-react";
 import { Panel, Select, TabButton, nudgeInvalidField } from "./DashboardUI";
 import { formatDateTime } from "../utils/dateFormat";
+import { readChatDraft, writeChatDraft } from "../utils/chatDrafts";
 import "./Conversation.css";
 
 // On touch screens there is no Shift+Enter or physical Enter key to mention; the return key is labelled Send instead.
@@ -79,7 +80,8 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
   const filterGroupId = useId();
   const defaultSubject = String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255);
   const [subject, setSubject] = useState(defaultSubject);
-  const [message, setMessage] = useState("");
+  // What was typed and not sent comes back after leaving the page or switching conversations.
+  const [message, setMessage] = useState(() => readChatDraft(thread.id));
   const [view, setView] = useState("All");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -94,10 +96,35 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
 
   useEffect(() => {
     setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
-    setMessage("");
+    setMessage(readChatDraft(thread.id));
     setError("");
     setSent("");
   }, [thread.id]);
+
+  function updateMessage(text) {
+    setMessage(text);
+    writeChatDraft(thread.id, text);
+  }
+
+  // A quick reply goes in where the cursor is, beside what was already typed. The browser's own insert
+  // keeps Ctrl+Z working, so the earlier text can always be brought back.
+  function insertQuickReply(snippet) {
+    setSent("");
+    setError("");
+    const el = textareaRef.current;
+    if (!el) {
+      updateMessage(snippet);
+      return;
+    }
+    el.focus();
+    const { selectionStart: start, selectionEnd: end, value } = el;
+    const before = value.slice(0, start);
+    const after = value.slice(end);
+    const text = (before && !/\s$/.test(before) ? " " : "") + snippet + (after && !/^\s/.test(after) ? " " : "");
+    if (!document.execCommand?.("insertText", false, text)) {
+      updateMessage((before + text + after).slice(0, 2000));
+    }
+  }
 
   useEffect(() => {
     setSubject(String(thread.title ?? thread.subject ?? "General inquiry").slice(0, 255));
@@ -175,12 +202,14 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
     event.preventDefault();
     if (sending) return;
     setSending(true);
+    const sentThreadId = thread.id;
     try {
       await apply({
         action: "message",
-        id: thread.id,
+        id: sentThreadId,
         values: { subject: subject.trim(), text: message },
       });
+      writeChatDraft(sentThreadId, "");
       setMessage("");
       setView("All");
       setError("");
@@ -250,12 +279,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
               type="button"
               className="ws-quick-reply-chip"
               disabled={sending}
-              onClick={() => {
-                setMessage(snippet);
-                setSent("");
-                setError("");
-                textareaRef.current?.focus();
-              }}
+              onClick={() => insertQuickReply(snippet)}
             >
               <Sparkles size={12} aria-hidden="true" />
               {snippet}
@@ -275,7 +299,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
             enterKeyHint="send"
             value={message}
             onChange={(event) => {
-              setMessage(event.target.value);
+              updateMessage(event.target.value);
               setSent("");
             }}
             onKeyDown={(event) => {

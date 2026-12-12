@@ -40,6 +40,24 @@ export function ProtectedRoute({ expectedRole, allowDevUnauthenticated = false, 
     </button>
   ) : null;
 
+  if (access === "session-unreachable") {
+    return (
+      <WorkspaceGate
+        kind="error"
+        title="We couldn’t check your session"
+        description="The WASLA service didn’t respond, so your workspace stays closed for now. You may still be signed in: try again in a moment."
+        detail={auth.error || undefined}
+        primaryTo={null}
+        secondaryAction={
+          <button type="button" className="ad-primary" onClick={() => auth.retrySession()}>
+            Try again
+          </button>
+        }
+        tertiaryAction={<Link className="ad-secondary" to={signInUrl}>Go to sign in</Link>}
+      />
+    );
+  }
+
   if (access === "session-expired") {
     return (
       <WorkspaceGate

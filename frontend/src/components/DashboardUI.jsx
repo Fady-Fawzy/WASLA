@@ -1086,6 +1086,19 @@ function playDialogExit(el, fromX = 0) {
   return el.animate(frames, timing);
 }
 
+/**
+ * True when focus sits on a real control outside `closing` (a dialog on its way out): the person has
+ * moved on, so a closing dialog must not pull focus back to the button that opened it.
+ */
+export function focusIsElsewhere(closing) {
+  const active = document.activeElement;
+  if (!active || active === document.body || active === document.documentElement || !active.isConnected) return false;
+  return !(closing instanceof Element && closing.contains(active));
+}
+
+const fieldValue = (field) => (field.type === "checkbox" || field.type === "radio" ? String(field.checked) : field.value);
+const isShown = (el) => (typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null);
+
 // The browser refuses an invalid form field by moving focus to it; a short side-to-side shake says "not this".
 export function nudgeInvalidField(field) {
   if (prefersReducedMotion() || typeof field.animate !== "function") return;
@@ -1186,6 +1199,10 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   // Something typed into a form here that has not been submitted yet. A stray tap outside, Escape or a
   // swipe then asks before throwing it away instead of closing.
   const draftRef = useRef(false);
+  // Forms sent from here, with what each field held when it was sent. Sending is not saving: a form
+  // that comes back (Go back from a review step, or a refused save that shows its error) still holds
+  // unsaved text, so the guard covers it again.
+  const sentFormsRef = useRef(new Map());
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const keepEditingRef = useRef(null);
   const lastFieldRef = useRef(null);
@@ -1216,7 +1233,21 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       draftRef.current = true;
       lastFieldRef.current = field;
     };
-    const onSubmit = () => {
+    const onSubmit = (event) => {
+      const form = event.target;
+      if (form instanceof HTMLFormElement && (draftRef.current || sentFormsRef.current.has(form))) {
+        const entry = { values: new Map(), reviewed: false };
+        for (const field of form.elements) {
+          if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue;
+          if (["hidden", "submit", "button", "file", "search"].includes(field.type)) continue;
+          entry.values.set(field, fieldValue(field));
+        }
+        sentFormsRef.current.set(form, entry);
+        // A form hidden right after it was sent has moved on to its review step.
+        setTimeout(() => {
+          if (form.hidden) entry.reviewed = true;
+        }, 0);
+      }
       draftRef.current = false;
     };
     el.addEventListener("input", onEdit, true);
@@ -1231,6 +1262,35 @@ export function Dialog({ title, close, children, drawer = false, compact = false
     if (confirmingDiscard) keepEditingRef.current?.focus({ preventScroll: true });
   }, [confirmingDiscard]);
 
+  /**
+   * Whether closing now would throw away something typed: an edit since the last send, or a sent form
+   * that is back on screen with its text untouched (it went back from review, or its save was refused
+   * and says why). A sent form the page cleared, or one that stays open after a save that succeeded, is
+   * not a draft.
+   */
+  function hasDraft() {
+    if (draftRef.current) return true;
+    const dialog = ref.current;
+    const refused = Boolean(dialog) && [...dialog.querySelectorAll('[role="alert"]')].some(
+      (alert) => !alert.closest(".ws-discard-bar") && alert.textContent.trim() && isShown(alert),
+    );
+    for (const [form, entry] of sentFormsRef.current) {
+      if (!form.isConnected) {
+        sentFormsRef.current.delete(form);
+        continue;
+      }
+      if (form.hidden) {
+        entry.reviewed = true;
+        continue;
+      }
+      if (!isShown(form) || !(entry.reviewed || refused)) continue;
+      const fields = [...entry.values];
+      const untouched = fields.every(([field, value]) => field.isConnected && fieldValue(field) === value);
+      if (untouched && fields.some(([, value]) => value.trim())) return true;
+    }
+    return false;
+  }
+
   function keepEditing() {
     setConfirmingDiscard(false);
     const field = lastFieldRef.current;
@@ -1241,7 +1301,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   function requestClose(fromX = 0, { discard = false, fromBack = false } = {}) {
     const el = ref.current;
     if (closingRef.current) return;
-    if (draftRef.current && !discard) {
+    if (!discard && hasDraft()) {
       // A drawer dragged toward the edge goes back to where it was while the person decides.
       if (el?.style.transform) {
         const from = el.style.transform;
@@ -1292,6 +1352,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
   }, [closePending]);
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+  const hasDraftRef = useRef(hasDraft);
+  hasDraftRef.current = hasDraft;
 
   // A refused submit shakes each field the browser flagged, inside this dialog only.
   useEffect(() => {
@@ -1416,7 +1478,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       if (closingFromEffect || closingRef.current || el.open) return;
       if (cancelHandled) {
         cancelHandled = false;
-      } else if (draftRef.current) {
+      } else if (hasDraftRef.current()) {
         // The browser closed it on its own (a repeated Escape can no longer be refused): what was typed
         // stays, the dialog comes straight back and asks before anything is thrown away.
         el.showModal();
@@ -1458,6 +1520,9 @@ export function Dialog({ title, close, children, drawer = false, compact = false
           }
           return;
         }
+        // The dialog left the screen before it unmounted, so the person may already be somewhere else
+        // (typing in a search box, say). Focus goes back only if nothing else has it.
+        if (focusIsElsewhere(el)) return;
         if (previousFocus?.isConnected) {
           previousFocus.focus({ preventScroll: true });
           return;
@@ -1510,6 +1575,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
             className="ad-primary"
             onClick={() => {
               draftRef.current = false;
+              sentFormsRef.current.clear();
               requestClose(0, { discard: true });
             }}
           >

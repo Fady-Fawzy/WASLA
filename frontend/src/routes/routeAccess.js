@@ -80,6 +80,10 @@ export function resolveRouteAccess({
   if (mode === "api" && status === "loading") {
     return "loading";
   }
+  // The session could not be checked (server or network down): not the same as being signed out.
+  if (mode === "api" && status === "unreachable") {
+    return "session-unreachable";
+  }
 
   if (user) {
     if (user.accStatus === "Pending") return "pending-account";
