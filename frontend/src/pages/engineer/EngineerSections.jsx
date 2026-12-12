@@ -627,7 +627,7 @@ export function Messages({ data, open, apply }) {
           )}
         </section>
       </div>
-      <Panel title="Your complaints to administration" icon={MessageSquareWarning}>
+      <Panel title="Your complaints to the Super Admin" icon={MessageSquareWarning}>
         <DataTable
           headers={["Complaint", "Subject", "Submitted", "Status"]}
           rowKeys={(data.complaints ?? []).map((c) => c.id)}

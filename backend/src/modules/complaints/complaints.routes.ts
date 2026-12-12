@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { Database } from "../../config/database.js";
-import { requireRole } from "../../middleware/authenticate.js";
+import { adminTypeOf, requireAdminType, requireRole } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
+import { ForbiddenError } from "../../shared/errors/app-error.js";
 import { actorId, assertActorIsSession, positiveId, requiredText } from "../../shared/http/fields.js";
 import { createListRouter } from "../../shared/http/list-route.js";
 import { pageQueryFields } from "../../shared/http/pagination.js";
@@ -10,7 +11,7 @@ import { COMPLAINT_STATUSES, createComplaint, listComplaints, updateComplaintSta
 const complaintParams = z.object({ comId: positiveId });
 const statusBody = z.strictObject({ status: z.enum(COMPLAINT_STATUSES) });
 
-/** A Client, Supplier, Engineer or Worker files a complaint; the frontend still sends who it is from (`compUserId`), which must be the session's own account. */
+/** A complaint to the Super Admin; the frontend still sends who it is from (`compUserId`), which must be the session's own account. */
 const createBody = z.strictObject({
   compUserId: actorId,
   subject: requiredText("Complaint subject", 255),
@@ -18,8 +19,10 @@ const createBody = z.strictObject({
 });
 
 /**
- * COMM-003: Administrators see every complaint; Clients, Suppliers, Engineers and Workers their
- * own. A Client, Supplier, Engineer or Worker files a complaint (the server sets the owner, time and Open status). ADM-016 (status) is Administrators only.
+ * Complaints go to the Super Admin. COMM-003: the Super Admin sees every complaint; everyone else
+ * (Clients, Suppliers, Engineers, Workers, General and Material Admins) sees their own. COMM-004:
+ * everyone but the Super Admin files one (the server sets the owner, time and Open status).
+ * ADM-016 (status) is the Super Admin's only.
  */
 export function createComplaintsRouter({ getDb }: { getDb: () => Database }) {
   const router = createListRouter({
@@ -29,14 +32,18 @@ export function createComplaintsRouter({ getDb }: { getDb: () => Database }) {
     load: listComplaints,
   });
 
-  router.patch("/:comId/status", requireRole("Administrator"), validateRequest({ params: complaintParams, body: statusBody }), async (req, res) => {
+  // requireAdminType() with no types lets only the Super Admin through.
+  router.patch("/:comId/status", requireRole("Administrator"), requireAdminType(), validateRequest({ params: complaintParams, body: statusBody }), async (req, res) => {
     const { comId } = res.locals.validated!.params as z.output<typeof complaintParams>;
     const { status } = req.body as z.output<typeof statusBody>;
     res.status(200).json(await updateComplaintStatus(getDb(), comId, status));
   });
 
-  router.post("/", requireRole("Client", "Supplier", "Engineer", "Worker"), validateRequest({ body: createBody }), async (req, res) => {
+  router.post("/", requireRole("Administrator", "Client", "Supplier", "Engineer", "Worker"), validateRequest({ body: createBody }), async (req, res) => {
     const auth = res.locals.auth!;
+    if (adminTypeOf(auth) === "super") {
+      throw new ForbiddenError("Complaints are sent to the Super Admin, so the Super Admin does not file them.", "SUPER_ADMIN_RECEIVES_COMPLAINTS");
+    }
     const { compUserId, subject, body } = req.body as z.output<typeof createBody>;
     assertActorIsSession(compUserId, auth, "compUserId");
     res.status(201).json(await createComplaint(getDb(), { compUserId: auth.userId, subject, body }));

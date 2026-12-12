@@ -26,6 +26,7 @@ import {
   money,
   overdue,
   pending,
+  receivesComplaints,
   siteName,
   staffOnTask,
   workerAvailabilityLabel,
@@ -549,8 +550,10 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
   );
 }
 
-export function Communication({ db, open }) {
-  const complaints = db.records.filter((r) => r.kind === "complaint");
+export function Communication({ db, open, profile }) {
+  // The Super Admin receives every complaint; other admins see the ones they sent.
+  const receives = receivesComplaints(profile);
+  const complaints = db.records.filter((r) => r.kind === "complaint" && (receives || r.mine));
   return (
     <Panel title="Communication" icon={Mail} id="communication">
       <div className="ad-pair">
@@ -570,7 +573,7 @@ export function Communication({ db, open }) {
           )}
         </div>
         <div>
-          <h3>Complaints</h3>
+          <h3>{receives ? "Complaints" : "Your complaints"}</h3>
           {complaints.length ? (
             complaints.map((r) => (
               <div className="ad-mini" key={r.id}>
@@ -581,7 +584,7 @@ export function Communication({ db, open }) {
               </div>
             ))
           ) : (
-            <p className="ad-empty">No complaints submitted.</p>
+            <p className="ad-empty">{receives ? "No complaints submitted." : "You have not sent any complaints."}</p>
           )}
         </div>
       </div>

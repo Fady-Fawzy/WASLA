@@ -1,6 +1,6 @@
 // This local service connects workspace screens to demo data and commands.
 import { initialData, clients, staff, materials, suppliers, warehouse, day } from "../pages/admin/demoData.js";
-import { applyAction, can, profiles } from "../pages/admin/operations.js";
+import { applyAction, can, profiles, receivesComplaints } from "../pages/admin/operations.js";
 import { decidePreviewSuggestion, refreshPreviewRequests } from "../pages/admin/movementPreview.js";
 import { clientAccounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
@@ -33,6 +33,7 @@ export function executeDemoCommand(role, state, actor, command) {
   if (role !== "admin") throw Error("This workspace is not implemented.");
   const { id, action, text, subject, offer, status } = command;
   if (action === "setAccountStatus") return applyAction(state, actor, id, "Set account status", status);
+  if (action === "fileComplaint") return fileAdminComplaint(state, actor, command);
   if (action === "decideSuggestion") {
     // Suggested material movements are for the admins who handle inventory only.
     if (!can(actor, "Inventory")) throw Error("Material movements are unavailable for your current permissions.");
@@ -165,4 +166,26 @@ export function auditDemoReferences(admin, client, engineer = null, worker = nul
     supplier.complaints.forEach(c => check(supplierIds.includes(c.compUserId) && Boolean(c.subject?.trim()), "supplier CMP-" + c.id + ": complaint"));
   }
   return errors;
+}
+
+/** Preview of COMM-004 for admins: a General or Material Admin sends a complaint to the Super Admin. */
+function fileAdminComplaint(state, actor, { subject, body }) {
+  if (receivesComplaints(actor)) throw Error("Complaints are sent to the Super Admin, so the Super Admin does not file them.");
+  const cleanSubject = typeof subject === "string" ? subject.trim() : "";
+  const cleanBody = typeof body === "string" ? body.trim() : "";
+  if (!cleanSubject || cleanSubject.length > 255 || !cleanBody || cleanBody.length > 2000)
+    throw Error("Enter a subject of up to 255 characters and details of up to 2000.");
+  const next = 1 + Math.max(0, ...state.records.filter((r) => r.kind === "complaint").map((r) => Number(r.id.replace(/\D/g, "")) || 0));
+  const complaint = {
+    id: "CMP-" + String(next).padStart(3, "0"),
+    kind: "complaint",
+    title: cleanSubject,
+    who: actor.name,
+    date: day(),
+    priority: "Normal",
+    status: "Open",
+    fields: { Contact: actor.name, Details: cleanBody },
+    mine: true,
+  };
+  return { ...state, records: [complaint, ...state.records] };
 }

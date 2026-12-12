@@ -88,7 +88,7 @@ function ComplaintForm({ apply, close }) {
   }
 
   return (
-    <Dialog title="Report an issue to administration" close={close}>
+    <Dialog title="Report an issue to the Super Admin" close={close}>
       <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
         <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
         <label>Details<textarea name="body" required rows={4} maxLength={2000} /></label>

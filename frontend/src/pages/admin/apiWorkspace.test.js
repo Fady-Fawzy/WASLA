@@ -604,3 +604,27 @@ test("a suggestion that changed or vanished gets a clear message and a code the 
   await assert.rejects(() => dispatchAdminCommand({ action: "decideSuggestion", key: "K", decision: "Approve", lines: [] }, db, api), /Not enough stock/);
   decide.error = null;
 });
+
+test("complaints go to the Super Admin: other admins see only the ones they sent, with nothing to decide", () => {
+  const general = mapUserAccountDto({ userId: 2, name: "Dina Amin", email: "d@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "General Admin", department: "Finance", salary: 1 } });
+  const superDb = buildAdminWorkspace(sampleData(), adminProfileFor(me));
+  const superComplaint = superDb.records.find((r) => r.kind === "complaint");
+  assert.equal(superComplaint.mine, false);
+  assert.equal(canSeeRecord(adminProfileFor(me), superComplaint), true);
+
+  // For any other admin the server sends only their own complaints.
+  const generalDb = buildAdminWorkspace(sampleData(), adminProfileFor(general));
+  const own = generalDb.records.find((r) => r.kind === "complaint");
+  assert.equal(own.mine, true);
+  for (const profile of [adminProfileFor(general), profiles.material]) {
+    assert.equal(canSeeRecord(profile, own), false, profile.role);
+  }
+});
+
+test("sends an admin's complaint to the server", async () => {
+  const db = buildAdminWorkspace(sampleData(), adminProfileFor(me));
+  const calls = [];
+  const api = { createComplaint: async (input) => (calls.push(input), { displayRef: "CMP-09" }) };
+  assert.equal(await dispatchAdminCommand({ action: "fileComplaint", subject: "Late truck", body: "Again" }, db, api), "CMP-09 sent to the Super Admin.");
+  assert.deepEqual(calls, [{ subject: "Late truck", body: "Again" }]);
+});

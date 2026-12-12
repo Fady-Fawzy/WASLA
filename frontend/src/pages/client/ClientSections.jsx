@@ -21,7 +21,7 @@ const recordSections = {
   quotes: { intro: "Compare total quotation amounts, validity dates and scope summaries before deciding.", key: "quotations" },
   projects: { intro: "Follow construction progress, the team and the project tasks. Current projects are under way; previous projects are completed.", key: "projects" },
   payments: { intro: "Record the payments you make for your projects. WASLA Administration verifies each one.", key: "payments", action: "Record payment", form: "paymentForm" },
-  complaints: { intro: "Raise a complaint with WASLA Administration and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
+  complaints: { intro: "Send a complaint to the WASLA Super Admin and track its current status.", key: "complaints", action: "Submit complaint", form: "complaintForm" },
 };
 
 const panelTitles = {

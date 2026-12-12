@@ -21,7 +21,7 @@ const formConfigs = {
   projectCompletionForm: { title: "Update official completion %", action: "updateProjectCompletion", submit: "Save completion %", success: "Official completion updated." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
   workerRequestForm: { title: "Request more workers", action: "requestWorkers", submit: "Review request", confirm: "Send this worker request to administration?", success: "Worker request sent to administration." },
-  complaintForm: { title: "Report an issue to administration", action: "complaint", submit: "Send complaint", success: "Complaint recorded." },
+  complaintForm: { title: "Report an issue to the Super Admin", action: "complaint", submit: "Send complaint", success: "Complaint recorded." },
 };
 
 function RecordForm({ kind, prefill, record, data, apply, close }) {

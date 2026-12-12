@@ -358,7 +358,7 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
   }
 
   return (
-    <Dialog title={kind === "complaintForm" ? "Submit supplier complaint" : "New message to WASLA Administration"} close={close}>
+    <Dialog title={kind === "complaintForm" ? "Send a complaint to the Super Admin" : "New message to WASLA Administration"} close={close}>
       <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
         {kind === "newMessageForm" && (
           <>

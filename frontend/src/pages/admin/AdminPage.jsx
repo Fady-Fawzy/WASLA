@@ -260,6 +260,8 @@ function liveAdminApi(userId) {
     updateAccountStatus: (id, status) => accountService.updateAccountStatus(id, status, options),
     createStaff: (input) => accountService.createStaffAccount(input, options),
     updateComplaintStatus: (comId, status) => complaintService.updateComplaintStatus(comId, status, options),
+    // General and Material Admins file complaints to the Super Admin.
+    createComplaint: (input) => complaintService.createComplaint({ ...input, compUserId: userId }, options),
     decidePayment: (payRef, status) => paymentService.verifyPayment(payRef, userId, status, options),
     recordPayment: (input) => paymentService.createPayment({ ...input, adminId: userId }, options),
     decideSupplierOffer: (soId, status) => procurementService.decideSupplierOffer(soId, status, options),
@@ -582,7 +584,7 @@ function AdminWorkspace({ auth, live }) {
                 {can(profile, "Inventory") && <Inventory db={db} open={open} />}
                 {can(profile, "Procurement") && <Procurement db={db} open={open} />}
                 {can(profile, "Finance") && <Finance db={db} open={open} profile={profile} />}
-                {can(profile, "Communication") && <Communication db={db} open={open} />}
+                {can(profile, "Communication") && <Communication db={db} open={open} profile={profile} />}
                 {can(profile, "Management") && <Reports db={db} profile={profile} />}
               </div>
             </>

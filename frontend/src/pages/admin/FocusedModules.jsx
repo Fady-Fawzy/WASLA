@@ -1,12 +1,12 @@
 // These views keep procurement and communication destinations focused on schema-aligned records.
 import { useEffect, useRef, useState } from "react";
-import { Mail } from "lucide-react";
+import { Mail, MessageSquareWarning } from "lucide-react";
 import Conversation, { initialsOf } from "../../components/Conversation";
 import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
-import { dateText, requestMaterialLines } from "./operations";
+import { dateText, receivesComplaints, requestMaterialLines } from "./operations";
 import { Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
-import { IssueMaterialRequestDialog } from "./AdminForms";
+import { ComplaintDialog, IssueMaterialRequestDialog } from "./AdminForms";
 export { default as SupplierOffers } from "./SupplierOffers";
 
 function useFilters(rows, fields) {
@@ -82,7 +82,12 @@ export function CompanyRequests({ db, open, live = false, command }) {
   );
 }
 
-export function Complaints({ db, open }) {
+/**
+ * Complaints are sent to the Super Admin, who manages them all here. Every other admin sees the
+ * complaints they sent and sends new ones.
+ */
+export function Complaints({ db, open, profile, command }) {
+  if (!receivesComplaints(profile)) return <OwnComplaints db={db} open={open} command={command} />;
   const rows = db.records.filter((r) => r.kind === "complaint");
   const filters = useFilters(rows, ["id", "title", "who"]);
   return (
@@ -100,6 +105,35 @@ export function Complaints({ db, open }) {
       />
       <p className="ad-note">Open a complaint to inspect supporting details and update its resolution status.</p>
     </Panel>
+  );
+}
+
+function OwnComplaints({ db, open, command }) {
+  const [filing, setFiling] = useState(false);
+  const rows = db.records.filter((r) => r.kind === "complaint" && r.mine);
+  const filters = useFilters(rows, ["id", "title"]);
+  const sendButton = command && (
+    <button type="button" className="ad-primary" onClick={() => setFiling(true)}>
+      <MessageSquareWarning size={18} aria-hidden="true" /> Send a complaint
+    </button>
+  );
+  return (
+    <>
+      <Panel title="Your complaints to the Super Admin" extra={sendButton}>
+        <Filters filters={filters} rows={rows} search="Search your complaints" />
+        <DataTable
+          headers={["Complaint", "Submitted date", "Status"]}
+          rows={filters.rows.map((r) => [
+            <OpenLink onClick={() => open("record", r.id)}>{r.id} · {r.title}</OpenLink>,
+            dateText(r.date),
+            <Badge>{r.status}</Badge>,
+          ])}
+          empty="You have not sent any complaints."
+        />
+        <p className="ad-note">Complaints go to the Super Admin, who reviews them and marks them resolved.</p>
+      </Panel>
+      {filing && <ComplaintDialog command={command} close={() => setFiling(false)} />}
+    </>
   );
 }
 

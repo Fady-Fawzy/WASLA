@@ -160,3 +160,15 @@ test("staffOnTask counts every worker on a task, not only the one the task names
   assert.equal(staffOnTask({ name: "worker3", role: "Worker", taskId: null }, task), false);
   assert.equal(staffOnTask({ name: "eng2", role: "Engineer" }, task), false);
 });
+
+test("in preview, General and Material Admins send complaints to the Super Admin, who alone resolves them", async () => {
+  const { executeDemoCommand } = await import("../../services/demoWorkspace.js");
+  let db = initialData();
+  db = executeDemoCommand("admin", db, profiles.material, { action: "fileComplaint", subject: " Dock gate ", body: "Closed again" });
+  const sent = db.records[0];
+  assert.deepEqual([sent.kind, sent.title, sent.who, sent.status, sent.mine], ["complaint", "Dock gate", "Karim Nabil", "Open", true]);
+  assert.throws(() => executeDemoCommand("admin", db, profiles.super, { action: "fileComplaint", subject: "S", body: "b" }), /Super Admin does not file/);
+  assert.throws(() => executeDemoCommand("admin", db, profiles.material, { action: "fileComplaint", subject: " ", body: "b" }), /Enter a subject/);
+  assert.throws(() => applyAction(db, profiles.material, sent.id, "Resolve"), /unavailable/);
+  assert.equal(applyAction(db, profiles.super, sent.id, "Resolve").records.find((r) => r.id === sent.id).status, "Resolved");
+});

@@ -36,10 +36,16 @@ export const profiles = {
   material: { name: "Karim Nabil", role: "Material Admin", initials: "KN", ...adminAccess("material") },
 };
 export const can = (profile, group) => profile.groups === null || profile.groups.includes(group);
-/** Whether the profile sees a review record: its group, and for payments its payment kind. */
+/**
+ * Complaints are sent to the Super Admin (the only type with every group), who sees and resolves
+ * them all. Every other admin files complaints and sees only their own. The server enforces the same.
+ */
+export const receivesComplaints = (profile) => profile?.groups === null;
+/** Whether the profile sees a review record: its group, for payments its payment kind, and complaints the Super Admin only. */
 export const canSeeRecord = (profile, record) =>
   Boolean(kinds[record.kind]) &&
   can(profile, kinds[record.kind][1]) &&
+  (record.kind !== "complaint" || receivesComplaints(profile)) &&
   (record.kind !== "payment" || (profile.paymentKinds ?? ADMIN_TYPES.super.paymentKinds).includes(record.paymentKind ?? "supplier"));
 // Waiting for this admin's decision. A supplier payment waits for its supplier, not for an admin.
 export const pending = (item) => ["Pending", "Open"].includes(item.status) && item.decider !== "supplier";
@@ -241,7 +247,7 @@ export function applyAction(db, profile, id, action, option) {
   }
 
   const item = db.records.find((r) => r.id === id);
-  if (!item || !can(profile, kinds[item.kind][1]) || !actions(item).includes(action))
+  if (!item || !canSeeRecord(profile, item) || !actions(item).includes(action))
     throw Error("This action is unavailable.");
 
   const stocks = db.stocks.map((s) => ({ ...s }));

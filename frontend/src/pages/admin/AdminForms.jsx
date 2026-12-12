@@ -1,7 +1,7 @@
 // Forms for the admin actions that create or change records: scheduling a site inspection
 // (ADM-006), assigning the engineer to a Client's inspection booking, issuing a company material request (ADM-012), issuing or editing a quotation (ADM-004),
 // assigning a worker to a task (ENG-005), creating and updating projects (ADM-005, ENG-001), new
-// material transfers (ADM-010), recording supplier payments (ADM-014) and adding administrator accounts (ADM-018). They all submit through the page's `command`, which
+// material transfers (ADM-010), recording supplier payments (ADM-014), adding administrator accounts (ADM-018) and sending a complaint to the Super Admin (COMM-004). They all submit through the page's `command`, which
 // resolves once the server has saved the record and rejects with the reason it didn't.
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -874,6 +874,44 @@ export function PaymentDialog({ db, command, close }) {
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Record payment"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** COMM-004: a General or Material Admin sends a complaint to the Super Admin. */
+export function ComplaintDialog({ command, close }) {
+  const { busy, error, run } = useSubmit(close);
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const subject = String(values.subject ?? "").trim();
+    const body = String(values.body ?? "").trim();
+    run(async () => {
+      if (!subject || !body) throw new Error("Enter a subject and the details of the complaint.");
+      await command({ action: "fileComplaint", subject, body, previewNotice: "Complaint sent to the Super Admin." });
+    });
+  }
+
+  return (
+    <Dialog drawer title="Send a complaint to the Super Admin" close={close}>
+      <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
+        <label>
+          Subject
+          <input name="subject" required maxLength={255} autoComplete="off" />
+        </label>
+        <label>
+          Details
+          <textarea name="body" rows={5} required maxLength={2000} />
+        </label>
+        {error && <p className="cl-error" role="alert">{error}</p>}
+        <div className="ad-actions">
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={busy}>
+            {busy ? "Sending…" : "Send complaint"}
           </button>
         </div>
       </form>

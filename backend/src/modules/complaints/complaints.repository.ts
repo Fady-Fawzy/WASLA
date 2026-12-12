@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
-import type { AuthState } from "../../middleware/authenticate.js";
+import { adminTypeOf, type AuthState } from "../../middleware/authenticate.js";
 import { complaint } from "../../db/index.js";
 import { NotFoundError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
@@ -21,10 +21,10 @@ function toComplaintDto(row: typeof complaint.$inferSelect) {
   };
 }
 
-/** Complaints newest first: all of them for Administrators, otherwise only the viewer's own. */
+/** Complaints newest first: all of them for the Super Admin (they are sent to them), otherwise only the viewer's own. */
 export async function listComplaints(db: Database, filter: PageFilter & { status?: string }, viewer: AuthState) {
   const where = and(
-    viewer.role === "Administrator" ? undefined : eq(complaint.Comp_User_ID, viewer.userId),
+    adminTypeOf(viewer) === "super" ? undefined : eq(complaint.Comp_User_ID, viewer.userId),
     filter.status ? eq(complaint.COMstatus, filter.status) : undefined,
   );
   const [total, rows] = await Promise.all([
@@ -57,7 +57,7 @@ export interface NewComplaint {
   body: string;
 }
 
-/** COMM-004: a Client, Supplier, Engineer or Worker files a complaint. It is sent now and starts as the first status (Open). */
+/** COMM-004: anyone but the Super Admin files a complaint to the Super Admin. It is sent now and starts as the first status (Open). */
 export async function createComplaint(db: Database, input: NewComplaint) {
   const [created] = await db
     .insert(complaint)

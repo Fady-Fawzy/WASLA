@@ -29,9 +29,9 @@ import {
 
 // What each admin type may see, for the access table on the accounts page.
 const ADMIN_TYPE_SCOPES = [
-  [ADMIN_TYPES.super.title, "Everything, and the only one who creates administrators"],
-  [ADMIN_TYPES.general.title, "Everything except material handling and creating administrators; verifies client payments"],
-  [ADMIN_TYPES.material.title, "Materials, warehouses, stock, material requests, transfers, supplier offers and supplier payments; messages and complaints"],
+  [ADMIN_TYPES.super.title, "Everything; the only one who creates administrators, and receives and resolves every complaint"],
+  [ADMIN_TYPES.general.title, "Everything except material handling and creating administrators; verifies client payments; sends complaints to the Super Admin"],
+  [ADMIN_TYPES.material.title, "Materials, warehouses, stock, material requests, transfers, supplier offers and supplier payments; messages, and sends complaints to the Super Admin"],
 ];
 
 function UserAccountsDirectory({ db, users, profile, live, command }) {
@@ -352,7 +352,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Payments") return <PaymentsModule db={db} open={open} profile={profile} live={live} command={command} />;
   if (name === "Company Material Requests") return <CompanyRequests db={db} open={open} live={live} command={command} />;
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
-  if (name === "Complaints") return <Complaints db={db} open={open} />;
+  if (name === "Complaints") return <Complaints db={db} open={open} profile={profile} command={command} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
   if (name === "Reports") return <Reports db={db} profile={profile} />;
   if (name === "Project Stock") return <ProjectStock db={db} open={open} profile={profile} />;

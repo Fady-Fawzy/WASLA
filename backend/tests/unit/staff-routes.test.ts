@@ -427,15 +427,21 @@ describe("POST /api/v1/project-material-requests (ENG-011)", () => {
 });
 
 describe("complaints for staff (COMM-003, COMM-004)", () => {
-  it("lets Engineers, Workers, Clients and Suppliers file and list their own; Administrators cannot file", async () => {
-    for (const who of ["engineer", "worker", "client", "supplier"] as const) {
+  it("lets everyone but the Super Admin file and list their own; complaints go to the Super Admin", async () => {
+    for (const who of ["engineer", "worker", "client", "supplier", "generalAdmin", "materialAdmin"] as const) {
       const res = await call("post", "/api/v1/complaints", who, { subject: "Unsafe scaffold", body: "Level 3 has no rail." });
       expect(res.status, who).toBe(201);
       expect((await call("get", "/api/v1/complaints", who)).status, who).toBe(200);
     }
     expect(complaints.createComplaint).toHaveBeenLastCalledWith(db, { compUserId: 7, subject: "Unsafe scaffold", body: "Level 3 has no rail." });
-    for (const who of ["generalAdmin", "materialAdmin", "superAdmin"] as const) {
-      expect((await call("post", "/api/v1/complaints", who, { subject: "s", body: "b" })).status, who).toBe(403);
+    const own = await call("post", "/api/v1/complaints", "superAdmin", { subject: "s", body: "b" });
+    expect([own.status, own.body.code]).toEqual([403, "SUPER_ADMIN_RECEIVES_COMPLAINTS"]);
+  });
+
+  it("lets only the Super Admin change a complaint's status", async () => {
+    for (const who of ["generalAdmin", "materialAdmin"] as const) {
+      const res = await call("patch", "/api/v1/complaints/1/status", who, { status: "Resolved" });
+      expect([res.status, res.body.code], who).toEqual([403, "ADMIN_AREA_FORBIDDEN"]);
     }
   });
 

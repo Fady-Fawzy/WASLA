@@ -126,6 +126,31 @@ describe.skipIf(!testDatabaseUrl)("Admin types (PostgreSQL integration)", () => 
     expect((await (await as("admin@wasla.test")).patch(`/api/v1/accounts/${ids.materialAdmin}/status`, { status: "Inactive" })).status).toBe(200);
   });
 
+  it("complaints go to the Super Admin: other admins file and see their own, only the Super Admin sees and resolves all", async () => {
+    const general = await as("finance@wasla.test");
+    const material = await as("material@wasla.test");
+    const superAdmin = await as("admin@wasla.test");
+    const before = (await superAdmin.get("/api/v1/complaints")).body.total;
+
+    const filed = await general.post("/api/v1/complaints", { compUserId: ids.finance, subject: "Laptop broken", body: "Needs repair" });
+    expect(filed.status).toBe(201);
+    expect(filed.body).toMatchObject({ status: "Open", compUserId: ids.finance });
+    expect((await material.post("/api/v1/complaints", { subject: "Truck late", body: "Again" })).status).toBe(201);
+
+    expect((await general.get("/api/v1/complaints")).body.items.map((c: { subject: string }) => c.subject)).toEqual(["Laptop broken"]);
+    expect((await material.get("/api/v1/complaints")).body.items.map((c: { subject: string }) => c.subject)).toEqual(["Truck late"]);
+    expect((await superAdmin.get("/api/v1/complaints")).body.total).toBe(before + 2);
+
+    for (const admin of [general, material]) {
+      const refused = await admin.patch(`/api/v1/complaints/${filed.body.id}/status`, { status: "Resolved" });
+      expect([refused.status, refused.body.code]).toEqual([403, "ADMIN_AREA_FORBIDDEN"]);
+    }
+    expect((await superAdmin.patch(`/api/v1/complaints/${filed.body.id}/status`, { status: "Resolved" })).body.status).toBe("Resolved");
+
+    const own = await superAdmin.post("/api/v1/complaints", { subject: "S", body: "b" });
+    expect([own.status, own.body.code]).toEqual([403, "SUPER_ADMIN_RECEIVES_COMPLAINTS"]);
+  });
+
   it("an admin without a recognised type is refused everywhere", async () => {
     const userId = await account(db, "untyped@wasla.test", { role: "Administrator", title: "Manager", department: "Ops", salary: 1 });
     const untyped = await as("untyped@wasla.test");

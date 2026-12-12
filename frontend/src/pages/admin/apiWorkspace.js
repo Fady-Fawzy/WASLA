@@ -5,7 +5,7 @@
 import { deriveDisplayRef } from "../../services/api/mappers.js";
 import { isAwardedOffer } from "../../services/schema/offerStatus.js";
 import { localIsoDate } from "../../utils/dateFormat.js";
-import { adminAccess, adminTypeForTitle, setMaterialCatalog } from "./operations.js";
+import { adminAccess, adminTypeForTitle, receivesComplaints, setMaterialCatalog } from "./operations.js";
 import { STALE_SUGGESTION_CODES, buildMovementView, staleSuggestionMessage } from "./movementModel.js";
 
 /** Local calendar day (YYYY-MM-DD) of an ISO timestamp; DATE strings pass through unchanged. */
@@ -208,6 +208,8 @@ export function buildAdminWorkspace(data, me) {
     );
   });
 
+  // The Super Admin receives every complaint; the server sends any other admin only the ones they filed (`mine`).
+  const ownComplaintsOnly = !receivesComplaints(me);
   const complaintRecords = data.complaints.map((c) =>
     review(
       c.displayRef,
@@ -217,7 +219,7 @@ export function buildAdminWorkspace(data, me) {
       localDay(c.sentDate),
       c.status,
       { Contact: nameOf(c.compUserId), Details: c.body },
-      { complaintId: c.id },
+      { complaintId: c.id, mine: ownComplaintsOnly },
     ),
   );
 
@@ -468,6 +470,10 @@ export function dispatchAdminCommand(command, db, api) {
 
   if (action === "setAccountStatus") {
     return api.updateAccountStatus(Number(command.id), command.status).then(() => `Account #${command.id} set to ${command.status}.`);
+  }
+
+  if (action === "fileComplaint") {
+    return api.createComplaint({ subject: command.subject, body: command.body }).then((c) => `${c.displayRef ?? "Complaint"} sent to the Super Admin.`);
   }
 
   if (action === "sendMessage") {
