@@ -20,6 +20,12 @@ Modular monolith Backend foundation for **WASLA**, built with **Node.js 24, Expr
 
 ---
 
+### Supplier catalog storage
+
+The supplier portal saves private unit prices and delivery days in files under `~/.wasla/supplier-catalog` on the API host. Set `WASLA_CATALOG_DIR` to a persistent directory outside the web root to override the default. The API account needs read and write access. Back up this directory alongside PostgreSQL and mount the same directory on each API instance. A database backup alone does not include catalog entries.
+
+Entries are scoped to the database host, database name and supplier account. Changing the database host or name changes the storage namespace. Saved prices prefill new offer lines. Delivery days are a private reference, and editing the catalog does not change existing offers.
+
 ## 2. Local Setup & PostgreSQL 17 Initialization
 
 ```powershell

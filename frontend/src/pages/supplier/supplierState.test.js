@@ -3,10 +3,33 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { supplierDemoEnabled } from "../../services/demoConfig.js";
 import { createSupplierDemo, pendingSupplierAccount } from "./demoData.js";
-import { supplierView, updateSupplierDemo } from "./supplierState.js";
+import { supplierView, updateSupplierDemo, offerLineDefaults } from "./supplierState.js";
 
 const ATLAS = 8;
 const NILE = 9;
+
+test("catalog prices default new lines without replacing a supplier's sent terms", () => {
+  const steel = { materialCode: "ST-016", targetUnitPrice: 415.25 };
+  const saved = [{ materialCode: "ST-016", unitPrice: 399, deliveryDays: 2 }];
+  assert.equal(offerLineDefaults(steel, saved).unitPrice, "399");
+  assert.equal(offerLineDefaults(steel, []).unitPrice, "415.25");
+  assert.equal(offerLineDefaults(steel, [{ ...saved[0], unitPrice: 0 }]).unitPrice, "0");
+  assert.deepEqual(offerLineDefaults(steel, saved, { items: [{ materialCode: "ST-016", qty: 7, unitPrice: 390 }] }),
+    { materialCode: "ST-016", qty: "7", unitPrice: "390" });
+});
+
+test("closed and overdue requests keep the offer readable without edit or withdrawal", () => {
+  for (const change of [{ status: "Closed" }, { closingDate: "2000-01-01" }]) {
+    const state = createSupplierDemo();
+    Object.assign(state.companyRequests.find(r => r.id === 36), change);
+    const view = supplierView(state, ATLAS);
+    const request = view.companyRequests.find(r => r.id === 36);
+    const offer = view.offers.find(o => o.id === 41);
+    assert.deepEqual([request.status, request.activeOfferId, request.canSubmitOffer, offer.canEdit, offer.canWithdraw],
+      ["Closed", 41, false, false, false]);
+    assert.throws(() => updateSupplierDemo(state, ATLAS, { action: "withdrawOffer", id: 41 }), /not open/);
+  }
+});
 
 test("supplier views isolate offers, payments, complaints and messages to the owning Supplier", () => {
   const state = createSupplierDemo();

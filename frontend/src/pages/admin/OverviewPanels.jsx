@@ -2,6 +2,7 @@
 import { isValidElement, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { adminPath } from "./navigation";
+import { comparisonByMaterial } from "./supplierOffersModel";
 import {
   ArrowLeftRight,
   Boxes,
@@ -343,20 +344,26 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
 }
 
 export function OfferComparison({ selected, onSelect, request = procurement, offers = defaultOffers }) {
+  if (!offers.length) return <p className="ad-empty">No supplier offers are available.</p>;
+  return comparisonByMaterial(request, offers).map((group) => (
+    <MaterialComparison key={group.code} {...group} selected={selected} onSelect={onSelect} />
+  ));
+}
+
+function MaterialComparison({ name, code, target, unit, offers, selected, onSelect }) {
   const [differences, setDifferences] = useState(false);
-  const unit = material(request.code)?.unit ?? "";
   const fields = [
-    ["Material", (o) => (material(o.code)?.name ?? o.code) + " / " + o.code],
+    ["Material", () => name + " / " + code],
     ["Offered quantity", (o) => o.qty + " " + unit],
     ["Unit price", (o) => money(o.price)],
     [
       "Against target",
       (o) =>
-        o.price === request.target ? (
+        target == null ? "—" : o.price === target ? (
           "At target"
         ) : (
-          <span className="ws-vs-target" data-tone={o.price < request.target ? "below" : "above"}>
-            {money(Math.abs(o.price - request.target))} {o.price < request.target ? "below" : "above"} / {unit}
+          <span className="ws-vs-target" data-tone={o.price < target ? "below" : "above"}>
+            {money(Math.abs(o.price - target))} {o.price < target ? "below" : "above"} / {unit}
           </span>
         ),
     ],
@@ -372,7 +379,9 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
     max = prices.length ? Math.max(...prices) : 0;
   return (
     <div className="ad-compare">
-      <div className="ad-compare-tools">
+      <h4>{name} · {code}</h4>
+      <p className="ad-note">{target == null ? "No target price" : `Target ${money(target)} / ${unit}`}</p>
+      {offers.length > 1 && <div className="ad-compare-tools">
         <span>
           <b>{money(max - min)}</b> unit price spread
         </span>
@@ -380,8 +389,7 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
           <input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} />
           Differences only
         </label>
-      </div>
-      {!offers.length && <p className="ad-empty">No supplier offers are available.</p>}
+      </div>}
       <div className="ad-comparison-cards" aria-label="Supplier offer cards">
         {offers.map((o) => (
           <article key={o.id}>
@@ -404,7 +412,7 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
           </article>
         ))}
       </div>
-      <div className="ad-compare-scroll" role="region" tabIndex={0} aria-label="Supplier offer comparison">
+      <div className="ad-compare-scroll" role="region" tabIndex={0} aria-label={`Supplier offer comparison for ${code}`}>
         <table>
           <thead>
             <tr>
@@ -451,8 +459,8 @@ export function OfferComparison({ selected, onSelect, request = procurement, off
 }
 
 export function Procurement({ db, open }) {
-  const r = db.records.find((r) => r.kind === "offer");
   const req = db.companyRequests[0];
+  const r = db.records.find((r) => r.kind === "offer" && r.who === req?.id);
   if (!req) {
     return (
       <Panel title="Procurement overview" icon={PackageSearch} id="procurement">
@@ -468,8 +476,7 @@ export function Procurement({ db, open }) {
       extra={r && <OpenLink onClick={() => open("record", r.id)}>Review offers</OpenLink>}
     >
       <p className="ad-note">
-        {req.id} · {material(req.code)?.name ?? req.code} · Target{" "}
-        {money(req.target)} / {material(req.code)?.unit ?? "unit"} · {r?.offer ?? r?.status ?? "Open"}
+        {req.id} · {r?.offer ?? r?.status ?? req.status ?? "Open"}
       </p>
       <OfferComparison selected={r?.offer} request={req} offers={db.supplierOffers.filter((o) => o.requestId === req.id)} />
     </Panel>

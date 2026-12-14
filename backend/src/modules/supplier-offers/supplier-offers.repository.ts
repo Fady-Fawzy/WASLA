@@ -263,14 +263,12 @@ export async function updateSupplierOffer(db: Database, supplierId: number, soId
   });
 }
 
-/**
- * The supplier withdraws their own Submitted offer. Allowed whatever the request's status or closing
- * date is: a supplier can always take back an offer nobody has accepted yet.
- */
+/** Withdrawal uses the same locked request and inclusive deadline as editing. */
 export async function withdrawSupplierOffer(db: Database, supplierId: number, soId: number) {
   return db.transaction(async (tx) => {
-    const { offer } = await lockOwnOffer(tx, supplierId, soId);
+    const { offer, request } = await lockOwnOffer(tx, supplierId, soId);
     assertSubmitted(offer.SOstatus, "withdrawn");
+    assertRequestAcceptsOffers(request);
     const [updated] = await tx.update(supplierOffer).set({ SOstatus: "Withdrawn" }).where(eq(supplierOffer.SO_ID, soId)).returning();
     return toOfferDto(updated!, await offerLines(tx, soId));
   });

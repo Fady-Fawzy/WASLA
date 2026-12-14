@@ -3,8 +3,20 @@ import assert from "node:assert/strict";
 import {
   buildSupplierOfferGroups,
   consolidateSupplierOffers,
+  comparisonByMaterial,
   filterAndSortOfferGroups,
 } from "./supplierOffersModel.js";
+
+test("offer comparison keeps each material's target, unit and price range together", () => {
+  const request = { code: "CM-042", target: 12, items: [{ code: "CM-042", target: 12 }, { code: "ST-016", target: 415.25 }] };
+  const rows = [{ code: "ST-016", price: 399 }, { code: "CM-042", price: 11 }, { code: "ST-016", price: 390.5 }];
+  const groups = comparisonByMaterial(request, rows, sampleDb.materials);
+  assert.deepEqual(groups.map(({ code, target, unit, offers }) => [code, target, unit, offers.map(o => o.price)]), [
+    ["ST-016", 415.25, "t", [399, 390.5]], ["CM-042", 12, "bags", [11]],
+  ]);
+  assert.equal(comparisonByMaterial({ code: "ST-016", target: 0 }, [rows[0]])[0].target, 0);
+  assert.equal(comparisonByMaterial(request, [{ code: "unknown" }])[0].target, null);
+});
 
 const sampleDb = {
   materials: [

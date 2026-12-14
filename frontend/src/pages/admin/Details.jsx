@@ -341,7 +341,7 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
         {r.kind === "offer" && (
           <>
             <h3>Compare supplier offers</h3>
-            <p>Target {money((req ?? procurement).target)} / {material((req ?? procurement).code)?.unit ?? "t"}</p>
+            <p className="ad-note">Selecting a supplier accepts the entire offer, including all its materials.</p>
             <OfferComparison
               request={req ?? procurement}
               offers={db.supplierOffers.filter((o) => o.requestId === r.who)}

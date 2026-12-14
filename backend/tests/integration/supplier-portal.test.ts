@@ -57,6 +57,35 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   }
 
+  describe("private supplier catalog", () => {
+    const url = "/api/v1/supplier-catalog";
+    const item = { materialCode: "ST-016", unitPrice: 399.25, deliveryDays: 4 };
+
+    it("persists a material across sessions and isolates prices by supplier", async () => {
+      const owner = await as("supplier@wasla.test");
+      expect((await owner.post(url, item)).status).toBe(200);
+      const fresh = await as("supplier@wasla.test");
+      expect((await fresh.get(url)).body.items).toEqual([item]);
+      expect((await (await as("supplier2@wasla.test")).get(url)).body.items).toEqual([]);
+      const revised = { ...item, unitPrice: 410, deliveryDays: 0 };
+      expect((await fresh.post(url, revised)).status).toBe(200);
+      expect((await owner.get(url)).body.items).toEqual([revised]);
+      expect((await owner.post(url + "/remove", { materialCode: item.materialCode })).status).toBe(204);
+      expect((await owner.get(url)).body.items).toEqual([]);
+    });
+
+    it("checks permissions, known materials and valid prices and delivery times", async () => {
+      const admin = await as("admin@wasla.test");
+      expect((await admin.get(url)).status).toBe(403);
+      expect((await admin.post(url, item)).status).toBe(403);
+      const owner = await as("supplier@wasla.test");
+      for (const invalid of [{ unitPrice: -1 }, { unitPrice: 1.234 }, { deliveryDays: -1 }, { deliveryDays: 1.5 }, { supplierId: supplier2 }]) {
+        expect((await owner.post(url, { ...item, ...invalid })).status).toBe(422);
+      }
+      expect((await owner.post(url, { ...item, materialCode: "unknown" })).status).toBe(404);
+    });
+  });
+
   describe("POST /supplier-offers (SUP-003)", () => {
     it("creates a Submitted offer with its lines, for the session supplier", async () => {
       const sup2 = await as("supplier2@wasla.test");
@@ -148,8 +177,19 @@ describe.skipIf(!testDatabaseUrl)("Supplier portal (PostgreSQL integration)", ()
   });
 
   describe("POST /supplier-offers/:soId/withdraw", () => {
-    it("withdraws the supplier's own Submitted offer, even after the request's closing date", async () => {
-      await db.update(companyMaterialRequest).set({ CMRclosing_date: ago(1) }).where(eq(companyMaterialRequest.CMR_ID, ids.cmr));
+    it.each([
+      ["Open", ago(1), "REQUEST_CLOSED"],
+      ["Closed", ago(-1), "REQUEST_NOT_OPEN"],
+    ])("keeps the submitted offer on a %s request closing on %s", async (status, closingDate, code) => {
+      await db.update(companyMaterialRequest).set({ CMR_status: status, CMRclosing_date: closingDate }).where(eq(companyMaterialRequest.CMR_ID, ids.cmr));
+      const res = await (await as("supplier@wasla.test")).post(`/api/v1/supplier-offers/${ids.offer}/withdraw`);
+      expect([res.status, res.body.code]).toEqual([409, code]);
+      const [row] = await db.select().from(supplierOffer).where(eq(supplierOffer.SO_ID, ids.offer));
+      expect(row!.SOstatus).toBe("Submitted");
+    });
+
+    it("allows withdrawal on the last open day, once", async () => {
+      await db.update(companyMaterialRequest).set({ CMRclosing_date: ago(0) }).where(eq(companyMaterialRequest.CMR_ID, ids.cmr));
       const res = await (await as("supplier@wasla.test")).post(`/api/v1/supplier-offers/${ids.offer}/withdraw`);
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.status).toBe("Withdrawn");

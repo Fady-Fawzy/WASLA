@@ -13,6 +13,22 @@ function resolveMaterial(db, code) {
   return db?.materials?.find((m) => m.code === code) ?? material(code) ?? null;
 }
 
+// A request's legacy code/target describe just its first line. Compare like materials only.
+export function comparisonByMaterial(request, offers, materials) {
+  const groups = new Map();
+  for (const offer of offers) {
+    const code = offer.code ?? request.code;
+    if (!groups.has(code)) {
+      const meta = resolveMaterial({ materials }, code);
+      const target = request.items?.find((item) => item.code === code)?.target
+        ?? (request.code === code ? request.target : null) ?? null;
+      groups.set(code, { code, name: meta?.name ?? code, unit: meta?.unit ?? "unit", target, offers: [] });
+    }
+    groups.get(code).offers.push(offer);
+  }
+  return [...groups.values()];
+}
+
 /**
  * Rolls up flattened multi-line supplier offer rows (`OF-042/ST-016`, `OF-042/CM-042`)
  * into one consolidated offer per `(requestId, offerRef ?? id)` so multi-material offers

@@ -8,6 +8,27 @@ import {
 import { mapCompanyMaterialRequestDto, mapSupplierOfferDto } from "../api/mappers.js";
 import { normalizePage, runDomainOperation } from "./serviceRuntime.js";
 
+export function listSupplierCatalog(options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => (await http.request("/api/v1/supplier-catalog", { signal: options.signal })).items,
+  });
+}
+
+export function saveCatalogEntry(item, options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request("/api/v1/supplier-catalog", { method: "POST", body: item }),
+  });
+}
+
+export function removeCatalogEntry(materialCode, options = {}) {
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) => http.request("/api/v1/supplier-catalog/remove", { method: "POST", body: { materialCode } }),
+  });
+}
+
 export async function listCompanyMaterialRequests({ status, warehouseId, page, pageSize, ...options } = {}) {
   return runDomainOperation({
     ...options,

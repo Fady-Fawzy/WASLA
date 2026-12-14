@@ -8,6 +8,7 @@ import { AWARDED_OFFER_STATUSES } from "../../services/schema/offerStatus";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
+import { offerLineDefaults } from "./supplierState";
 
 const dateOf = (value) => formatDate(value);
 
@@ -18,21 +19,13 @@ const ORDER_PATH = AWARDED_OFFER_STATUSES;
  * Submits a new offer on an open request, or (with `editing`) changes the supplier's own Submitted
  * offer: the request is fixed, and the validity, quantities and prices start from what was sent.
  */
-function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
+function OfferForm({ requests, prefillCmrId, editing, apply, close, catalog = [] }) {
   const initialCmr = requests.find((r) => r.id === Number(prefillCmrId)) ?? requests[0];
   const [selectedCmrId, setSelectedCmrId] = useState(initialCmr?.id ?? "");
   const quantityInputs = useRef(new Map());
   const [validityDays, setValidityDays] = useState(editing ? String(editing.validityDays) : "10");
   const activeCmr = requests.find((r) => r.id === Number(selectedCmrId)) ?? requests[0];
-  const blankLines = (cmr) =>
-    (cmr?.items ?? []).map((item) => {
-      const sent = editing?.items.find((line) => line.materialCode === item.materialCode);
-      return {
-        materialCode: item.materialCode,
-        qty: sent ? String(sent.qty) : "",
-        unitPrice: String(sent ? sent.unitPrice : item.targetUnitPrice ?? 0),
-      };
-    });
+  const blankLines = (cmr) => (cmr?.items ?? []).map((item) => offerLineDefaults(item, catalog, editing));
   const [lines, setLines] = useState(() => blankLines(activeCmr));
   const [pending, setPending] = useState(null);
   const [error, setError] = useState("");
@@ -121,6 +114,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
           <small>Enter a quantity for each material you are offering. Leave other quantities empty.</small>
           {lines.map((line, idx) => {
             const cmrLine = activeCmr?.items.find((i) => i.materialCode === line.materialCode);
+            const saved = catalog.find((i) => i.materialCode === line.materialCode);
             const targetPrice = Number(cmrLine?.targetUnitPrice ?? 0);
             const hasPrice = String(line.unitPrice ?? "").trim() !== "";
             const enteredPrice = Number(line.unitPrice);
@@ -139,6 +133,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
                 <div>
                   <strong>{cmrLine?.materialName ?? line.materialCode} ({line.materialCode})</strong>
                   <small>Target unit price: {money(targetPrice)} / {cmrLine?.unit || "unit"}</small>
+                  {saved && <small>My catalog · {money(saved.unitPrice)} / {cmrLine?.unit || "unit"} · {saved.deliveryDays === 0 ? "Same day" : `${saved.deliveryDays} day${saved.deliveryDays === 1 ? "" : "s"} to deliver`}</small>}
                   {variancePct != null && (
                     <span className="sp-line-variance" data-tone={varianceTone}>
                       {variancePct === 0
@@ -444,20 +439,25 @@ function OrderProgress({ status }) {
 }
 
 export default function SupplierDetails({ overlay, data, apply, open, close }) {
-  const { kind, id } = overlay;
+  const { id } = overlay;
+  // A refresh can close bidding while the supplier still has the form open.
+  const readOnlyOffer = ["offerEdit", "offerWithdraw"].includes(overlay.kind)
+    && data.offers.some((offer) => offer.id === Number(id) && !offer.canEdit);
+  const closedRequest = overlay.kind === "offerForm" && data.companyRequests.some((r) => r.id === Number(id) && !r.canSubmitOffer);
+  const kind = readOnlyOffer ? "offers" : closedRequest ? "requests" : overlay.kind;
   // A request that already holds one of your Submitted offers is edited, not bid on twice.
   const biddable = data.companyRequests.filter((r) => r.canSubmitOffer);
 
   if (kind === "offerForm") {
     const request = data.companyRequests.find((r) => r.id === Number(id));
     const editing = request?.activeOfferId ? data.offers.find((o) => o.id === request.activeOfferId && o.canEdit) : null;
-    if (editing) return <OfferForm requests={[request]} prefillCmrId={request.id} editing={editing} apply={apply} close={close} />;
-    return <OfferForm requests={biddable.filter((r) => !r.activeOfferId)} prefillCmrId={id} apply={apply} close={close} />;
+    if (editing) return <OfferForm catalog={data.catalog} requests={[request]} prefillCmrId={request.id} editing={editing} apply={apply} close={close} />;
+    return <OfferForm catalog={data.catalog} requests={biddable.filter((r) => !r.activeOfferId)} prefillCmrId={id} apply={apply} close={close} />;
   }
   if (kind === "offerEdit") {
     const editing = data.offers.find((o) => o.id === Number(id) && o.canEdit);
     const request = editing && data.companyRequests.find((r) => r.id === editing.companyMaterialRequestId);
-    if (editing && request) return <OfferForm requests={[request]} prefillCmrId={request.id} editing={editing} apply={apply} close={close} />;
+    if (editing && request) return <OfferForm catalog={data.catalog} requests={[request]} prefillCmrId={request.id} editing={editing} apply={apply} close={close} />;
   }
   if (kind === "offerWithdraw") {
     const offer = data.offers.find((o) => o.id === Number(id) && o.canWithdraw);
@@ -540,9 +540,11 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                 />
                 {record.activeOfferId ? (
                   <div className="ws-portal-actions-row">
-                    <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerEdit", record.activeOfferId)}>
-                      Edit your offer
-                    </button>
+                    {record.canSubmitOffer && (
+                      <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerEdit", record.activeOfferId)}>
+                        Edit your offer
+                      </button>
+                    )}
                     <OpenLink onClick={() => open("offers", record.activeOfferId)}>View your offer</OpenLink>
                   </div>
                 ) : record.canSubmitOffer ? (
@@ -613,7 +615,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                 {record.status === "Submitted" && (
                   <>
                     {!record.canEdit && (
-                      <p className="sp-readonly-note">The material request is closed to changes, so this offer can only be withdrawn.</p>
+                      <p className="sp-readonly-note">This request is closed. You can no longer edit or withdraw this offer.</p>
                     )}
                     <div className="ws-portal-actions-row">
                       {record.canEdit && (

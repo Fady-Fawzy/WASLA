@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  ChevronsLeft, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, PackageCheck, PackageSearch, Settings, UserRound,
+  BookOpen, ChevronsLeft, Coins, FileCheck2, LayoutDashboard, Mail, MessageSquareWarning, PackageCheck, PackageSearch, Settings, UserRound,
 } from "lucide-react";
 import AccountPage from "../../components/AccountPage";
 import { useAccountProfile } from "../../hooks/useAccountProfile";
@@ -28,6 +28,7 @@ import { createDemoWorkspace, executeDemoCommand, viewSupplierWorkspace } from "
 import { supplierAccounts } from "./demoData";
 import { CompanyRequests, Complaints, Messages, Offers, Orders, Overview, Payments } from "./SupplierSections";
 import SupplierDetails from "./SupplierDetails";
+import SupplierCatalog from "./SupplierCatalog";
 import { supplierPolicy, withOfferActions } from "./supplierState";
 import "../../styles/dashboardTokens.css";
 import "../../styles/dashboardPrimitives.css";
@@ -38,6 +39,7 @@ const navigation = [
   ["Main", [["overview", "Overview", "", LayoutDashboard]]],
   ["Procurement", [
     ["requests", "Material requests", "/requests", PackageSearch],
+    ["catalog", "My catalog", "/catalog", BookOpen],
     ["offers", "My offers", "/offers", FileCheck2],
     ["orders", "Purchase orders", "/orders", PackageCheck],
     ["payments", "Payments", "/payments", Coins],
@@ -107,7 +109,7 @@ export default function SupplierPage() {
   const auth = useAuth();
   return (
     <ProtectedRoute expectedRole="Supplier" allowDevUnauthenticated={ENABLE_DEMO_SUPPLIER_SWITCHER}>
-      {auth.mode === "api" ? <SupplierApiShell auth={auth} /> : <SupplierPreviewShell auth={auth} />}
+      {auth.mode === "api" ? <SupplierApiShell key={auth.user?.userId} auth={auth} /> : <SupplierPreviewShell auth={auth} />}
     </ProtectedRoute>
   );
 }
@@ -116,7 +118,7 @@ function SupplierApiShell({ auth }) {
   const resource = useAsyncResource(async (signal) => {
     // Every page, so a long history is never silently cut off at the first one.
     const every = (list, params = {}) => fetchAllPages((page, pageSize) => list({ ...params, mode: "api", signal, page, pageSize }));
-    const [cmrPage, offerPage, payPage, warPage, matPage, cmpPage, threads, contactPage] = await Promise.all([
+    const [cmrPage, offerPage, payPage, warPage, matPage, cmpPage, threads, contactPage, catalog] = await Promise.all([
       every(procurementService.listCompanyMaterialRequests),
       every(procurementService.listSupplierOffers),
       every(paymentService.listPayments),
@@ -126,6 +128,8 @@ function SupplierApiShell({ auth }) {
       messageService.listThreadsForUser(auth.user.userId, { mode: "api", signal }),
       // The server decides who a supplier may write to: WASLA administrators.
       messageService.listContacts({ mode: "api", signal }),
+      // A catalog outage should not prevent deliveries or access to previous orders.
+      procurementService.listSupplierCatalog({ mode: "api", signal }).catch(() => null),
     ]);
     const warehouseById = Object.fromEntries(warPage.items.map((w) => [w.id, w]));
     const matByCode = Object.fromEntries(matPage.items.map((m) => [m.code, m]));
@@ -177,9 +181,26 @@ function SupplierApiShell({ auth }) {
       recipients: contactPage.items,
       warehouses: warPage.items,
       materials: matPage.items,
+      catalog: catalog ?? [],
+      catalogUnavailable: catalog === null,
       activityItems: [],
     };
   }, [auth.user.userId]);
+
+  // Re-evaluate bidding deadlines for a portal left open overnight.
+  useEffect(() => {
+    let timer;
+    function schedule() {
+      const next = new Date();
+      next.setHours(24, 0, 0, 0);
+      timer = setTimeout(() => {
+        resource.reload();
+        schedule();
+      }, Math.max(1, next.getTime() - Date.now()));
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [resource.reload]);
 
   if (resource.loading && !resource.data) return <WorkspaceGate kind="loading" />;
   // The full-page gate is only for a first load that failed; a failed reload keeps the page and shows a banner.
@@ -195,7 +216,11 @@ function SupplierApiShell({ auth }) {
 
   async function applyApi(command) {
     const options = { mode: "api" };
-    if (command.action === "submitOffer") {
+    if (command.action === "saveCatalog") {
+      await procurementService.saveCatalogEntry(command.values, options);
+    } else if (command.action === "removeCatalog") {
+      await procurementService.removeCatalogEntry(command.values.materialCode, options);
+    } else if (command.action === "submitOffer") {
       await procurementService.createSupplierOffer({ ...command.values, supplierId: auth.user.userId }, options);
     } else if (command.action === "updateOffer") {
       await procurementService.updateSupplierOffer(command.id, command.values, options);
@@ -239,9 +264,15 @@ function SupplierPreviewShell({ auth }) {
   const initialId = auth.user?.role === "Supplier" ? auth.user.userId : supplierAccounts[0].userId;
   const [state, setState] = useState(() => createDemoWorkspace("supplier"));
   const [supplierId, setSupplierId] = useState(initialId);
-  const data = viewSupplierWorkspace(state, supplierId);
+  const [catalogs, setCatalogs] = useState({});
+  const data = { ...viewSupplierWorkspace(state, supplierId), catalog: catalogs[supplierId] ?? [] };
 
   function applyPreview(command) {
+    if (command.action === "saveCatalog" || command.action === "removeCatalog") {
+      const others = data.catalog.filter((item) => item.materialCode !== command.values.materialCode);
+      setCatalogs({ ...catalogs, [supplierId]: command.action === "saveCatalog" ? [...others, command.values] : others });
+      return;
+    }
     const next = executeDemoCommand("supplier", state, supplierId, command);
     setState(next);
   }
@@ -316,10 +347,14 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
 
         <main className="ws-portal-main" id="sp-main" tabIndex={-1}>
           {reloadError && <ReloadErrorBanner message={reloadError.message} retry={reload} busy={reloading} />}
+          {data.catalogUnavailable && section !== "catalog" && (
+            <ReloadErrorBanner message="Catalog unavailable. Check prices before submitting an offer." retry={reload} busy={reloading} />
+          )}
           <PortalNotice message={notice} onDismiss={() => setNotice("")} />
           <div key={String(account.userId) + section} className="ws-portal-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "requests" ? <CompanyRequests {...props} /> :
+              section === "catalog" ? <SupplierCatalog {...props} reload={reload} /> :
               section === "offers" ? <Offers {...props} /> :
               section === "orders" ? <Orders {...props} /> :
               section === "payments" ? <Payments {...props} /> :

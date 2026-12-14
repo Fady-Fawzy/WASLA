@@ -49,6 +49,16 @@ export const supplierPolicy = {
     Boolean(cmr && cmr.status === "Open" && (!cmr.closingDate || cmr.closingDate >= today)),
 };
 
+export function offerLineDefaults(item, catalog, editing) {
+  const sent = editing?.items.find((line) => line.materialCode === item.materialCode);
+  const saved = catalog.find((line) => line.materialCode === item.materialCode);
+  return {
+    materialCode: item.materialCode,
+    qty: sent ? String(sent.qty) : "",
+    unitPrice: String(sent?.unitPrice ?? saved?.unitPrice ?? item.targetUnitPrice ?? 0),
+  };
+}
+
 /**
  * Adds what the screens need to know about each offer and request: whether an offer is a purchase
  * order, the step the supplier can take on it, whether it can still be edited or withdrawn, and the
@@ -56,16 +66,16 @@ export const supplierPolicy = {
  */
 export function withOfferActions(companyRequests, offers) {
   const requestById = new Map(companyRequests.map((request) => [request.id, request]));
-  const decorated = offers.map((offer) => ({
-    ...offer,
-    isOrder: isAwardedOffer(offer.status),
-    nextStep: nextOrderStep(offer.status),
-    // The server lets a supplier edit a Submitted offer only while its request is Open and before its closing date.
-    canEdit: offer.status === "Submitted" && Boolean(requestById.get(offer.companyMaterialRequestId)?.canSubmitOffer),
-    canWithdraw: offer.status === "Submitted",
-  }));
+  const decorated = offers.map((offer) => {
+    const canChange = offer.status === "Submitted" && Boolean(requestById.get(offer.companyMaterialRequestId)?.canSubmitOffer);
+    return { ...offer, isOrder: isAwardedOffer(offer.status), nextStep: nextOrderStep(offer.status), canEdit: canChange, canWithdraw: canChange };
+  });
   const activeOfferByRequest = new Map(decorated.filter((offer) => offer.status === "Submitted").map((offer) => [offer.companyMaterialRequestId, offer.id]));
-  const requests = companyRequests.map((request) => ({ ...request, activeOfferId: activeOfferByRequest.get(request.id) ?? null }));
+  const requests = companyRequests.map((request) => ({
+    ...request,
+    status: request.status === "Open" && !request.canSubmitOffer ? "Closed" : request.status,
+    activeOfferId: activeOfferByRequest.get(request.id) ?? null,
+  }));
   return { companyRequests: requests, offers: decorated };
 }
 
@@ -234,10 +244,13 @@ export function updateSupplierDemo(state, supplierId, { action, id, status, valu
       return { ...state, supplierOffers: state.supplierOffers.map((o) => (o === offer ? { ...o, ...changes } : o)) };
     }
 
-    // The supplier takes back a Submitted offer, whatever the request's closing date.
+    // Withdrawal follows the same deadline as editing.
     case "withdrawOffer": {
       const offer = ownOffer(state, supplier, id);
       requireSubmitted(offer, "withdrawn");
+      if (!supplierPolicy.canSubmitOffer(state.companyRequests.find((r) => r.id === offer.companyMaterialRequestId))) {
+        throw Error("The material request is not open for offers (it is closed or past its closing date).");
+      }
       return { ...state, supplierOffers: state.supplierOffers.map((o) => (o === offer ? { ...o, status: "Withdrawn" } : o)) };
     }
 

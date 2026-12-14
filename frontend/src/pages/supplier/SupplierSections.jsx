@@ -22,7 +22,9 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
     r.warehouseName,
     <CellLines lines={r.items.map((i) => [i.materialName ?? i.materialCode, `${i.materialCode} · Target ${money(i.targetUnitPrice)}`])} />,
     <DueDate value={r.closingDate} pastLabel="Closed" />,
-    <OpenLink onClick={() => open("offerForm", r.id)}>{r.activeOfferId ? "Edit offer" : "Submit offer"}</OpenLink>,
+    r.canSubmitOffer
+      ? <OpenLink onClick={() => open("offerForm", r.id)}>{r.activeOfferId ? "Edit offer" : "Submit offer"}</OpenLink>
+      : <OpenLink onClick={() => open("requests", r.id)}>View request</OpenLink>,
   ];
 
   const kpis = [
@@ -153,7 +155,7 @@ export function CompanyRequests({ data, open }) {
           <p>Materials WASLA is buying, with its target price for each. Send an offer with the quantities you can supply.</p>
         </div>
       </header>
-      <Panel title="Open requests" icon={PackageSearch}>
+      <Panel title="Company requests" icon={PackageSearch}>
         <DataTable
           headers={["Request", "Receiving warehouse", "Materials & target unit price", "Issued", "Closing", "Status", "Action"]}
           rowKeys={data.companyRequests.map((r) => r.id)}
@@ -167,7 +169,9 @@ export function CompanyRequests({ data, open }) {
             dateOf(r.issueDate),
             r.canSubmitOffer ? <DueDate value={r.closingDate} pastLabel="Closed" /> : dateOf(r.closingDate),
             <Badge>{r.status}</Badge>,
-            r.activeOfferId ? (
+            r.activeOfferId && !r.canSubmitOffer ? (
+              <OpenLink onClick={() => open("offers", r.activeOfferId)}>View offer</OpenLink>
+            ) : r.activeOfferId ? (
               <OpenLink onClick={() => open("offerEdit", r.activeOfferId)}>Edit offer</OpenLink>
             ) : r.canSubmitOffer ? (
               <OpenLink onClick={() => open("offerForm", r.id)}>Submit offer</OpenLink>
@@ -185,10 +189,10 @@ export function CompanyRequests({ data, open }) {
 export function Offers({ data, open }) {
   const biddable = data.companyRequests.filter((r) => r.canSubmitOffer && !r.activeOfferId);
   const offerActions = (o) =>
-    o.status === "Submitted" ? (
+    o.canEdit || o.canWithdraw ? (
       <span className="ws-row-actions">
         {o.canEdit && <button type="button" className="ad-secondary" onClick={() => open("offerEdit", o.id)}>Edit offer</button>}
-        <button type="button" className="ad-secondary" onClick={() => open("offerWithdraw", o.id)}>Withdraw</button>
+        {o.canWithdraw && <button type="button" className="ad-secondary" onClick={() => open("offerWithdraw", o.id)}>Withdraw</button>}
       </span>
     ) : o.isOrder ? (
       <OpenLink onClick={() => open("orders", o.id)}>View order</OpenLink>

@@ -2,6 +2,9 @@
 
 .sp-briefing > img.ws-briefing-bg { object-position: 70% 35%; }
 
+.sp-catalog-search { padding: 0 clamp(12px, 2vw, 21px) 16px; }
+.sp-app .sp-catalog-search input { width: min(100%, 22rem); }
+
 .sp-briefing-copy > span {
   display: inline-flex;
   align-items: center;

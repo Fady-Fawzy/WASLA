@@ -17,6 +17,7 @@ import { createProjectsRouter } from "../modules/projects/projects.routes.js";
 import { createQuotationsRouter } from "../modules/quotations/quotations.routes.js";
 import { createCompanyMaterialRequestsRouter } from "../modules/supplier-offers/company-material-requests.routes.js";
 import { createSupplierOffersRouter } from "../modules/supplier-offers/supplier-offers.routes.js";
+import { createSupplierCatalogRouter } from "../modules/suppliers/catalog.routes.js";
 import { createTasksRouter } from "../modules/tasks/tasks.routes.js";
 import { createAccountsRouter } from "../modules/users/accounts.routes.js";
 import { createWorkRequestsRouter } from "../modules/work-requests/work-requests.routes.js";
@@ -56,6 +57,7 @@ export function createRootRouter({ env, getDb, signInLimiter }: RootRouterDeps):
   api.use("/quotations", createQuotationsRouter({ getDb }));
   api.use("/tasks", createTasksRouter({ getDb }));
   api.use("/supplier-offers", createSupplierOffersRouter({ getDb }));
+  api.use("/supplier-catalog", createSupplierCatalogRouter({ env, getDb }));
   api.use("/inventory/warehouse-stock", createWarehouseStockRouter({ getDb }));
   api.use("/inventory/project-stock", createProjectStockRouter({ getDb }));
   api.use("/project-material-requests", createProjectMaterialRequestsRouter({ getDb }));

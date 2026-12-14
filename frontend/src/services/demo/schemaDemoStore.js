@@ -722,7 +722,9 @@ export function createSchemaDemoStore({ environment } = {}) {
     /** Preview of POST /supplier-offers/:soId/withdraw: the supplier takes back a Submitted offer. */
     withdrawSupplierOffer(soId, supplierId) {
       return update((draft) => {
-        ownSubmittedOffer(draft, soId, supplierId, "withdrawn").SOstatus = "Withdrawn";
+        const offer = ownSubmittedOffer(draft, soId, supplierId, "withdrawn");
+        assertRequestOpen(draft, offer.Company_material_request_id);
+        offer.SOstatus = "Withdrawn";
         return draft;
       });
     },
