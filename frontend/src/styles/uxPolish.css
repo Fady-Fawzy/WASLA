@@ -558,3 +558,14 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) :is(dialog, dialog.ad-drawer:has(>
     white-space: normal;
   }
 }
+
+/* OpenLink: the chevron flows after the last word of a wrapped title. */
+.ws-open-link-text svg {
+  display: inline;
+  vertical-align: -0.15em;
+}
+
+/* The admin toast is dark; its dismiss button needs a light hover. */
+.ad-app .ad-toast .ws-notice-close:hover {
+  background: rgb(255 255 255 / 14%);
+}

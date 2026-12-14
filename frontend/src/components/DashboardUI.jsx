@@ -24,6 +24,9 @@ export function ReloadErrorBanner({ message, retry, busy = false }) {
   );
 }
 
+/** How long a "saved" notice stays: the same in the admin toast and the portal banner. */
+export const NOTICE_MS = 5000;
+
 export function PortalNotice({ message, onDismiss }) {
   const reduced = useReducedMotion();
   // Parents pass a fresh onDismiss each render; keep the latest in a ref so a re-render does not
@@ -33,7 +36,7 @@ export function PortalNotice({ message, onDismiss }) {
   const dismissible = Boolean(onDismiss);
   useEffect(() => {
     if (!message || !dismissible) return undefined;
-    const timer = window.setTimeout(() => dismissRef.current?.(), 4500);
+    const timer = window.setTimeout(() => dismissRef.current?.(), NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [message, dismissible]);
 
@@ -763,9 +766,25 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
   const animateLayout = keyed && !reduced && visible.length <= 40;
   const order = animateLayout ? visible.map((item) => item.row.key).join("|") + "#" + exits : undefined;
 
-  if (!visible.length) return <p className="ad-empty">{empty}</p>;
+  // The wrapper is a tab stop only while the table is wider than it, so keyboard users can scroll it;
+  // a table that fits adds no extra stop on the way to its links.
+  const wrapRef = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  const hasRows = visible.length > 0;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver !== "function") return undefined;
+    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [hasRows]);
+
+  if (!hasRows) return <p className="ad-empty">{empty}</p>;
   return (
-    <div className="ad-table-wrap" role="region" aria-label={headers.join(", ")} tabIndex={0}>
+    <div ref={wrapRef} className="ad-table-wrap" role="region" aria-label={headers.join(", ")} tabIndex={scrolls ? 0 : undefined}>
       <table role="table">
         <thead role="rowgroup">
           <tr role="row">
@@ -819,9 +838,12 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
 export function OpenLink({ children, onClick }) {
   return (
     <button type="button" className="ad-link" onClick={onClick}>
-      {children}
-      {/* Opens a drawer in the page, not a new tab: a chevron, not the external-link arrow. */}
-      <ChevronRight size={14} aria-hidden="true" />
+      {/* The chevron sits in the same line box as the text, glued to the last word by a no-break space,
+          so a title that wraps keeps it at its end instead of beside the whole block. It opens a drawer
+          in the page, not a new tab: a chevron, not the external-link arrow. */}
+      <span className="ws-open-link-text">
+        {children}{" "}<ChevronRight size={14} aria-hidden="true" />
+      </span>
     </button>
   );
 }

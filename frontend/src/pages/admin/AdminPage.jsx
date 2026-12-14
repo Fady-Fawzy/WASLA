@@ -3,12 +3,12 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { Link, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import {
-  ArrowRight, Building2, LayoutDashboard, Inbox, Wallet, CalendarDays, CheckCheck, ChevronDown, ChevronRight, Layers3,
+  ArrowRight, Building2, LayoutDashboard, Inbox, Wallet, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Layers3, X,
 } from "lucide-react";
 import sitePhoto from "../../assets/construction-sunset.webp";
 import WorkspaceGate from "../../components/common/WorkspaceGate";
 import { NestedNotFoundPanel, ProtectedRoute } from "../../components/common/ProtectedRoute";
-import { Dialog, NavMarker, Panel, ReloadErrorBanner, dialogIsClosing, dismissDialog, focusIsElsewhere } from "../../components/DashboardUI";
+import { Dialog, NOTICE_MS, NavMarker, Panel, ReloadErrorBanner, dialogIsClosing, dismissDialog, focusIsElsewhere } from "../../components/DashboardUI";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
@@ -359,6 +359,25 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
   );
 }
 
+const PREVIEW_ROLE_KEY = "wasla.previewAdminRole";
+
+function readPreviewRole() {
+  try {
+    const key = sessionStorage.getItem(PREVIEW_ROLE_KEY);
+    return key && Object.hasOwn(profiles, key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePreviewRole(key) {
+  try {
+    sessionStorage.setItem(PREVIEW_ROLE_KEY, key);
+  } catch {
+    // Storage can be unavailable (private browsing); the switch still applies to this page.
+  }
+}
+
 /**
  * The admin dashboard. Without `live` it runs on local demo data (dev preview). With `live` it renders
  * the API-backed workspace from AdminApiShell and sends actions to the server through `live.dispatch`.
@@ -369,7 +388,10 @@ function AdminWorkspace({ auth, live }) {
     reduced = useReducedMotion();
   const requestExit = useAccountExit();
   const compact = useSyncExternalStore(subscribeScreen, () => compactScreen.matches);
-  const initialProfileKey = (auth.user?.role === "Administrator" && adminTypeForTitle(auth.user?.administrator?.title)) || "super";
+  // In the dev preview the role picked with "Switch role (dev)" survives a reload or a typed address for
+  // the rest of the tab session; live mode always uses the signed-in admin's own type.
+  const signedInProfileKey = (auth.user?.role === "Administrator" && adminTypeForTitle(auth.user?.administrator?.title)) || "super";
+  const initialProfileKey = (!live && readPreviewRole()) || signedInProfileKey;
   // Live mode renders the server's workspace as-is; only preview mode keeps (and edits) its own copy.
   const [demoDb, setDemoDb] = useState(() => (live ? null : createDemoWorkspace("admin"))),
     [profileKey, setProfileKey] = useState(initialProfileKey),
@@ -417,7 +439,7 @@ function AdminWorkspace({ auth, live }) {
   }, [pathname, current]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 4200);
+    const timer = setTimeout(() => setNotice(""), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
   function open(type, id, reviewIds) {
@@ -522,6 +544,7 @@ function AdminWorkspace({ auth, live }) {
                     aria-pressed={key === profileKey}
                     onClick={() => requestExit(() => {
                       setProfileKey(key);
+                      writePreviewRole(key);
                       selectionStore.set(null);
                       setNotice("");
                       profileMenu.current.open = false;
@@ -676,7 +699,7 @@ function AdminWorkspace({ auth, live }) {
                 />
               )
             )}
-            {!selection && <AdminToast notice={notice} reduced={reduced} />}
+            {!selection && <AdminToast notice={notice} reduced={reduced} onDismiss={() => setNotice("")} />}
           </>
         )}
       </WithSelection>
@@ -687,7 +710,8 @@ function AdminWorkspace({ auth, live }) {
   );
 }
 
-function AdminToast({ notice, reduced }) {
+/** The admin "saved" toast: same icon, timing and dismiss button as the portals’ notice banner. */
+function AdminToast({ notice, reduced, onDismiss }) {
   return (
         <div role="status" aria-live="polite" className="ad-toast-region">
           <AnimatePresence>
@@ -699,8 +723,11 @@ function AdminToast({ notice, reduced }) {
                 animate={{ opacity: 1, y: 0, scale: 1, transition: enter(DURATION.slow) }}
                 exit={reduced ? { opacity: 0, transition: leave() } : { opacity: 0, y: 8, scale: 0.98, transition: leave() }}
               >
-                <CheckCheck size={16} aria-hidden="true" />
-                {notice}
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>{notice}</span>
+                <button type="button" className="ws-notice-close" aria-label="Dismiss notice" onClick={onDismiss}>
+                  <X size={15} aria-hidden="true" />
+                </button>
               </m.div>
             )}
           </AnimatePresence>

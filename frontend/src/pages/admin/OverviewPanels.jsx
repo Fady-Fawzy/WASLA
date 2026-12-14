@@ -288,7 +288,7 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
   const dialogOpen = useAnyDialogOpen();
   return (
     <Panel title="Inventory & materials" icon={Boxes} id="inventory">
-      <div className="ad-tabs" role="group" aria-label="Inventory views">
+      <div className="ad-tabs" role="group" aria-label="Inventory sections">
         {inventoryTabs.map((t) => (
           <TabButton
             key={t}

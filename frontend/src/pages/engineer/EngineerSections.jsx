@@ -244,7 +244,7 @@ export function Projects({ data, open }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <div className="ad-tabs en-tabs" role="group" aria-label="Project status tabs">
+          <div className="ad-tabs en-tabs" role="group" aria-label="Filter projects by status">
             {["All", "Active", "On hold", "Completed"].map((label) => (
               <TabButton
                 key={label}
@@ -379,7 +379,7 @@ export function TasksAndCrew({ data, open }) {
         title={tab === "Tasks" ? "Site tasks" : "Active crew directory"}
         icon={ListChecks}
         extra={
-          <div className="ad-tabs en-tabs" role="group" aria-label="Tasks and crew views">
+          <div className="ad-tabs en-tabs" role="group" aria-label="Tasks and crew sections">
             {["Tasks", "Site Crew"].map((label) => (
               <TabButton
                 key={label}
@@ -510,7 +510,7 @@ export function Materials({ data, open }) {
           <Select label="Filter by assigned project" value={projectFilter} onChange={setProjectFilter} options={["All projects", ...projectRefs]} />
         }
       >
-        <div className="ad-tabs en-tabs" role="group" aria-label="Material views">
+        <div className="ad-tabs en-tabs" role="group" aria-label="Material sections">
           {["Site stock", "Material requests"].map((label) => (
             <TabButton
               key={label}

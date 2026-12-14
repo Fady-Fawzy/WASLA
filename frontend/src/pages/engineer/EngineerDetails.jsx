@@ -454,7 +454,7 @@ function ProjectDetail({ project, account, data, open }) {
           Read-only · {project.status === "On hold" ? "This project is On hold until reactivated by an administrator." : "Completed projects cannot be modified."}
         </p>
       )}
-      <div className="ad-tabs en-tabs" role="group" aria-label="Project workspace tabs">
+      <div className="ad-tabs en-tabs" role="group" aria-label="Project sections">
         {tabs.map((label) => (
           <TabButton
             key={label}

@@ -36,7 +36,9 @@ function DateField({ label, type = "date", defaultValue = "", ...input }) {
   return (
     <label>
       {label}
-      <input type={type} defaultValue={defaultValue} onChange={(event) => setValue(event.target.value)} aria-describedby={hintId} {...input} />
+      {/* Named by the label text alone: the hint inside the <label> would otherwise be read in the name and
+          again as the description. */}
+      <input type={type} defaultValue={defaultValue} onChange={(event) => setValue(event.target.value)} aria-label={label} aria-describedby={hintId} {...input} />
       <small id={hintId} className="cl-hint" aria-live="polite">{spoken ? `Selected: ${spoken}` : ""}</small>
     </label>
   );
@@ -300,7 +302,7 @@ function ProjectDetail({ record, account, data, open }) {
 
   return (
     <>
-      <div className="ad-tabs cl-tabs" role="group" aria-label="Project detail views">
+      <div className="ad-tabs cl-tabs" role="group" aria-label="Project sections">
         {tabs.map((label) => (
           <TabButton
             key={label}
