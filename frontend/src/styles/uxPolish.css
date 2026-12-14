@@ -528,3 +528,33 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) :is(dialog, dialog.ad-drawer:has(>
     scroll-snap-align: start;
   }
 }
+
+/* Typed text may be Arabic or English: each line takes the direction of its first letter, so Arabic
+   starts at the right edge without anyone choosing a direction. */
+:is(.ad-app, .ws-app) :is(textarea, input:not([type]), input[type="text"], input[type="search"]) {
+  unicode-bidi: plaintext;
+}
+
+/* The review step's intro takes focus so keyboard and screen-reader users land on it; it isn't a control. */
+.ws-review-intro:focus {
+  outline: none;
+}
+
+/* A button in a table cell keeps its words whole ("Deactivate", not "Deactiv / ate") on narrow cards. */
+:is(.ad-app, .ws-app) .ad-table-wrap td :is(button, a):is(.ad-primary, .ad-secondary, .ad-danger) {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+/* The narrowest phones (320–360px): five tab labels and the payment totals no longer touch or clip. */
+@media (max-width: 360px) {
+  html :is(.ad-app, .ws-app) .ws-phone-nav :is(a, button) {
+    font-size: 10px;
+    letter-spacing: -0.01em;
+  }
+  .cl-app .cl-kpis--static strong {
+    font-size: 16px;
+    white-space: normal;
+  }
+}

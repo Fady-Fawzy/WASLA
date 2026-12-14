@@ -303,18 +303,37 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
           status={r.status}
           extraBadges={r.priority === "High" && <Badge>{r.priority}</Badge>}
           title={r.title}
-          meta={`${r.who} · ${dateText(r.date)}`}
+          meta={r.kind === "complaint" && r.mine ? `Sent to the Super Admin · ${dateText(r.date)}` : `${r.who} · ${dateText(r.date)}`}
         />
         {r.kind === "transfer" && <TransferJourney db={db} row={r} />}
         <Facts
           textKeys={["Details", "Description", "Summary", "Notes"]}
-          values={{
-            "Entity / Requester": r.who,
-            Submitted: dateText(r.date),
-            Priority: r.priority === "High" ? <Badge>{r.priority}</Badge> : r.priority,
-            ...fields,
-          }}
+          values={
+            r.kind === "complaint"
+              ? // Complaints have no priority, and the contact is the sender: show who it is from, or,
+                // to the sender, where it went.
+                {
+                  ...(r.mine ? { "Sent to": "Super Admin" } : { "Sent by": r.who }),
+                  Submitted: dateText(r.date),
+                  Status: r.status,
+                  Details: fields.Details,
+                  ...Object.fromEntries(Object.entries(fields).filter(([key]) => !["Contact", "Details"].includes(key))),
+                }
+              : {
+                  "Entity / Requester": r.who,
+                  Submitted: dateText(r.date),
+                  Priority: r.priority === "High" ? <Badge>{r.priority}</Badge> : r.priority,
+                  ...fields,
+                }
+          }
         />
+        {r.kind === "complaint" && r.mine && (
+          <p className="ad-note">
+            {r.status === "Resolved"
+              ? "The Super Admin has marked this complaint resolved."
+              : "The Super Admin will review this complaint and mark it resolved."}
+          </p>
+        )}
         {r.kind === "payment" && r.decider === "supplier" && r.status === "Pending" && (
           <p className="ad-note">Waiting for {r.who} to verify that this payment arrived.</p>
         )}

@@ -60,10 +60,11 @@ function Highlight({ text, term }) {
   );
 }
 
-function WorkspaceSearch({ getRows, open, limit }) {
+function WorkspaceSearch({ getRows, source, open, limit }) {
   const [query, setQuery] = useState(""),
     [focus, setFocus] = useState(false);
   const searchId = useId();
+  const resultsId = useId();
   const searchRef = useRef(null);
   const phoneSearchButton = useRef(null);
   const [phoneSearchOpen, setPhoneSearchOpen] = useState(false);
@@ -88,13 +89,14 @@ function WorkspaceSearch({ getRows, open, limit }) {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   const searchTerm = query.trim().toLowerCase();
-  // The searchable text is built once when a search starts, not again for every row on every key.
+  // The searchable text is built when a search starts and again when the records change (source), not
+  // for every row on every key.
   const getRowsRef = useRef(getRows);
   getRowsRef.current = getRows;
   const searching = Boolean(searchTerm);
   const index = useMemo(
     () => (searching ? getRowsRef.current().map((row) => [row, row.slice(1).join(" ").toLowerCase()]) : []),
-    [searching],
+    [searching, source],
   );
   const results = [];
   for (const [row, text] of index) {
@@ -159,6 +161,7 @@ function WorkspaceSearch({ getRows, open, limit }) {
         <Search size={16} aria-hidden="true" />
         <input
           aria-label="Search workspace"
+          aria-controls={focus && searchTerm ? resultsId : undefined}
           name="workspace-search"
           enterKeyHint="search"
           autoCapitalize="none"
@@ -181,8 +184,15 @@ function WorkspaceSearch({ getRows, open, limit }) {
           }}
         />
         <kbd aria-hidden="true">Ctrl K</kbd>
+        <span className="ad-sr" role="status" aria-live="polite">
+          {focus && searchTerm
+            ? results.length
+              ? `${results.length} ${results.length === 1 ? "result" : "results"}. Press the down arrow to go through them.`
+              : "No results."
+            : ""}
+        </span>
         {focus && searchTerm && (
-          <div className="ad-search-results">
+          <div className="ad-search-results" id={resultsId} role="group" aria-label="Search results">
             {results.length ? (
               results.map((r) => (
                 <button key={r[0] + ":" + r[1]} type="button" onClick={() => choose(r)}>
@@ -207,7 +217,7 @@ export function WorkspaceBrand({ role, home, close }) {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
     <header className="ad-brand">
-      <Link to={home} onClick={close ? (event) => dismissDialog(event, close) : undefined} aria-label={"WASLA " + role + " overview"}>
+      <Link to={home} onClick={close ? (event) => dismissDialog(event, close) : undefined} aria-label={role + " workspace, WASLA overview"}>
         <img src={theme === "dark" ? logoDark : logo} width="108" height="72" alt="" />
         <span>{role}<br />workspace</span>
       </Link>
@@ -243,7 +253,7 @@ export function PortalAccountMenu({ pathFor, accounts, currentId, onSwitch, onSi
   );
 }
 
-export default function DashboardHeader({ workspace, home, title, getRows, open, searchLimit = 10,
+export default function DashboardHeader({ workspace, home, title, getRows, searchSource, open, searchLimit = 10,
   onNavigation, messagesTo, activityLabel, onActivity, hasActivity, profile, profileLabel, profileRef, children }) {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
@@ -255,7 +265,7 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
       <nav className="ad-crumb" aria-label="Breadcrumb">
         <Link to={home}>{workspace}</Link><ChevronRight size={14} aria-hidden="true" /><strong aria-current="page">{title}</strong>
       </nav>
-      <WorkspaceSearch getRows={getRows} open={open} limit={searchLimit} />
+      <WorkspaceSearch getRows={getRows} source={searchSource} open={open} limit={searchLimit} />
       <div className="ad-top-actions">
         <QuickThemeToggle />
         {messagesTo && <Link className="ad-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
@@ -265,7 +275,8 @@ export default function DashboardHeader({ workspace, home, title, getRows, open,
         <details ref={profileRef} className="ad-profile"
           onKeyDown={(event) => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); } }}
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-          <summary aria-label={profileLabel}>
+          {/* The spoken name starts with what is written on the button (WCAG 2.5.3), then says what it opens. */}
+          <summary aria-label={[profile.name, profile.subtitle].filter(Boolean).join(" ") + ", " + profileLabel.toLowerCase()}>
             <span>{profile.avatar ? <img src={profile.avatar} width="36" height="36" alt="" /> : profile.initials}</span>
             <div><b>{profile.name}</b><small>{profile.subtitle}</small></div>
             <ChevronDown size={14} aria-hidden="true" />

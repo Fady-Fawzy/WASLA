@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Select, dismissDialog } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, Facts, OpenLink, Select, dismissDialog, reportBlankFields, useReviewStepFocus } from "../../components/DashboardUI";
 import { addDays } from "../../services/api/mappers";
 import { AWARDED_OFFER_STATUSES } from "../../services/schema/offerStatus";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
@@ -58,6 +58,10 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
     }
   }
 
+  const formRef = useRef(null);
+  const reviewRef = useRef(null);
+  useReviewStepFocus(Boolean(pending), formRef, reviewRef);
+
   function handleReview(event) {
     event.preventDefault();
     setError("");
@@ -93,7 +97,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
       title={pending ? (editing ? "Save these changes?" : "Send this offer?") : editing ? `Edit offer ${editing.displayRef}` : "Submit offer"}
       close={pending ? () => { if (!submitting) setPending(null); } : close}
     >
-      <form className="ad-detail-body ws-portal-form" onSubmit={handleReview} hidden={Boolean(pending)}>
+      <form ref={formRef} className="ad-detail-body ws-portal-form" onSubmit={handleReview} hidden={Boolean(pending)}>
         <label>
           Company material request
           <Select
@@ -192,11 +196,14 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close }) {
           );
         })()}
         {error && <p className="cl-error" role="alert">{error}</p>}
-        <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>{editing ? "Review changes" : "Review offer"}</button>
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={submitting}>{editing ? "Review changes" : "Review offer"}</button>
+        </div>
       </form>
       {pending && (
         <div className="ad-detail-body">
-          <h3>{activeCmr.displayRef} · {activeCmr.warehouseName}</h3>
+          <h3 ref={reviewRef} tabIndex={-1} className="ws-review-intro">{activeCmr.displayRef} · {activeCmr.warehouseName}</h3>
           <dl className="sp-review-lines">
             {activeCmr.items.map(material => {
               const offer = pending.values.items.find(line => line.materialCode === material.materialCode);
@@ -308,7 +315,10 @@ function OrderStepDialog({ order, apply, close }) {
           </label>
           <p className="sp-readonly-note">WASLA Administration is told about this change and sees your notes in its messages.</p>
           {error && <p className="cl-error" role="alert">{error}</p>}
-          <button type="submit" className="ad-primary ws-portal-fit" disabled={busy}>{busy ? "Saving…" : step.label}</button>
+          <div className="ws-portal-actions-row">
+            <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+            <button type="submit" className="ad-primary" disabled={busy}>{busy ? "Saving…" : step.label}</button>
+          </div>
         </form>
       ) : (
         <div className="ad-detail-body"><p className="ad-empty">There is nothing left to do on this order.</p></div>
@@ -337,17 +347,24 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
-    const fields = new FormData(event.currentTarget);
-    const values = Object.fromEntries(fields);
-    if (Object.values(values).some((v) => typeof v === "string" && !v.trim())) {
-      setError("Complete all required fields before submitting.");
+    const blank = reportBlankFields(event.currentTarget, { optional: ["orderId"] });
+    if (blank) {
+      setError(blank);
       return;
+    }
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    delete values.orderId;
+    // Complaints have no order field, so the chosen order travels in the text the Super Admin reads.
+    // The subject names it when the supplier keeps the suggested start; otherwise the details do.
+    const order = kind === "complaintForm" ? orders.find((item) => item.id === Number(orderId)) : null;
+    if (order && !`${values.subject} ${values.body}`.includes(order.displayRef)) {
+      values.body = `About order ${order.displayRef} (${order.companyRequestRef}).\n\n${values.body}`.slice(0, 2000);
     }
     setSubmitting(true);
     try {
       await apply(
         { action: kind === "complaintForm" ? "complaint" : "message", values },
-        kind === "complaintForm" ? "Complaint recorded." : "Message recorded.",
+        kind === "complaintForm" ? "Complaint sent to the Super Admin." : "Message sent.",
       );
       close();
     } catch (problem) {
@@ -385,6 +402,7 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
               <label>
                 About an order (optional)
                 <Select
+                  name="orderId"
                   label="About an order"
                   value={orderId}
                   onChange={chooseOrder}
@@ -400,9 +418,12 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
           </>
         )}
         {error && <p className="cl-error" role="alert">{error}</p>}
-        <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
-          {submitting ? "Sending…" : "Submit"}
-        </button>
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={submitting}>
+            {submitting ? "Sending…" : kind === "complaintForm" ? "Send complaint" : "Send message"}
+          </button>
+        </div>
       </form>
     </Dialog>
   );

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import Conversation from "../../components/Conversation";
-import { Badge, DetailText, Dialog, DrawerSummary, DueDate, Facts, Select } from "../../components/DashboardUI";
+import { Badge, DetailText, Dialog, DrawerSummary, DueDate, Facts, Select, dismissDialog, reportBlankFields } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { workerPolicy } from "./workerState";
@@ -16,6 +16,11 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    const blank = reportBlankFields(event.currentTarget);
+    if (blank) {
+      setError(blank);
+      return;
+    }
     const fields = new FormData(event.currentTarget);
     const recipientId = Number(fields.get("recipientId"));
     const subject = String(fields.get("subject") ?? "").trim();
@@ -26,7 +31,7 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
     }
     setSubmitting(true);
     try {
-      await apply({ action: "message", values: { recipientId, subject, text } }, "Message recorded.");
+      await apply({ action: "message", values: { recipientId, subject, text } }, "Message sent.");
       close();
     } catch (problem) {
       setError(problem?.message || "Unable to send message.");
@@ -54,9 +59,12 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
         <label>Subject<input name="subject" defaultValue={subject} required maxLength={FIELD_LIMITS.Msubject} /></label>
         <label>Message<textarea name="text" required rows={4} maxLength={2000} /></label>
         {error && <p className="cl-error" role="alert">{error}</p>}
-        <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
-          {submitting ? "Sending…" : "Send message"}
-        </button>
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={submitting}>
+            {submitting ? "Sending…" : "Send message"}
+          </button>
+        </div>
       </form>
     </Dialog>
   );
@@ -69,6 +77,11 @@ function ComplaintForm({ apply, close }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    const blank = reportBlankFields(event.currentTarget);
+    if (blank) {
+      setError(blank);
+      return;
+    }
     const fields = new FormData(event.currentTarget);
     const subject = String(fields.get("subject") ?? "").trim();
     const body = String(fields.get("body") ?? "").trim();
@@ -78,7 +91,7 @@ function ComplaintForm({ apply, close }) {
     }
     setSubmitting(true);
     try {
-      await apply({ action: "complaint", values: { subject, body } }, "Complaint recorded.");
+      await apply({ action: "complaint", values: { subject, body } }, "Complaint sent to the Super Admin.");
       close();
     } catch (problem) {
       setError(problem?.message || "Unable to send the complaint.");
@@ -88,14 +101,17 @@ function ComplaintForm({ apply, close }) {
   }
 
   return (
-    <Dialog title="Report an issue to the Super Admin" close={close}>
+    <Dialog title="Send a complaint to the Super Admin" close={close}>
       <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit}>
         <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
-        <label>Details<textarea name="body" required rows={4} maxLength={2000} /></label>
+        <label>Complaint details<textarea name="body" required rows={4} maxLength={2000} /></label>
         {error && <p className="cl-error" role="alert">{error}</p>}
-        <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
-          {submitting ? "Sending…" : "Send complaint"}
-        </button>
+        <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={submitting}>
+            {submitting ? "Sending…" : "Send complaint"}
+          </button>
+        </div>
       </form>
     </Dialog>
   );

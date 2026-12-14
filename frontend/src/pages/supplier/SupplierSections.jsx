@@ -52,7 +52,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
               <Plus size={18} aria-hidden="true" /> Submit offer
             </button>
             <button type="button" className="ad-secondary" onClick={() => open("complaintForm")}>
-              Submit complaint
+              Send a complaint
             </button>
           </div>
         </div>
@@ -378,13 +378,13 @@ export function Complaints({ data, open }) {
       <header className="ws-portal-title">
         <div>
           <h1>Complaints</h1>
-          <p>Raise a problem with WASLA Administration and follow it until it’s resolved.</p>
+          <p>Send a complaint to the Super Admin and follow it until it’s resolved.</p>
         </div>
         <button type="button" className="ad-primary" onClick={() => open("complaintForm")}>
-          <Plus size={18} aria-hidden="true" /> Submit complaint
+          <Plus size={18} aria-hidden="true" /> Send a complaint
         </button>
       </header>
-      <Panel title="Submitted complaints" icon={MessageSquareWarning}>
+      <Panel title="Your complaints to the Super Admin" icon={MessageSquareWarning}>
         <DataTable
           headers={["Complaint", "Subject", "Submitted", "Status"]}
           rowKeys={data.complaints.map((c) => c.id)}
@@ -394,7 +394,7 @@ export function Complaints({ data, open }) {
             dateOf(c.sentDate),
             <Badge>{c.status}</Badge>,
           ])}
-          empty="You have not filed any complaints."
+          empty="You have not sent any complaints."
         />
       </Panel>
     </>

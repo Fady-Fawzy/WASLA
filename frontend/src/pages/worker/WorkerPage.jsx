@@ -82,6 +82,7 @@ function Navigation({ close, collapsed, toggle }) {
 function searchRows(data) {
   return [
     ...(data.assignedTask ? [["tasks", data.assignedTask.id, data.assignedTask.name, data.assignedTask.displayRef]] : []),
+    ...(data.complaints ?? []).map((record) => ["complaints", record.id, record.subject, record.displayRef]),
     ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
   ];
 }
@@ -251,7 +252,7 @@ function WorkerShellView({ reloadError, reloading, reload, account: sourceAccoun
       <div className="ws-portal-workspace">
         <DashboardHeader
           key={account.userId} workspace="Worker Portal" home="/worker" title={title}
-          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          getRows={() => searchRows(data)} searchSource={data} open={open} onNavigation={() => open("navigation")}
           messagesTo={pathFor("messages")} activityLabel="Task activity summary" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.availability ? "Available" : "Assigned task" }} profileLabel="Worker profile menu"
         >

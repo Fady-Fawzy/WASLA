@@ -1,7 +1,7 @@
 // This file renders schema-aligned Engineer detail drawers and submission forms.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Conversation from "../../components/Conversation";
-import { Badge, DataTable, DetailText, Dialog, DrawerSummary, DueDate, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, DrawerSummary, DueDate, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, dismissDialog, readFormSummary, reportBlankFields, useReviewStepFocus } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate } from "../../utils/dateFormat";
 import { day } from "../admin/demoData";
@@ -21,7 +21,7 @@ const formConfigs = {
   projectCompletionForm: { title: "Update official completion %", action: "updateProjectCompletion", submit: "Save completion %", success: "Official completion updated." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
   workerRequestForm: { title: "Request more workers", action: "requestWorkers", submit: "Review request", confirm: "Send this worker request to administration?", success: "Worker request sent to administration." },
-  complaintForm: { title: "Report an issue to the Super Admin", action: "complaint", submit: "Send complaint", success: "Complaint recorded." },
+  complaintForm: { title: "Send a complaint to the Super Admin", action: "complaint", submit: "Send complaint", success: "Complaint sent to the Super Admin." },
 };
 
 function RecordForm({ kind, prefill, record, data, apply, close }) {
@@ -29,6 +29,10 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const config = formConfigs[kind];
+  // Moving between the form and its review step hides the control that had focus; take focus along.
+  const formRef = useRef(null);
+  const reviewRef = useRef(null);
+  useReviewStepFocus(Boolean(pending), formRef, reviewRef);
   const activeProjects = data.assignedProjects.filter(engineerPolicy.isProjectActive);
   const activeProjectIds = new Set(activeProjects.map((p) => p.id));
   const activeStocks = data.stocks.filter((s) => activeProjectIds.has(s.projectId) && s.remainingQuantity > 0);
@@ -42,6 +46,14 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   const materials = data.materials ?? [];
   const [selectedProject, setSelectedProject] = useState(Number(prefill?.projectId ?? activeProjects[0]?.id ?? 0));
   const [pmrLines, setPmrLines] = useState([{ materialCode: materials[0]?.code ?? "", quantity: "1" }]);
+  const linesRef = useRef(null);
+  const refocusLines = useRef(false);
+  useEffect(() => {
+    if (!refocusLines.current) return;
+    refocusLines.current = false;
+    const list = linesRef.current;
+    (list?.querySelector(":scope > .ws-portal-fit") ?? list?.querySelector(".en-pmr-remove, .ws-select-trigger"))?.focus();
+  }, [pmrLines.length]);
   const [completionInput, setCompletionInput] = useState(() => String(record?.completionPercent ?? 0));
   const [summary, setSummary] = useState([]);
   // The deadline can't come before the start, and consumption can't exceed what is left on site.
@@ -71,6 +83,11 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
   function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    const blank = reportBlankFields(event.currentTarget);
+    if (blank) {
+      setError(blank);
+      return;
+    }
     const fields = new FormData(event.currentTarget);
     const values = Object.fromEntries(fields);
 
@@ -116,7 +133,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
       title={pending ? config.confirm : config.title}
       close={pending ? () => { if (!submitting) setPending(null); } : close}
     >
-      <form className="ad-detail-body ws-portal-form" onSubmit={handleSubmit} hidden={Boolean(pending)}>
+      <form ref={formRef} className="ad-detail-body ws-portal-form" onSubmit={handleSubmit} hidden={Boolean(pending)}>
         {kind === "taskForm" && (
           <>
             <label>
@@ -218,7 +235,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
               </label>
               <label>Needed by date<input name="neededByDate" type="date" required defaultValue={day(5)} min={day()} /></label>
             </div>
-            <div className="en-pmr-lines" data-summary-skip>
+            <div ref={linesRef} className="en-pmr-lines" data-summary-skip>
               <div className="en-pmr-lines-head">
                 <small>Material lines</small>
                 <small>{pmrLines.length} {pmrLines.length === 1 ? "item" : "items"}</small>
@@ -233,7 +250,12 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                         <button
                           type="button"
                           className="ad-secondary en-pmr-remove"
-                          onClick={() => setPmrLines((rows) => rows.filter((_, i) => i !== idx))}
+                          aria-label={"Remove line " + (idx + 1)}
+                          onClick={() => {
+                            // The button goes away with its line; focus moves on once the list has re-rendered.
+                            refocusLines.current = true;
+                            setPmrLines((rows) => rows.filter((_, i) => i !== idx));
+                          }}
                         >
                           Remove
                         </button>
@@ -258,7 +280,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
                       <label>
                         Quantity{selectedMat?.unitOfMeasure ? ` (${selectedMat.unitOfMeasure})` : ""}
                         <input
-                          aria-label={`Quantity line ${idx + 1}`}
+                          aria-label={`Quantity line ${idx + 1}${selectedMat?.unitOfMeasure ? ` (${selectedMat.unitOfMeasure})` : ""}`}
                           type="number"
                           inputMode="decimal"
                           min="0.001"
@@ -366,7 +388,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {kind === "complaintForm" && (
           <>
             <label>Subject<input name="subject" required maxLength={FIELD_LIMITS.COMsubject} /></label>
-            <label>Details<textarea name="body" rows={4} required maxLength={2000} /></label>
+            <label>Complaint details<textarea name="body" rows={4} required maxLength={2000} /></label>
           </>
         )}
 
@@ -394,6 +416,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {kind === "materialRequestForm" && materials.length === 0 && <p role="status">No materials are available in the catalog yet.</p>}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
+          <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
           <button type="submit" className="ad-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0) || (kind === "materialRequestForm" && materials.length === 0)}>
             {submitting ? "Saving…" : config.submit}
           </button>
@@ -401,7 +424,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
       </form>
       {pending && (
         <div className="ad-detail-body">
-          <p>Check these details before saving. Choose Go back to change anything.</p>
+          <p ref={reviewRef} tabIndex={-1} className="ws-review-intro">Check these details before saving. Choose Go back to change anything.</p>
           <ReviewSummary items={summary} />
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>

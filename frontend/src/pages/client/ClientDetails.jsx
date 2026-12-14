@@ -1,6 +1,6 @@
 // This file renders schema-aligned Client detail drawers and submission dialogs.
 import { useId, useRef, useState } from "react";
-import { Badge, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary } from "../../components/DashboardUI";
+import { Badge, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Facts, OpenLink, Progress, ReviewSummary, Select, TabButton, readFormSummary, reportBlankFields, useReviewStepFocus } from "../../components/DashboardUI";
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, formatDateTime, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
@@ -19,7 +19,7 @@ const nameOf = (choices, id, key = "title") => choices.find((item) => item.id ==
 const forms = {
   requestForm: { title: "Submit work request", action: "saveRequest", submit: "Review submission", confirm: "Confirm work request submission", confirmLabel: "Submit request", success: "Work request recorded." },
   paymentForm: { title: "Record payment", action: "payment", submit: "Review payment", confirm: "Confirm payment record", confirmLabel: "Record payment", success: "Payment recorded. WASLA Administration will verify it." },
-  complaintForm: { title: "Submit complaint", action: "complaint", submit: "Review complaint", confirm: "Confirm complaint submission", confirmLabel: "Submit complaint", success: "Complaint submitted." },
+  complaintForm: { title: "Send a complaint to the Super Admin", action: "complaint", submit: "Review complaint", confirm: "Check your complaint", confirmLabel: "Send complaint", success: "Complaint sent to the Super Admin." },
   newMessageForm: { title: "Send direct message", action: "message", submit: "Send message", success: "Direct message sent." },
   inspectionForm: { title: "Book site inspection", action: "bookInspection", submit: "Review booking", confirm: "Confirm inspection booking", confirmLabel: "Book inspection", success: "Inspection requested. WASLA Administration will assign an engineer and confirm the visit." },
   rescheduleForm: { title: "Reschedule site inspection", action: "rescheduleInspection", submit: "Save new time", success: "Inspection rescheduled." },
@@ -110,6 +110,10 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
   // Set once the save succeeded: the dialog's exit then closes the whole form. Without it the exit
   // runs the confirm step's close, which only steps back to the filled-in form, inviting a duplicate.
   const savedRef = useRef(false);
+  // Moving between the form and its review step hides the control that had focus; take focus along.
+  const formRef = useRef(null);
+  const reviewRef = useRef(null);
+  useReviewStepFocus(Boolean(pending) && !savedRef.current, formRef, reviewRef);
   const config = forms[kind];
   const editing = kind === "requestForm" && Boolean(record);
   const title = editing ? "Edit work request" : config.title;
@@ -137,13 +141,12 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
   function review(event) {
     event.preventDefault();
     setError("");
-    const fields = new FormData(event.currentTarget);
-    const values = Object.fromEntries(fields);
-    const optional = new Set(["validationLink"]);
-    if (Object.entries(values).some(([name, val]) => !optional.has(name) && typeof val === "string" && !val.trim())) {
-      setError("Complete all required fields before continuing.");
+    const blank = reportBlankFields(event.currentTarget, { optional: ["validationLink"] });
+    if (blank) {
+      setError(blank);
       return;
     }
+    const values = Object.fromEntries(new FormData(event.currentTarget));
     const command = { action: config.action, id: record?.id, values };
     setSummary(readFormSummary(event.currentTarget));
     if (config.confirm && !editing) setPending(command);
@@ -159,7 +162,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
         else if (!submitting) setPending(null);
       }}
     >
-      <form className="ad-detail-body cl-form" onSubmit={review} hidden={Boolean(pending)}>
+      <form ref={formRef} className="ad-detail-body cl-form" onSubmit={review} hidden={Boolean(pending)}>
         {kind === "requestForm" && (
           <>
             <label>Request title<input name="title" required maxLength={FIELD_LIMITS.WRtitle} defaultValue={record?.title ?? ""} /></label>
@@ -261,7 +264,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
       </form>
       {pending && (
         <div className="ad-detail-body">
-          <p>Check these details before submitting. Choose Go back to change anything.</p>
+          <p ref={reviewRef} tabIndex={-1} className="ws-review-intro">Check these details before submitting. Choose Go back to change anything.</p>
           <ReviewSummary items={summary} />
           <div className="cl-actions">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>

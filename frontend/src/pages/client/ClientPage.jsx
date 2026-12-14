@@ -311,7 +311,7 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
       <div className="cl-workspace">
         <DashboardHeader
           key={account.userId} workspace="Client Portal" home="/client" title={title}
-          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          getRows={() => searchRows(data)} searchSource={data} open={open} onNavigation={() => open("navigation")}
           messagesTo={pathFor("messages")} activityLabel="Workspace activity" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef ?? "Client" }} profileLabel="Client profile menu"
         >

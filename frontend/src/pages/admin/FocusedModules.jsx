@@ -5,14 +5,16 @@ import Conversation, { initialsOf } from "../../components/Conversation";
 import { formatDateTime } from "../../utils/dateFormat";
 import { filterModuleRows, procurementView } from "../../services/demoWorkspace";
 import { dateText, receivesComplaints, requestMaterialLines } from "./operations";
-import { Badge, CellLines, DataTable, DueDate, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { Badge, CellLines, DataTable, DueDate, EmptyRecords, OpenLink, Panel, Select } from "../../components/DashboardUI";
 import { ComplaintDialog, IssueMaterialRequestDialog } from "./AdminForms";
 export { default as SupplierOffers } from "./SupplierOffers";
 
 function useFilters(rows, fields) {
   const [{ query, status, sort }, setFilters] = useState({ query: "", status: "All statuses", sort: "Newest first" });
   const change = (key, value) => setFilters((current) => ({ ...current, [key === "q" ? "query" : key]: value }));
-  return { rows: filterModuleRows(rows, { query, status, sort, fields }), query, status, sort, change };
+  const filtered = Boolean(query.trim()) || status !== "All statuses";
+  const clear = () => setFilters((current) => ({ ...current, query: "", status: "All statuses" }));
+  return { rows: filterModuleRows(rows, { query, status, sort, fields }), query, status, sort, change, filtered, clear };
 }
 
 function Filters({ filters, rows, search, price = false }) {
@@ -87,21 +89,26 @@ export function CompanyRequests({ db, open, live = false, command }) {
  * complaints they sent and sends new ones.
  */
 export function Complaints({ db, open, profile, command }) {
-  if (!receivesComplaints(profile)) return <OwnComplaints db={db} open={open} command={command} />;
+  return receivesComplaints(profile)
+    ? <AllComplaints db={db} open={open} />
+    : <OwnComplaints db={db} open={open} command={command} />;
+}
+
+function AllComplaints({ db, open }) {
   const rows = db.records.filter((r) => r.kind === "complaint");
   const filters = useFilters(rows, ["id", "title", "who"]);
   return (
     <Panel title="Complaint management">
       <Filters filters={filters} rows={rows} search="Search complaints" />
       <DataTable
-        headers={["Complaint", "Submitted by", "Submitted date", "Status", "Last update"]}
+        headers={["Complaint", "Submitted by", "Submitted date", "Status"]}
         rows={filters.rows.map((r) => [
           <OpenLink onClick={() => open("record", r.id)}>{r.id} · {r.title}</OpenLink>,
           r.who,
           dateText(r.date),
           <Badge>{r.status}</Badge>,
-          r.updatedAt ? formatDateTime(r.updatedAt) : "No updates yet",
         ])}
+        empty={<EmptyRecords filtered={filters.filtered} onClear={filters.clear}>No complaints have been sent.</EmptyRecords>}
       />
       <p className="ad-note">Open a complaint to inspect supporting details and update its resolution status.</p>
     </Panel>
@@ -120,7 +127,7 @@ function OwnComplaints({ db, open, command }) {
   return (
     <>
       <Panel title="Your complaints to the Super Admin" extra={sendButton}>
-        <Filters filters={filters} rows={rows} search="Search your complaints" />
+        {rows.length > 0 && <Filters filters={filters} rows={rows} search="Search your complaints" />}
         <DataTable
           headers={["Complaint", "Submitted date", "Status"]}
           rows={filters.rows.map((r) => [
@@ -128,7 +135,7 @@ function OwnComplaints({ db, open, command }) {
             dateText(r.date),
             <Badge>{r.status}</Badge>,
           ])}
-          empty="You have not sent any complaints."
+          empty={<EmptyRecords filtered={filters.filtered} onClear={filters.clear}>You have not sent any complaints.</EmptyRecords>}
         />
         <p className="ad-note">Complaints go to the Super Admin, who reviews them and marks them resolved.</p>
       </Panel>

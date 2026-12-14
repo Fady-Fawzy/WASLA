@@ -101,6 +101,7 @@ function searchRows(data) {
     ...data.tasks.map((record) => ["tasks", record.id, record.name, record.displayRef]),
     ...data.inspections.map((record) => ["inspections", record.id, record.description, record.displayRef]),
     ...data.materialRequests.map((record) => ["materialRequests", record.id, deriveDisplayRef("PR", record.projectId), record.displayRef]),
+    ...(data.complaints ?? []).map((record) => ["complaints", record.id, record.subject, record.displayRef]),
     ...data.conversations.map((record) => ["conversations", record.id, record.title, record.contact]),
   ];
 }
@@ -337,7 +338,7 @@ function EngineerShellView({ reloadError, reloading, reload, account: sourceAcco
       <div className="ws-portal-workspace">
         <DashboardHeader
           key={account.userId} workspace="Engineer Portal" home="/engineer" title={title}
-          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          getRows={() => searchRows(data)} searchSource={data} open={open} onNavigation={() => open("navigation")}
           messagesTo={pathFor("messages")} activityLabel="Field activity summary" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.specialization + " engineer" }} profileLabel="Engineer profile menu"
         >

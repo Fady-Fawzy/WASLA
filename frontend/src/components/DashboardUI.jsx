@@ -251,6 +251,11 @@ export function Select({
 
   function choose(nextValue) {
     if (!isControlled) setInternalValue(nextValue);
+    // A choice clears the "fill this in" mark reportBlankFields put on an empty required Select.
+    if (triggerRef.current?.hasAttribute("data-blank-field")) {
+      triggerRef.current.removeAttribute("data-blank-field");
+      if (ariaInvalid === undefined) triggerRef.current.removeAttribute("aria-invalid");
+    }
     closeMenu(true);
     onChange?.(nextValue);
   }
@@ -581,6 +586,76 @@ export function readFormSummary(form) {
   return pairs;
 }
 
+/** A field's visible name: the text written directly in its <label>, without notes like "(optional)". */
+function fieldLabelText(field) {
+  const label = field.closest("label") ?? field.labels?.[0];
+  if (!label) return field.dataset?.label || field.getAttribute("aria-label") || field.name;
+  const text = [...label.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent)
+    .join("")
+    .trim()
+    .replace(/\s*\([^)]*\)\s*$/, "");
+  return text || field.dataset?.label || field.name;
+}
+
+/**
+ * Required fields left empty or holding only spaces, which the browser lets through: a whitespace-only
+ * entry passes `required`, and a `Select` submits through a hidden input the browser never checks.
+ * Marks each one invalid, moves focus to the first and returns the message that names them
+ * ("Fill in Subject and Project."), or "" when nothing is missing.
+ */
+export function reportBlankFields(form, { optional = [] } = {}) {
+  const skip = new Set(optional);
+  for (const marked of form.querySelectorAll("[data-blank-field]")) {
+    marked.removeAttribute("aria-invalid");
+    marked.removeAttribute("data-blank-field");
+  }
+  const blank = [];
+  for (const field of form.elements) {
+    if (!field.name || field.disabled || skip.has(field.name)) continue;
+    const selectInput = field.type === "hidden" && field.dataset.required === "true";
+    const required = selectInput || (field.required && ["INPUT", "TEXTAREA"].includes(field.tagName) && field.type !== "hidden");
+    if (!required || field.type === "checkbox" || field.type === "radio" || field.type === "file") continue;
+    if (String(field.value ?? "").trim()) continue;
+    const target = selectInput ? field.parentElement?.querySelector(".ws-select-trigger") : field;
+    if (!target) continue;
+    blank.push({ target, label: fieldLabelText(selectInput ? target : field) });
+  }
+  if (!blank.length) return "";
+  for (const { target } of blank) {
+    target.setAttribute("aria-invalid", "true");
+    target.setAttribute("data-blank-field", "");
+    const clear = () => {
+      target.removeAttribute("aria-invalid");
+      target.removeAttribute("data-blank-field");
+    };
+    target.addEventListener("input", clear, { once: true });
+  }
+  blank[0].target.focus();
+  nudgeInvalidField(blank[0].target);
+  const names = [...new Set(blank.map((item) => item.label))];
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Fill in ${list}.`;
+}
+
+/**
+ * A form with a review step hides the button that had focus each time it switches, which drops focus
+ * to the page. Going to review moves focus to `reviewRef` (give it tabIndex={-1}); coming back moves it
+ * to the form's submit button, unless something visible already took it (an "Edit this line" link).
+ */
+export function useReviewStepFocus(reviewing, formRef, reviewRef) {
+  const was = useRef(reviewing);
+  useEffect(() => {
+    if (reviewing === was.current) return;
+    was.current = reviewing;
+    const active = document.activeElement;
+    const kept = active && active !== document.body && active.isConnected && isShown(active);
+    if (reviewing) reviewRef.current?.focus();
+    else if (!kept) formRef.current?.querySelector("button[type=submit]")?.focus();
+  }, [reviewing, formRef, reviewRef]);
+}
+
 /** An empty list says why it is empty; when a search or filter emptied it, it offers the way back. */
 export function EmptyRecords({ filtered, onClear, children }) {
   if (!filtered) return children;
@@ -600,7 +675,7 @@ export function ReviewSummary({ items }) {
       {items.map(([label, value], i) => (
         <div key={label + i} className="ad-fact-text">
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd dir="auto">{value}</dd>
         </div>
       ))}
     </dl>
@@ -611,7 +686,7 @@ export function ReviewSummary({ items }) {
 // corner and the action becomes the card's button; dates never break across lines.
 function cellRole(header, value) {
   if (/status|decision/i.test(header) && isValidElement(value) && value.type === Badge) return "status";
-  if (/^(actions?|next step|compare)$/i.test(header)) return "action";
+  if (/^(([a-z]+ )?actions?|next step|compare)$/i.test(header)) return "action";
   if (/date|issued|closing|submitted|deadline|due|valid until|scheduled|needed by/i.test(header)) return "date";
   if (/^(summary|notes?|description|scope|materials?.*)$/i.test(header) || (isValidElement(value) && value.type === CellLines)) return "text";
   return undefined;
@@ -755,7 +830,7 @@ export function DetailText({ title, children, className = "" }) {
   return (
     <section className="ws-detail-section" aria-labelledby={headingId}>
       <h3 id={headingId}>{title}</h3>
-      <p className={"ws-detail-copy " + className}>{displayValue(children)}</p>
+      <p className={"ws-detail-copy " + className} dir="auto">{displayValue(children)}</p>
     </section>
   );
 }

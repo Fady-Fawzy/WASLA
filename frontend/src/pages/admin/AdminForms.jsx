@@ -5,7 +5,7 @@
 // resolves once the server has saved the record and rejects with the reason it didn't.
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
-import { Dialog, Select, dismissDialog } from "../../components/DashboardUI";
+import { Dialog, Select, dismissDialog, reportBlankFields } from "../../components/DashboardUI";
 import { day } from "./demoData";
 import { isAwardedOffer } from "../../services/schema/offerStatus";
 import { formatDateTime, localIsoDate } from "../../utils/dateFormat";
@@ -887,11 +887,12 @@ export function ComplaintDialog({ command, close }) {
 
   function handleSubmit(event) {
     event.preventDefault();
+    const blank = reportBlankFields(event.currentTarget);
     const values = Object.fromEntries(new FormData(event.currentTarget));
     const subject = String(values.subject ?? "").trim();
     const body = String(values.body ?? "").trim();
     run(async () => {
-      if (!subject || !body) throw new Error("Enter a subject and the details of the complaint.");
+      if (blank) throw new Error(blank);
       await command({ action: "fileComplaint", subject, body, previewNotice: "Complaint sent to the Super Admin." });
     });
   }
@@ -904,7 +905,7 @@ export function ComplaintDialog({ command, close }) {
           <input name="subject" required maxLength={255} autoComplete="off" />
         </label>
         <label>
-          Details
+          Complaint details
           <textarea name="body" rows={5} required maxLength={2000} />
         </label>
         {error && <p className="cl-error" role="alert">{error}</p>}

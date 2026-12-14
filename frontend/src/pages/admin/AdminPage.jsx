@@ -400,6 +400,8 @@ function AdminWorkspace({ auth, live }) {
     Boolean(legacyNotice) ||
     (!isUnknownPage && groups.some(([g, , labels]) => labels.includes(current) && can(profile, g)));
   const records = useMemo(() => db.records.filter((r) => canSeeRecord(profile, r)), [db.records, profile]);
+  // The header search rebuilds its index when any of these change, so a new record shows while a query stays typed.
+  const searchSource = useMemo(() => [db, records, profile], [db, records, profile]);
 
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1));
@@ -503,7 +505,7 @@ function AdminWorkspace({ auth, live }) {
       <div className="ad-workspace">
         <DashboardHeader
           key={profileKey} workspace="Admin" home="/admin" title={current}
-          getRows={() => adminSearchRows(db, records, profile)} open={open} searchLimit={8}
+          getRows={() => adminSearchRows(db, records, profile)} searchSource={searchSource} open={open} searchLimit={8}
           onNavigation={() => setMobile(true)} messagesTo={can(profile, "Communication") ? adminPath("Messages") : undefined}
           activityLabel="Open review inbox" onActivity={() => open("inbox", "reviews")} hasActivity={records.some(pending)}
           profile={{ ...model.account, subtitle: profile.role }} profileLabel="Profile menu" profileRef={profileMenu}

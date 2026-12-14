@@ -598,7 +598,7 @@ export function Messages({ data, open, apply }) {
         </div>
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" onClick={() => open("complaintForm")}>
-            <MessageSquareWarning size={18} aria-hidden="true" /> Report an issue
+            <MessageSquareWarning size={18} aria-hidden="true" /> Send a complaint
           </button>
           {data.recipients.length > 0 && (
             <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
@@ -637,7 +637,7 @@ export function Messages({ data, open, apply }) {
             dateOf(c.sentDate),
             <Badge>{c.status}</Badge>,
           ])}
-          empty="You have not filed any complaints."
+          empty="You have not sent any complaints."
         />
       </Panel>
     </>

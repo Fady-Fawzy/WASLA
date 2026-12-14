@@ -300,7 +300,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
       <div className="ws-portal-workspace">
         <DashboardHeader
           key={account.userId} workspace="Supplier Portal" home="/supplier" title={title}
-          getRows={() => searchRows(data)} open={open} onNavigation={() => open("navigation")}
+          getRows={() => searchRows(data)} searchSource={data} open={open} onNavigation={() => open("navigation")}
           messagesTo={pathFor("messages")} activityLabel="Procurement activity summary" onActivity={() => open("activity")} hasActivity={data.activityItems.length > 0}
           profile={{ avatar: account.avatar, initials: account.initials, name: account.name, subtitle: account.displayRef }} profileLabel="Supplier profile menu"
         >
