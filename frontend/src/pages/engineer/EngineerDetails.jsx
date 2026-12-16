@@ -9,6 +9,16 @@ import { money } from "../admin/operations";
 import { engineerPolicy, pmrPriorities, taskStatuses } from "./engineerState";
 import { requestLineStatus } from "./requestLineStatus";
 import { deriveDisplayRef } from "../../services/api/mappers.js";
+import { StaffPicker } from "../../components/StaffPicker";
+
+// The engineer portal's engineer and worker records, in the staff picker's shapes.
+const portalEngineer = (e) => ({ id: e.userId, name: e.name, specialization: e.specialization, years: e.yearsOfExp });
+const portalWorker = (w) => ({
+  id: w.userId,
+  name: w.name,
+  skills: w.skills,
+  status: w.taskId != null ? "Assigned" : w.availability ? "Available" : "Unavailable",
+});
 
 const dateOf = (value) => formatDate(value);
 const materialMeta = (materials, code) => (materials ?? []).find((m) => m.code === code);
@@ -148,32 +158,23 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
               />
             </label>
             <label>Task title<input name="name" required maxLength={FIELD_LIMITS.PTname} /></label>
-            <div className="ws-portal-form-grid">
-              <label>
-                Task supervisor
-                <Select
-                  name="supervisorEngId"
-                  label="Task supervisor"
-                  required
-                  defaultValue={data.engineer.userId}
-                  options={(data.engineers ?? []).map((eng) => ({
-                    value: eng.userId,
-                    label: `${eng.name} · ${eng.specialization}`,
-                  }))}
-                />
-              </label>
-              <label>
-                Initial worker (optional · available only)
-                <Select
-                  name="workerUserId"
-                  label="Initial worker (optional · available only)"
-                  defaultValue=""
-                  options={[
-                    { value: "", label: "Leave unassigned" },
-                    ...availableWorkers.map((w) => ({ value: w.userId, label: `${w.name} · ${w.skills}` })),
-                  ]}
-                />
-              </label>
+            <div className="ws-portal-form-grid en-staff-grid">
+              <StaffPicker
+                kind="engineer"
+                name="supervisorEngId"
+                label="Task supervisor"
+                required
+                defaultValue={data.engineer.userId}
+                people={(data.engineers ?? []).map(portalEngineer)}
+              />
+              <StaffPicker
+                kind="worker"
+                name="workerUserId"
+                label="Initial worker (optional · available only)"
+                defaultValue=""
+                pinned={[{ value: "", label: "Leave unassigned" }]}
+                people={availableWorkers.map(portalWorker)}
+              />
             </div>
             <div className="ws-portal-form-grid">
               <label>Start date<input name="startDate" type="date" required defaultValue={day()} onChange={(e) => setStartDate(e.target.value)} /></label>
@@ -689,19 +690,7 @@ function TaskDetail({ task, account, data, apply, open, setFeedback, setError })
                     }
                   }}
                 >
-                  <label className="en-worker-select-label">
-                    Available worker
-                    <Select
-                      name="workerUserId"
-                      label="Select available worker to assign"
-                      required
-                      defaultValue={availableWorkers[0].userId}
-                      options={availableWorkers.map((w) => ({
-                        value: w.userId,
-                        label: `${w.name} · ${w.skills}`,
-                      }))}
-                    />
-                  </label>
+                  <StaffPicker kind="worker" name="workerUserId" label="Available worker" required people={availableWorkers.map(portalWorker)} />
                   <button type="submit" className="ad-primary" disabled={Boolean(busyAction)}>
                     {busyAction === "assign" ? "Assigning…" : "Assign worker"}
                   </button>
@@ -813,6 +802,7 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                     Reference: record.displayRef,
                     Project: record.projectName ?? (record.projectId == null ? "No project yet" : deriveDisplayRef("PR", record.projectId)),
                     Location: record.location,
+                    "Inspecting engineer": record.conductorName ?? record.condEngineerName ?? "—",
                     "Scheduled date": dateOf(record.date),
                     "Assigned on": dateOf(record.assignmentDate),
                     "Estimated cost": money(record.estimatedCost),
@@ -822,12 +812,19 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                 {data.assignedProjects.some(project => project.id === record.projectId) &&
                   <OpenLink onClick={() => open("projects", record.projectId)}>Open project and site details</OpenLink>}
                 {record.notes && <DetailText title="Technical notes">{record.notes}</DetailText>}
-                {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId)) && (
+                {/* The inspecting engineer often does not lead the project, so look it up among every project they can see. */}
+                {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId) ?? data.taskContextProjects?.[record.projectId]) && (
                   <div className="ws-portal-actions-row">
                     <button type="button" className="ad-primary" onClick={() => open("inspectionReportForm", record.id)}>
                       Complete inspection
                     </button>
                   </div>
+                )}
+                {/* A project leader sees inspections on their project, but only the inspecting engineer completes one. */}
+                {record.condEngineerId !== account.userId && ["Scheduled", "In progress"].includes(record.status) && (
+                  <p className="ad-note">
+                    Only {record.conductorName ?? record.condEngineerName ?? "the inspecting engineer"}, the inspecting engineer, can complete this inspection.
+                  </p>
                 )}
               </>
             )}

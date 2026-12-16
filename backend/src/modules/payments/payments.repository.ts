@@ -27,8 +27,8 @@ export interface PaymentListFilter extends PageFilter {
 }
 
 /**
- * PaymentDto (SUP-004). `projectId` comes from the PaymentProject row (optional for a supplier
- * payment, always there for a client payment). `adminId` is described on PAYMENT_KINDS and
+ * PaymentDto (SUP-004). `projectId` comes from the PaymentProject row: always there for a client
+ * payment, null for a supplier payment. `adminId` is described on PAYMENT_KINDS and
  * `adminName` is that administrator's name, so a supplier can see who recorded a payment.
  */
 function toPaymentDto(row: typeof payment.$inferSelect, projectId: number | null, adminName: string | null = null) {
@@ -146,10 +146,9 @@ async function insertPayment(tx: Tx, fields: PaymentFields, supplierOfferId: num
 export interface NewSupplierPayment extends PaymentFields {
   adminId: number;
   supplierOfferId: number;
-  projectId: number | null;
 }
 
-/** ADM-014: an Administrator records a Pending payment for an awarded supplier offer (project link optional). */
+/** ADM-014: an Administrator records a Pending payment for an awarded supplier offer. It is never linked to a project. */
 export async function createSupplierPayment(db: Database, input: NewSupplierPayment) {
   return db.transaction(async (tx) => {
     const [offer] = await tx.select({ status: supplierOffer.SOstatus }).from(supplierOffer).where(eq(supplierOffer.SO_ID, input.supplierOfferId)).for("share");
@@ -157,11 +156,7 @@ export async function createSupplierPayment(db: Database, input: NewSupplierPaym
     if (!(AWARDED_OFFER_STATUSES as readonly string[]).includes(offer.status)) {
       throw new ConflictError(`Payments are recorded for awarded offers (${AWARDED_OFFER_STATUSES.join(", ")}) only; this one is ${offer.status}.`, "OFFER_NOT_ACCEPTED");
     }
-    if (input.projectId != null) {
-      const [found] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).for("share");
-      if (!found) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
-    }
-    return insertPayment(tx, input, input.supplierOfferId, input.adminId, input.projectId);
+    return insertPayment(tx, input, input.supplierOfferId, input.adminId, null);
   });
 }
 

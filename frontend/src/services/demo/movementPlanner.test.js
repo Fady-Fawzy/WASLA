@@ -41,8 +41,8 @@ test("the higher priority request gets the limited stock and the other shows a s
     atp: [{ warehouseId: 1, code: "ST", atp: T(10) }],
   });
   assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity, s.priority]), [
-    ["WP:w1:p2:pmr2", 8, "Urgent"],
-    ["WP:w1:p1:pmr1", 2, "Normal"],
+    ["RQ:pmr2", 8, "Urgent"],
+    ["RQ:pmr1", 2, "Normal"],
   ]);
   assert.deepEqual(result.shortages, [{ pmrId: 1, projectId: 1, code: "ST", quantity: T(6) }]);
 });
@@ -55,7 +55,7 @@ test("a single warehouse that covers the whole line wins over the lowest id; tie
   ];
   assert.deepEqual(pickWarehouses(T(8), atp), { picks: [{ warehouseId: 2, quantity: T(8) }], shortage: 0 });
   const result = plan({ demand: [demandLine(1, { open: T(8) })], atp });
-  assert.deepEqual(result.suggestions.map((s) => s.key), ["WP:w2:p1:pmr1"]);
+  assert.deepEqual(result.suggestions.map((s) => [s.key, s.warehouseId]), [["RQ:pmr1", 2]]);
 });
 
 test("a line no single warehouse covers is split from the highest ATP down", () => {
@@ -72,7 +72,10 @@ test("a line no single warehouse covers is split from the highest ATP down", () 
     shortage: T(10),
   });
   const result = plan({ demand: [demandLine(7, { open: T(25) })], atp: atp.map((a) => ({ ...a })) });
-  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [["WP:w1:p1:pmr7", 20], ["WP:w2:p1:pmr7", 5]]);
+  // One suggestion for the request, two warehouse sources, the total on top.
+  assert.deepEqual(result.suggestions.map((s) => [s.key, s.type, s.lines[0].quantity, s.sources.map((x) => [x.warehouseId, x.lines[0].quantity])]), [
+    ["RQ:pmr7", "Combined to Project", 25, [[1, 20], [2, 5]]],
+  ]);
   assert.deepEqual(result.shortages, []);
 });
 
@@ -83,21 +86,44 @@ test("closed-project surplus serves demand before any warehouse, largest surplus
     { projectId: 7, code: "ST", surplus: T(3) },
   ];
   // All three closed projects are drained before the warehouse is touched, and the warehouse only covers the rest.
+  const sourcesOf = (result) => result.suggestions.map((s) => [s.key, s.sources.map((x) => [x.sourceProjectId ?? `w${x.warehouseId}`, x.lines[0].quantity])]);
   const result = plan({ demand: [demandLine(1, { open: T(12) })], atp: [{ warehouseId: 1, code: "ST", atp: T(100) }], surplus });
-  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [
-    ["PP:p7:p1", 3],
-    ["PP:p8:p1", 4],
-    ["PP:p9:p1", 4],
-    ["WP:w1:p1:pmr1", 1],
-  ]);
-  // Equal surplus goes to the lower project id first: with a need of 5, p8 gives 4 and p9 gives 1; p7 and the rest return.
+  assert.deepEqual(sourcesOf(result), [["RQ:pmr1", [[7, 3], [8, 4], [9, 4], ["w1", 1]]]]);
+  // Equal surplus goes to the lower project id first: with a need of 5, p8 gives 4 and p9 gives 1. The request could have used all the surplus, so nothing returns.
   const small = plan({ demand: [demandLine(1, { open: T(5) })], atp: [{ warehouseId: 1, code: "ST", atp: T(100) }], surplus });
-  assert.deepEqual(small.suggestions.map((s) => [s.key, s.lines[0].quantity]), [
-    ["PP:p8:p1", 4],
-    ["PP:p9:p1", 1],
-    ["PW:p7:w1", 3],
-    ["PW:p9:w1", 3],
+  assert.deepEqual(sourcesOf(small), [["RQ:pmr1", [[8, 4], [9, 1]]]]);
+});
+
+test("one surplus bag is offered to both requests; the bigger one adds the warehouse", () => {
+  const result = plan({
+    demand: [demandLine(3, { projectId: 2, code: "CM", open: T(3) }), demandLine(4, { projectId: 3, code: "CM", open: T(1) })],
+    atp: [{ warehouseId: 1, code: "CM", atp: T(50) }],
+    surplus: [{ projectId: 1, code: "CM", surplus: T(1) }],
+  });
+  const view = result.suggestions.map((s) => [s.key, s.type, s.lines[0].quantity, s.sources.map((x) => [x.type, x.sourceProjectId, x.warehouseId, x.lines[0].quantity])]);
+  assert.deepEqual(view, [
+    ["RQ:pmr3", "Combined to Project", 3, [["Project to Project", 1, null, 1], ["Warehouse to Project", null, 1, 2]]],
+    ["RQ:pmr4", "Project to Project", 1, [["Project to Project", 1, null, 1]]],
   ]);
+  assert.equal(result.suggestions[0].warehouseId, null);
+  // Once the bag is committed, the other request is served by the warehouse alone.
+  const after = plan({ demand: [demandLine(4, { projectId: 3, code: "CM", open: T(1) })], atp: [{ warehouseId: 1, code: "CM", atp: T(49) }], surplus: [] });
+  assert.deepEqual(after.suggestions.map((s) => [s.key, s.type, s.warehouseId]), [["RQ:pmr4", "Warehouse to Project", 1]]);
+});
+
+test("only the surplus no open request could use returns to a warehouse", () => {
+  const result = plan({ demand: [demandLine(1, { projectId: 10, open: T(2) })], surplus: [{ projectId: 3, code: "ST", surplus: T(5) }] });
+  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [["RQ:pmr1", 2], ["PW:p3:w1", 3]]);
+});
+
+test("a rejected Project to Project for one destination still lets another receive the surplus", () => {
+  const result = plan({
+    demand: [demandLine(1, { projectId: 10, open: T(2) }), demandLine(2, { projectId: 11, open: T(2) })],
+    surplus: [{ projectId: 3, code: "ST", surplus: T(5) }],
+    rejected: { wp: [], pp: [{ sourceProjectId: 3, projectId: 10, code: "ST" }], pw: [] },
+  });
+  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [["RQ:pmr2", 2], ["PW:p3:w1", 3]]);
+  assert.deepEqual(result.shortages, [{ pmrId: 1, projectId: 10, code: "ST", quantity: T(2) }]);
 });
 
 test("surplus leftovers go to the warehouse that last supplied the code, else the lowest warehouse id", () => {
@@ -122,7 +148,8 @@ test("rejected decisions: PP, WP (with the request date rule) and PW", () => {
     surplus: [{ projectId: 8, code: "ST", surplus: T(9) }, { projectId: 9, code: "ST", surplus: T(3) }],
     rejected: { wp: [], pp: [{ sourceProjectId: 8, projectId: 1, code: "ST" }], pw: [] },
   });
-  assert.deepEqual(pp.suggestions.map((s) => s.key).sort(), ["PP:p9:p1", "PW:p8:w1", "WP:w1:p1:pmr1"].sort());
+  assert.deepEqual(pp.suggestions.map((s) => s.key).sort(), ["PW:p8:w1", "RQ:pmr1"]);
+  assert.deepEqual(pp.suggestions.find((s) => s.key === "RQ:pmr1").sources.map((x) => [x.sourceProjectId, x.warehouseId, x.lines[0].quantity]), [[9, null, 3], [null, 1, 7]]);
 
   // A WP rejection dated on or after the request's date hides that warehouse; an earlier one does not.
   const wpAfter = plan({
@@ -130,13 +157,13 @@ test("rejected decisions: PP, WP (with the request date rule) and PW", () => {
     atp: [{ warehouseId: 1, code: "ST", atp: T(50) }, { warehouseId: 2, code: "ST", atp: T(10) }],
     rejected: { wp: [{ warehouseId: 1, projectId: 1, code: "ST", date: "2026-02-01T09:00:00Z" }], pp: [], pw: [] },
   });
-  assert.deepEqual(wpAfter.suggestions.map((s) => s.key), ["WP:w2:p1:pmr1"]);
+  assert.deepEqual(wpAfter.suggestions.map((s) => [s.key, s.warehouseId]), [["RQ:pmr1", 2]]);
   const wpBefore = plan({
     demand: [demandLine(1, { open: T(5), requestedOn: "2026-02-01" })],
     atp: [{ warehouseId: 1, code: "ST", atp: T(50) }, { warehouseId: 2, code: "ST", atp: T(10) }],
     rejected: { wp: [{ warehouseId: 1, projectId: 1, code: "ST", date: "2026-01-31" }], pp: [], pw: [] },
   });
-  assert.deepEqual(wpBefore.suggestions.map((s) => s.key), ["WP:w1:p1:pmr1"]);
+  assert.deepEqual(wpBefore.suggestions.map((s) => [s.key, s.warehouseId]), [["RQ:pmr1", 1]]);
   // Only that warehouse, so the line becomes a shortage.
   const onlyWarehouse = plan({
     demand: [demandLine(1, { open: T(5) })],
@@ -164,25 +191,29 @@ test("grouping: keys, summed lines, sorted lines, reasons and suggestion order",
     warehouseIds: [1],
   });
   const keys = result.suggestions.map((s) => s.key);
-  // PP:p5:p4 serves the Urgent request (5 of ST from p5), PP:p6:p3 serves the High and Low ones.
-  assert.deepEqual(keys, ["PP:p5:p4", "PP:p6:p3", "PW:p5:w1", "PW:p6:w1"]);
-  const [p5, p6, pw] = result.suggestions;
-  assert.deepEqual(result.suggestions[3].lines, [{ materialCode: "CM", quantity: 2 }]);
-  assert.equal(p5.priority, "Urgent");
-  assert.deepEqual(p5.reason, { kind: "closing", projectId: 5, pmrIds: [20] });
-  assert.equal(p6.priority, "High");
-  assert.deepEqual(p6.reason, { kind: "closing", projectId: 6, pmrIds: [12, 14] });
-  assert.deepEqual(p6.lines, [{ materialCode: "AA", quantity: 1 }, { materialCode: "CM", quantity: 5 }]);
+  // One suggestion per request, by priority; the surplus nobody took returns to a warehouse.
+  assert.deepEqual(keys, ["RQ:pmr20", "RQ:pmr12", "RQ:pmr14", "PW:p5:w1", "PW:p6:w1"]);
+  const [urgent, high, low, pw, pw6] = result.suggestions;
+  assert.equal(urgent.priority, "Urgent");
+  assert.deepEqual(urgent.reason, { kind: "request", pmrIds: [20] });
+  assert.equal(urgent.sourceProjectId, 5);
+  assert.equal(high.priority, "High");
+  assert.deepEqual(high.reason, { kind: "request", pmrIds: [12] });
+  assert.deepEqual(high.lines, [{ materialCode: "AA", quantity: 1 }, { materialCode: "CM", quantity: 2 }]);
+  assert.deepEqual(high.sources, [{ type: "Project to Project", sourceProjectId: 6, warehouseId: null, lines: [{ materialCode: "AA", quantity: 1 }, { materialCode: "CM", quantity: 2 }] }]);
+  assert.equal(low.priority, "Low");
+  assert.deepEqual(low.lines, [{ materialCode: "CM", quantity: 3 }]);
+  assert.deepEqual(high.destinationProjectId, 3);
   assert.equal(pw.priority, null);
   assert.deepEqual(pw.lines, [{ materialCode: "ST", quantity: 4 }]);
   assert.equal(pw.sourceProjectId, 5);
   assert.equal(pw.destinationProjectId, null);
   assert.equal(pw.warehouseId, 1);
-  assert.equal(p6.warehouseId, null);
-  assert.deepEqual(p6.destinationProjectId, 3);
+  assert.deepEqual(pw.sources, [{ type: "Project to Warehouse", sourceProjectId: 5, warehouseId: 1, lines: [{ materialCode: "ST", quantity: 4 }] }]);
+  assert.deepEqual(pw6.lines, [{ materialCode: "CM", quantity: 2 }]);
   // Equal priority sorts by key.
   const tie = plan({ demand: [demandLine(2, { projectId: 2 }), demandLine(1, { projectId: 1, code: "CM" })], atp: [{ warehouseId: 1, code: "ST", atp: T(10) }, { warehouseId: 1, code: "CM", atp: T(10) }] });
-  assert.deepEqual(tie.suggestions.map((s) => s.key), ["WP:w1:p1:pmr1", "WP:w1:p2:pmr2"]);
+  assert.deepEqual(tie.suggestions.map((s) => s.key), ["RQ:pmr1", "RQ:pmr2"]);
 });
 
 test("quantities are exact to the thousandth", () => {
@@ -234,7 +265,7 @@ test("committed transfers reduce ATP and closed-project surplus", () => {
     }),
   );
   // ATP = 12 - 4 = 8; the request needs 10, so 2 is short. Surplus = 15 - 10 = 5 returns to the warehouse.
-  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [["WP:w1:p1:pmr1", 8], ["PW:p8:w1", 5]]);
+  assert.deepEqual(result.suggestions.map((s) => [s.key, s.lines[0].quantity]), [["RQ:pmr1", 8], ["PW:p8:w1", 5]]);
   assert.deepEqual(result.shortages, [{ pmrId: 1, projectId: 1, materialCode: "ST", quantity: 2 }]);
   assert.equal(result.coverage.get("1|ST").shortage, 2);
 });
@@ -310,11 +341,17 @@ test("refresh moves Pending to Approved when covered and to Fulfilled when deliv
   assert.deepEqual(refreshRequestStatuses(snapshot(partial)), []);
 });
 
-test("findSuggestion reports a missing key (404) and changed lines (409)", () => {
-  const state = { suggestions: [{ key: "WP:w1:p1:pmr1", lines: [{ materialCode: "ST", quantity: 2.5 }] }] };
-  assert.equal(findSuggestion(state, "WP:w1:p1:pmr1", [{ materialCode: "ST", quantity: 2.5 }]).key, "WP:w1:p1:pmr1");
-  assert.throws(() => findSuggestion(state, "PP:p1:p2", []), (e) => e instanceof MovementError && e.status === 404 && e.code === "SUGGESTION_NOT_FOUND");
-  assert.throws(() => findSuggestion(state, "WP:w1:p1:pmr1", [{ materialCode: "ST", quantity: 2.501 }]), (e) => e.status === 409 && e.code === "SUGGESTION_CHANGED");
-  assert.throws(() => findSuggestion(state, "WP:w1:p1:pmr1", [{ materialCode: "CM", quantity: 2.5 }]), (e) => e.code === "SUGGESTION_CHANGED");
-  assert.throws(() => findSuggestion(state, "WP:w1:p1:pmr1", []), (e) => e.code === "SUGGESTION_CHANGED");
+test("findSuggestion reports a missing key (404), changed lines or changed sources (409)", () => {
+  const line = { materialCode: "ST", quantity: 2.5 };
+  const sources = [{ type: "Warehouse to Project", sourceProjectId: null, warehouseId: 1, lines: [line] }];
+  const state = { suggestions: [{ key: "RQ:pmr1", lines: [line], sources }] };
+  const seenSources = [{ sourceProjectId: null, warehouseId: 1, lines: [line] }];
+  assert.equal(findSuggestion(state, "RQ:pmr1", [line], seenSources).key, "RQ:pmr1");
+  assert.throws(() => findSuggestion(state, "PW:p1:w2", [], []), (e) => e instanceof MovementError && e.status === 404 && e.code === "SUGGESTION_NOT_FOUND");
+  assert.throws(() => findSuggestion(state, "RQ:pmr1", [{ materialCode: "ST", quantity: 2.501 }], seenSources), (e) => e.status === 409 && e.code === "SUGGESTION_CHANGED");
+  assert.throws(() => findSuggestion(state, "RQ:pmr1", [{ materialCode: "CM", quantity: 2.5 }], seenSources), (e) => e.code === "SUGGESTION_CHANGED");
+  assert.throws(() => findSuggestion(state, "RQ:pmr1", [], seenSources), (e) => e.code === "SUGGESTION_CHANGED");
+  // The same total from a different warehouse is a different movement.
+  assert.throws(() => findSuggestion(state, "RQ:pmr1", [line], [{ sourceProjectId: null, warehouseId: 2, lines: [line] }]), (e) => e.code === "SUGGESTION_CHANGED");
+  assert.throws(() => findSuggestion(state, "RQ:pmr1", [line], []), (e) => e.code === "SUGGESTION_CHANGED");
 });

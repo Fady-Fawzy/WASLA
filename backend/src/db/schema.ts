@@ -67,7 +67,6 @@ export const administrator = dbo.table(
   {
     User_ID: integer("User_ID").notNull(),
     Atitle: varchar("Atitle", { length: 100 }).notNull(),
-    Adepartment: varchar("Adepartment", { length: 100 }).notNull(),
     Asalary: numeric("Asalary", { precision: 18, scale: 2 }).notNull(),
   },
   (t) => [

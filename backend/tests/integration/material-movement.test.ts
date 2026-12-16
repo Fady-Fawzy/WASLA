@@ -23,7 +23,8 @@ import { ORIGIN, account, openTestDatabase, resetDatabase, signIn, testDatabaseU
 const SUGGESTIONS = "/api/v1/material-movements/suggestions";
 const DECISION = "/api/v1/material-movements/suggestions/decision";
 type Line = { materialCode: string; quantity: number };
-type Suggestion = { key: string; type: string; lines: Line[]; priority: string | null; reason: { kind: string; pmrIds: number[]; projectId?: number } };
+type Source = { type: string; sourceProjectId: number | null; warehouseId: number | null; lines: Line[] };
+type Suggestion = { key: string; type: string; warehouseId: number | null; sourceProjectId: number | null; sources: Source[]; lines: Line[]; priority: string | null; reason: { kind: string; pmrIds: number[]; projectId?: number } };
 
 /** The server's local day, as the API dates requests; the planner reads MTdate in the same local day. */
 const today = localIsoDate();
@@ -101,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
     return res.body as { suggestions: Suggestion[]; shortages: { pmrId: number; projectId: number; materialCode: string; quantity: number }[]; awaitingDecision: { projectId: number; materialCode: string; quantity: number; reason: string }[] };
   }
 
-  const decide = (who: Awaited<ReturnType<typeof as>>, s: Suggestion, decision: "Approve" | "Reject") => who.post(DECISION, { key: s.key, decision, lines: s.lines });
+  const decide = (who: Awaited<ReturnType<typeof as>>, s: Suggestion, decision: "Approve" | "Reject") => who.post(DECISION, { key: s.key, decision, lines: s.lines, sources: s.sources.map(({ sourceProjectId, warehouseId, lines }) => ({ sourceProjectId, warehouseId, lines })) });
   const complete = (who: Awaited<ReturnType<typeof as>>, mtId: number) => who.patch(`/api/v1/material-transfers/${mtId}/status`, { status: "Completed" });
   const closeProject = (projectId: number) => as("admin@wasla.test").then((a) => a.patch(`/api/v1/projects/${projectId}`, { status: "Completed" }));
 
@@ -120,11 +121,12 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       expect(queue).toEqual({
         suggestions: [
           {
-            key: `WP:w${ids.warehouse}:p${ids.projects[0]}:pmr${pmr}`,
+            key: `RQ:pmr${pmr}`,
             type: "Warehouse to Project",
             sourceProjectId: null,
             destinationProjectId: ids.projects[0],
             warehouseId: ids.warehouse,
+            sources: [{ type: "Warehouse to Project", sourceProjectId: null, warehouseId: ids.warehouse, lines: [{ materialCode: "ST-016", quantity: 10 }] }],
             lines: [{ materialCode: "ST-016", quantity: 10 }],
             reason: { kind: "request", pmrIds: [pmr] },
             priority: "High",
@@ -141,7 +143,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       for (const email of ["finance@wasla.test", "supplier@wasla.test", "client@wasla.test", "eng@wasla.test", "worker@wasla.test"]) {
         const who = await as(email);
         expect((await who.get(SUGGESTIONS)).status, email).toBe(403);
-        expect((await who.post(DECISION, { key: "PW:p1:w1", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 1 }] })).status, email).toBe(403);
+        expect((await who.post(DECISION, { key: "PW:p1:w1", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 1 }], sources: [] })).status, email).toBe(403);
       }
       expect((await request(app).get(SUGGESTIONS)).status).toBe(401);
       expect((await request(app).post(DECISION).set("Origin", ORIGIN).send({})).status).toBe(401);
@@ -154,8 +156,9 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
 
     it("validates the decision body, and answers 404 for a movement that is not suggested", async () => {
       const material = await as("material@wasla.test");
-      const good = { key: "PW:p1:w1", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 1 }] };
-      for (const bad of [{ ...good, decision: "Maybe" }, { ...good, extra: 1 }, { ...good, lines: [] }, { ...good, key: "" }, { ...good, lines: [{ materialCode: "ST-016", quantity: 0 }] }, { ...good, lines: [{ materialCode: "ST-016", quantity: 1.0005 }] }]) {
+      const oneLine = [{ materialCode: "ST-016", quantity: 1 }];
+      const good = { key: "PW:p1:w1", decision: "Approve", lines: oneLine, sources: [{ sourceProjectId: null, warehouseId: 1, lines: oneLine }] };
+      for (const bad of [{ ...good, decision: "Maybe" }, { ...good, extra: 1 }, { ...good, lines: [] }, { ...good, key: "" }, { ...good, lines: [{ materialCode: "ST-016", quantity: 0 }] }, { ...good, lines: [{ materialCode: "ST-016", quantity: 1.0005 }] }, { ...good, sources: [] }, { ...good, sources: [{ sourceProjectId: null, warehouseId: 1, lines: [] }] }, { ...good, sources: [{ warehouseId: 1, lines: oneLine }] }]) {
         expect((await material.post(DECISION, bad)).status, JSON.stringify(bad)).toBe(422);
       }
       const missing = await material.post(DECISION, good);
@@ -176,7 +179,8 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
 
       const approved = await decide(material, suggestion!, "Approve");
       expect(approved.status).toBe(201);
-      expect(approved.body).toMatchObject({
+      expect(approved.body.transfers).toHaveLength(1);
+      expect(approved.body.transfers[0]).toMatchObject({
         status: "Approved",
         type: "Warehouse to Project",
         adminId: ids.materialAdmin,
@@ -198,12 +202,12 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const material = await as("material@wasla.test");
       const approved = await decide(material, (await suggestions(material)).suggestions[0]!, "Approve");
 
-      expect((await complete(material, approved.body.id)).body.status).toBe("Completed");
+      expect((await complete(material, approved.body.transfers[0].id)).body.status).toBe("Completed");
       expect([await warehouseQty(), await allocated(ids.projects[0])]).toEqual([15, 10]);
       expect(await pmrStatus(pmr)).toBe("Fulfilled");
       expect(await line(pmr)).toMatchObject({ coveredQuantity: 10, deliveredQuantity: 10, shortageQuantity: 0 });
 
-      expect((await complete(material, approved.body.id)).status).toBe(409);
+      expect((await complete(material, approved.body.transfers[0].id)).status).toBe(409);
       expect([await warehouseQty(), await allocated(ids.projects[0])]).toEqual([15, 10]);
       expect((await suggestions(material)).suggestions).toEqual([]);
     });
@@ -227,7 +231,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       expect(queue.suggestions[0]!.lines).toEqual([{ materialCode: "ST-016", quantity: 10 }]);
       expect(queue.shortages).toEqual([{ pmrId: pmr, projectId: ids.projects[0], materialCode: "CM-042", quantity: 5 }]);
       const approved = await decide(material, queue.suggestions[0]!, "Approve");
-      await complete(material, approved.body.id);
+      await complete(material, approved.body.transfers[0].id);
       expect(await pmrStatus(pmr)).toBe("Pending");
       expect(await line(pmr, "ST-016")).toMatchObject({ coveredQuantity: 10, deliveredQuantity: 10 });
       expect(await line(pmr, "CM-042")).toMatchObject({ coveredQuantity: 0, shortageQuantity: 5 });
@@ -256,8 +260,8 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const queue = await suggestions(material);
 
       expect(queue.suggestions.map((s) => [s.key, s.lines[0]!.quantity, s.priority])).toEqual([
-        [`WP:w${ids.warehouse}:p${ids.projects[0]}:pmr${urgent}`, 8, "Urgent"],
-        [`WP:w${ids.warehouse}:p${gamma}:pmr${normal}`, 2, "Normal"],
+        [`RQ:pmr${urgent}`, 8, "Urgent"],
+        [`RQ:pmr${normal}`, 2, "Normal"],
       ]);
       expect(queue.shortages).toEqual([{ pmrId: normal, projectId: gamma, materialCode: "ST-016", quantity: 6 }]);
       expect(await line(normal)).toMatchObject({ coveredQuantity: 0, shortageQuantity: 6 });
@@ -280,9 +284,9 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       await addWarehouseStock(4);
       await addWarehouseStock(7, "ST-016", north);
       const queue = await suggestions(await as("material@wasla.test"));
-      expect(queue.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([
-        [`WP:w${ids.warehouse}:p${ids.projects[0]}:pmr${pmr}`, 3],
-        [`WP:w${north}:p${ids.projects[0]}:pmr${pmr}`, 7],
+      // One card for the request, drawing on both warehouses.
+      expect(queue.suggestions.map((s) => [s.key, s.type, s.lines[0]!.quantity, s.sources.map((x) => [x.warehouseId, x.lines[0]!.quantity])])).toEqual([
+        [`RQ:pmr${pmr}`, "Combined to Project", 10, [[ids.warehouse, 3], [north, 7]]],
       ]);
     });
   });
@@ -302,13 +306,14 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const queue = await suggestions(await as("material@wasla.test"));
       expect(queue.suggestions).toEqual([
         {
-          key: `PP:p${gamma}:p${ids.projects[0]}`,
+          key: `RQ:pmr${pmr}`,
           type: "Project to Project",
           sourceProjectId: gamma,
           destinationProjectId: ids.projects[0],
           warehouseId: null,
+          sources: [{ type: "Project to Project", sourceProjectId: gamma, warehouseId: null, lines: [{ materialCode: "ST-016", quantity: 5 }] }],
           lines: [{ materialCode: "ST-016", quantity: 5 }],
-          reason: { kind: "closing", projectId: gamma, pmrIds: [pmr] },
+          reason: { kind: "request", pmrIds: [pmr] },
           priority: "High",
         },
         {
@@ -317,6 +322,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
           sourceProjectId: gamma,
           destinationProjectId: null,
           warehouseId: ids.warehouse,
+          sources: [{ type: "Project to Warehouse", sourceProjectId: gamma, warehouseId: ids.warehouse, lines: [{ materialCode: "ST-016", quantity: 3 }] }],
           lines: [{ materialCode: "ST-016", quantity: 3 }],
           reason: { kind: "closing", projectId: gamma, pmrIds: [] },
           priority: null,
@@ -330,11 +336,57 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       for (const s of (await suggestions(material)).suggestions) {
         const approved = await decide(material, s, "Approve");
         expect(approved.status, s.key).toBe(201);
-        expect((await complete(material, approved.body.id)).body.status, s.key).toBe("Completed");
+        expect((await complete(material, approved.body.transfers[0].id)).body.status, s.key).toBe("Completed");
       }
       expect([await allocated(gamma), await allocated(ids.projects[0]), await warehouseQty()]).toEqual([2, 5, 3]);
       expect(await pmrStatus(pmr)).toBe("Fulfilled");
       expect(await suggestions(material)).toEqual({ suggestions: [], shortages: [], awaitingDecision: [] });
+    });
+
+    it("approves a combined suggestion as one Approved transfer per source", async () => {
+      const gamma = await addProject("Gamma");
+      await addProjectStock(gamma, 3, 2);
+      const pmr = await addRequest(ids.projects[0], [["ST-016", 3]]);
+      await addWarehouseStock(20);
+      await closeProject(gamma);
+      const material = await as("material@wasla.test");
+      const [combined] = (await suggestions(material)).suggestions;
+      expect([combined!.key, combined!.type, combined!.lines]).toEqual([`RQ:pmr${pmr}`, "Combined to Project", [{ materialCode: "ST-016", quantity: 3 }]]);
+
+      const approved = await decide(material, combined!, "Approve");
+      expect(approved.status).toBe(201);
+      expect(approved.body.transfers).toHaveLength(2);
+      expect(approved.body.transfers[0]).toMatchObject({ status: "Approved", type: "Project to Project", details: { sourceProjectId: gamma, destinationProjectId: ids.projects[0] }, items: [{ materialCode: "ST-016", quantity: 1 }] });
+      expect(approved.body.transfers[1]).toMatchObject({ status: "Approved", type: "Warehouse to Project", details: { involvedWarehouseId: ids.warehouse, destinationProjectId: ids.projects[0] }, items: [{ materialCode: "ST-016", quantity: 2 }] });
+      expect(await pmrStatus(pmr)).toBe("Approved");
+    });
+
+    it("offers one surplus bag to two requests, and the second card changes once the first is approved", async () => {
+      const gamma = await addProject("Gamma");
+      const delta = await addProject("Delta");
+      await addProjectStock(gamma, 3, 2);
+      const big = await addRequest(ids.projects[0], [["ST-016", 3]]);
+      const small = await addRequest(delta, [["ST-016", 1]]);
+      await addWarehouseStock(20);
+      await closeProject(gamma);
+      const material = await as("material@wasla.test");
+      const seen = (await suggestions(material)).suggestions;
+      const sourcesOf = (s: Suggestion) => s.sources.map((x) => [x.sourceProjectId ?? `w${x.warehouseId}`, x.lines[0]!.quantity]);
+      expect(seen.map((s) => [s.key, sourcesOf(s)])).toEqual([
+        [`RQ:pmr${big}`, [[gamma, 1], [`w${ids.warehouse}`, 2]]],
+        [`RQ:pmr${small}`, [[gamma, 1]]],
+      ]);
+
+      const first = await decide(material, seen[0]!, "Approve");
+      expect(first.body.transfers.map((t: { type: string }) => t.type)).toEqual(["Project to Project", "Warehouse to Project"]);
+      // The bag is committed: the other request is now served by the warehouse alone.
+      const after = (await suggestions(material)).suggestions;
+      expect(after.map((s) => [s.key, s.type, sourcesOf(s)])).toEqual([[`RQ:pmr${small}`, "Warehouse to Project", [[`w${ids.warehouse}`, 1]]]]);
+
+      // Approving the card as it was first shown is refused.
+      const stale = await decide(material, seen[1]!, "Approve");
+      expect([stale.status, stale.body.code]).toEqual([409, "SUGGESTION_CHANGED"]);
+      expect((await db.select().from(materialTransfer)).length).toBe(2);
     });
 
     it("returns to the warehouse that last supplied the project", async () => {
@@ -363,12 +415,12 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
 
       const rejected = await decide(material, before[0]!, "Reject");
       expect(rejected.status).toBe(201);
-      expect(rejected.body).toMatchObject({ status: "Rejected", type: "Project to Project", adminId: ids.materialAdmin });
+      expect(rejected.body.transfers[0]).toMatchObject({ status: "Rejected", type: "Project to Project", adminId: ids.materialAdmin });
       expect(await allocated(gamma)).toBe(10);
 
       const after = await suggestions(material);
       expect(after.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([
-        [`WP:w${ids.warehouse}:p${ids.projects[0]}:pmr${pmr}`, 5],
+        [`RQ:pmr${pmr}`, 5],
         [`PW:p${gamma}:w${ids.warehouse}`, 8],
       ]);
       expect(await pmrStatus(pmr)).toBe("Pending");
@@ -381,9 +433,9 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       await addWarehouseStock(6, "ST-016", north);
       const material = await as("material@wasla.test");
       const first = (await suggestions(material)).suggestions[0]!;
-      expect(first.key).toBe(`WP:w${ids.warehouse}:p${ids.projects[0]}:pmr${pmr}`);
+      expect([first.key, first.warehouseId]).toEqual([`RQ:pmr${pmr}`, ids.warehouse]);
       await decide(material, first, "Reject");
-      expect((await suggestions(material)).suggestions.map((s) => s.key)).toEqual([`WP:w${north}:p${ids.projects[0]}:pmr${pmr}`]);
+      expect((await suggestions(material)).suggestions.map((s) => [s.key, s.warehouseId])).toEqual([[`RQ:pmr${pmr}`, north]]);
     });
 
     it("keeps surplus awaiting a decision after a Project to Warehouse rejection", async () => {
@@ -413,8 +465,9 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const material = await as("material@wasla.test");
       expect((await suggestions(material)).suggestions.map((s) => s.key)).toEqual([`PW:p${gamma}:w${ids.warehouse}`]);
 
-      const admin = await as("admin@wasla.test");
-      expect((await admin.patch(`/api/v1/projects/${gamma}`, { status: "In progress" })).status).toBe(200);
+      // A completed project cannot be reopened through the API (409), so the fixture reopens it directly.
+      expect((await (await as("admin@wasla.test")).patch(`/api/v1/projects/${gamma}`, { status: "In progress" })).status).toBe(409);
+      await db.update(project).set({ Pstatus: "In progress" }).where(eq(project.P_ID, gamma));
       expect((await suggestions(material)).suggestions).toEqual([]);
 
       await closeProject(gamma);
@@ -427,9 +480,9 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       await closeProject(gamma);
       const material = await as("material@wasla.test");
       await decide(material, (await suggestions(material)).suggestions[0]!, "Approve");
-      const admin = await as("admin@wasla.test");
-      await admin.patch(`/api/v1/projects/${gamma}`, { status: "In progress" });
-      await closeProject(gamma);
+      await db.update(project).set({ Pstatus: "In progress" }).where(eq(project.P_ID, gamma));
+      // Its approved return is open work, so the API would refuse to close it; the fixture closes it directly.
+      await db.update(project).set({ Pstatus: "Completed" }).where(eq(project.P_ID, gamma));
       expect((await suggestions(material)).suggestions).toEqual([]);
     });
   });
@@ -465,6 +518,18 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       expect(await db.select().from(materialTransfer)).toHaveLength(1);
     });
 
+    it("answers 409 SUGGESTION_CHANGED when the sources the admin saw are stale", async () => {
+      await addRequest(ids.projects[0], [["ST-016", 10]]);
+      await addWarehouseStock(12);
+      const material = await as("material@wasla.test");
+      const [seen] = (await suggestions(material)).suggestions;
+      const body = { key: seen!.key, decision: "Approve", lines: seen!.lines };
+      const split = [{ sourceProjectId: null, warehouseId: ids.warehouse, lines: [{ materialCode: "ST-016", quantity: 4 }] }, { sourceProjectId: null, warehouseId: ids.warehouse + 1, lines: [{ materialCode: "ST-016", quantity: 6 }] }];
+      const stale = await material.post(DECISION, { ...body, sources: split });
+      expect([stale.status, stale.body.code]).toEqual([409, "SUGGESTION_CHANGED"]);
+      expect(await db.select().from(materialTransfer)).toHaveLength(0);
+    });
+
     it("never lets two simultaneous manual transfers hold more than the warehouse has", async () => {
       await addWarehouseStock(10);
       const a = await as("material@wasla.test");
@@ -484,7 +549,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const approved = await decide(material, (await suggestions(material)).suggestions[0]!, "Approve");
 
       await db.update(project).set({ Pstatus: "On hold" }).where(eq(project.P_ID, ids.projects[0]));
-      const refused = await complete(material, approved.body.id);
+      const refused = await complete(material, approved.body.transfers[0].id);
       expect([refused.status, refused.body.code]).toEqual([409, "TRANSFER_DESTINATION_INACTIVE"]);
       expect([await warehouseQty(), await allocated(ids.projects[0])]).toEqual([25, 0]);
       expect((await material.get("/api/v1/material-transfers")).body.items[0].status).toBe("Approved");
@@ -492,7 +557,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
 
       // On hold takes the project's open demand out of the queue, and back in when it resumes.
       await db.update(project).set({ Pstatus: "In progress" }).where(eq(project.P_ID, ids.projects[0]));
-      expect((await complete(material, approved.body.id)).status).toBe(200);
+      expect((await complete(material, approved.body.transfers[0].id)).status).toBe(200);
       expect([await warehouseQty(), await allocated(ids.projects[0])]).toEqual([15, 10]);
     });
 
@@ -523,7 +588,7 @@ describe.skipIf(!testDatabaseUrl)("Automatic material movement (PostgreSQL integ
       const queue = await suggestions(material);
       // Both are open: 6 to the older request, 3 to the newer one, 3 short.
       expect(queue.suggestions.map((s) => [s.reason.pmrIds[0], s.lines[0]!.quantity])).toEqual([[older, 6], [newer, 3]]);
-      for (const s of queue.suggestions) await complete(material, (await decide(material, s, "Approve")).body.id);
+      for (const s of queue.suggestions) await complete(material, (await decide(material, s, "Approve")).body.transfers[0].id);
       expect(await pmrStatus(older)).toBe("Fulfilled");
       expect(await pmrStatus(newer)).toBe("Pending");
       expect(await line(newer)).toMatchObject({ coveredQuantity: 3, deliveredQuantity: 3, shortageQuantity: 3 });

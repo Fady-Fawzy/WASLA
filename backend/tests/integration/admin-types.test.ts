@@ -104,7 +104,7 @@ describe.skipIf(!testDatabaseUrl)("Admin types (PostgreSQL integration)", () => 
   });
 
   it("only the Super Admin creates admins, of the General or Material type", async () => {
-    const body = { role: "Administrator", name: "Mai", email: "mai@wasla.test", password: "Initial12345", administrator: { title: "Material Admin", department: "Procurement", salary: 1 } };
+    const body = { role: "Administrator", name: "Mai", email: "mai@wasla.test", password: "Initial12345", administrator: { title: "Material Admin", salary: 1 } };
     expect((await (await as("finance@wasla.test")).post("/api/v1/accounts/staff", body)).status).toBe(403);
     expect((await (await as("material@wasla.test")).post("/api/v1/accounts/staff", body)).status).toBe(403);
     const superAdmin = await as("admin@wasla.test");
@@ -152,7 +152,7 @@ describe.skipIf(!testDatabaseUrl)("Admin types (PostgreSQL integration)", () => 
   });
 
   it("an admin without a recognised type is refused everywhere", async () => {
-    const userId = await account(db, "untyped@wasla.test", { role: "Administrator", title: "Manager", department: "Ops", salary: 1 });
+    const userId = await account(db, "untyped@wasla.test", { role: "Administrator", title: "Manager", salary: 1 });
     const untyped = await as("untyped@wasla.test");
     const res = await untyped.get("/api/v1/accounts");
     expect([res.status, res.body.code]).toEqual([403, "ADMIN_TYPE_UNKNOWN"]);

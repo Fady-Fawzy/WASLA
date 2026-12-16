@@ -101,11 +101,12 @@ export function planMovements(input) {
   const allocations = [];
   const shortages = [];
 
-  for (const line of [...input.demand].sort(compareDemand)) {
-    let remaining = line.open;
-    if (remaining <= 0) continue;
+  const lines = [...input.demand].filter((line) => line.open > 0).sort(compareDemand);
+  const remaining = new Map(lines.map((line) => [line, line.open]));
 
-    // 1. Closed-project surplus first.
+  // Pass 1: closed-project surplus is offered to every eligible request. The pool is not reduced between
+  // requests: whichever card is approved first commits the surplus, and the planner recomputes the rest.
+  for (const line of lines) {
     const sources = [...surplusPool.entries()]
       .map(([key, quantity]) => {
         const [projectId, code] = key.split("|");
@@ -114,15 +115,18 @@ export function planMovements(input) {
       .filter((s) => s.code === line.code && s.quantity > 0 && s.projectId !== line.projectId && !rejectedPp.has(`${s.projectId}|${line.projectId}|${line.code}`))
       .sort((a, b) => b.quantity - a.quantity || a.projectId - b.projectId);
     for (const source of sources) {
-      if (remaining <= 0) break;
-      const quantity = Math.min(remaining, source.quantity);
-      surplusPool.set(pairKey(source.projectId, line.code), source.quantity - quantity);
-      remaining -= quantity;
+      const left = remaining.get(line);
+      if (left <= 0) break;
+      const quantity = Math.min(left, source.quantity);
+      remaining.set(line, left - quantity);
       allocations.push({ type: TYPE_PP, sourceProjectId: source.projectId, destinationProjectId: line.projectId, warehouseId: null, code: line.code, quantity, line });
     }
+  }
 
-    // 2. Warehouses next.
-    if (remaining > 0) {
+  // Pass 2: warehouses fill what is still open, in the plain demand order.
+  for (const line of lines) {
+    let left = remaining.get(line);
+    if (left > 0) {
       const candidates = [...atpPool.entries()]
         .map(([key, atp]) => {
           const [warehouseId, code] = key.split("|");
@@ -134,17 +138,16 @@ export function planMovements(input) {
             w.atp > 0 &&
             !rejectedWp.some((r) => r.warehouseId === w.warehouseId && r.projectId === line.projectId && r.code === line.code && r.date >= dayOf(line.requestedOn)),
         );
-      const { picks, shortage } = pickWarehouses(remaining, candidates);
+      const { picks, shortage } = pickWarehouses(left, candidates);
       for (const pick of picks) {
         const key = pairKey(pick.warehouseId, line.code);
         atpPool.set(key, atpPool.get(key) - pick.quantity);
         allocations.push({ type: TYPE_WP, sourceProjectId: null, destinationProjectId: line.projectId, warehouseId: pick.warehouseId, code: line.code, quantity: pick.quantity, line });
       }
-      remaining = shortage;
+      left = shortage;
     }
-
-    // 3. Anything still unmet is a shortage.
-    if (remaining > 0) shortages.push({ pmrId: line.pmrId, projectId: line.projectId, code: line.code, quantity: remaining });
+    // Anything still unmet is a shortage.
+    if (left > 0) shortages.push({ pmrId: line.pmrId, projectId: line.projectId, code: line.code, quantity: left });
   }
 
   // §3.3: leftover surplus returns to a warehouse, unless that was already declined.
@@ -153,6 +156,13 @@ export function planMovements(input) {
     .map(([key, quantity]) => {
       const [projectId, code] = key.split("|");
       return { projectId: Number(projectId), code, quantity };
+    })
+    // Only the part no open request could use returns: surplus is offered to every eligible request.
+    .map((s) => {
+      const usable = lines
+        .filter((l) => l.code === s.code && l.projectId !== s.projectId && !rejectedPp.has(`${s.projectId}|${l.projectId}|${s.code}`))
+        .reduce((sum, l) => sum + l.open, 0);
+      return { ...s, quantity: s.quantity - Math.min(s.quantity, usable) };
     })
     .filter((s) => s.quantity > 0)
     .sort((a, b) => a.projectId - b.projectId || compareText(a.code, b.code));
@@ -173,43 +183,52 @@ export function planMovements(input) {
   return { suggestions: groupSuggestions(allocations), shortages, awaitingDecision };
 }
 
-/** §3.5: allocations become suggestions with a deterministic key, sorted lines and a reason. */
+const sortedLines = (quantities) => [...quantities.entries()].sort(([a], [b]) => compareText(a, b)).map(([materialCode, quantity]) => ({ materialCode, quantity: fromThousandths(quantity) }));
+
+/**
+ * §3.5: allocations become suggestions with a deterministic key. A request's sources (closed projects
+ * and warehouses) share one suggestion, `RQ:pmr{id}`; a return to a warehouse has its own `PW:` key.
+ */
 function groupSuggestions(allocations) {
   const groups = new Map();
   for (const a of allocations) {
-    const key =
-      a.type === TYPE_WP
-        ? `WP:w${a.warehouseId}:p${a.destinationProjectId}:pmr${a.line.pmrId}`
-        : a.type === TYPE_PP
-          ? `PP:p${a.sourceProjectId}:p${a.destinationProjectId}`
-          : `PW:p${a.sourceProjectId}:w${a.warehouseId}`;
+    const key = a.type === TYPE_PW ? `PW:p${a.sourceProjectId}:w${a.warehouseId}` : `RQ:pmr${a.line.pmrId}`;
     let group = groups.get(key);
     if (!group) {
-      group = { key, type: a.type, sourceProjectId: a.sourceProjectId, destinationProjectId: a.destinationProjectId, warehouseId: a.warehouseId, lines: new Map(), pmrIds: new Set(), rank: null };
+      group = { key, first: a, totals: new Map(), sources: new Map(), rank: null };
       groups.set(key, group);
     }
-    group.lines.set(a.code, (group.lines.get(a.code) ?? 0) + a.quantity);
+    group.totals.set(a.code, (group.totals.get(a.code) ?? 0) + a.quantity);
+    const sourceKey = `${a.sourceProjectId ?? ""}|${a.warehouseId ?? ""}`;
+    const source = group.sources.get(sourceKey) ?? { type: a.type, sourceProjectId: a.sourceProjectId, warehouseId: a.warehouseId, quantities: new Map() };
+    source.quantities.set(a.code, (source.quantities.get(a.code) ?? 0) + a.quantity);
+    group.sources.set(sourceKey, source);
     if (a.line) {
-      group.pmrIds.add(a.line.pmrId);
       const rank = rankOf(a.line.priority);
       if (group.rank == null || rank < group.rank) group.rank = rank;
     }
   }
   const priorityOf = (rank) => Object.keys(PRIORITY_RANK).find((name) => PRIORITY_RANK[name] === rank) ?? null;
   return [...groups.values()]
-    .map((g) => ({
-      key: g.key,
-      type: g.type,
-      sourceProjectId: g.sourceProjectId,
-      destinationProjectId: g.destinationProjectId,
-      warehouseId: g.warehouseId,
-      lines: [...g.lines.entries()].sort(([a], [b]) => compareText(a, b)).map(([materialCode, quantity]) => ({ materialCode, quantity: fromThousandths(quantity) })),
-      reason:
-        g.type === TYPE_WP
-          ? { kind: "request", pmrIds: [...g.pmrIds] }
-          : { kind: "closing", projectId: g.sourceProjectId, pmrIds: g.type === TYPE_PP ? [...g.pmrIds].sort((a, b) => a - b) : [] },
-      priority: g.type === TYPE_PW ? null : priorityOf(g.rank),
-    }))
+    .map((g) => {
+      // Projects first (by id), then warehouses (by id).
+      const sources = [...g.sources.values()]
+        .sort((a, b) => Number(a.sourceProjectId == null) - Number(b.sourceProjectId == null) || (a.sourceProjectId ?? 0) - (b.sourceProjectId ?? 0) || (a.warehouseId ?? 0) - (b.warehouseId ?? 0))
+        .map(({ type, sourceProjectId, warehouseId, quantities }) => ({ type, sourceProjectId, warehouseId, lines: sortedLines(quantities) }));
+      const single = sources.length === 1 ? sources[0] : null;
+      const returning = g.first.type === TYPE_PW;
+      return {
+        key: g.key,
+        type: single ? single.type : "Combined to Project",
+        sourceProjectId: single?.sourceProjectId ?? null,
+        destinationProjectId: g.first.destinationProjectId,
+        warehouseId: single?.warehouseId ?? null,
+        sources,
+        lines: sortedLines(g.totals),
+        reason: returning ? { kind: "closing", projectId: g.first.sourceProjectId, pmrIds: [] } : { kind: "request", pmrIds: [g.first.line.pmrId] },
+        priority: returning ? null : priorityOf(g.rank),
+      };
+    })
     .sort((a, b) => (a.priority == null ? 99 : rankOf(a.priority)) - (b.priority == null ? 99 : rankOf(b.priority)) || compareText(a.key, b.key));
 }
 
@@ -364,14 +383,18 @@ const sameLines = (seen, current) => {
   return seen.every((l) => wanted.get(l.materialCode) === toThousandths(l.quantity));
 };
 
+const sameSources = (seen, current) =>
+  seen.length === current.length &&
+  current.every((c) => seen.some((s) => (s.sourceProjectId ?? null) === c.sourceProjectId && (s.warehouseId ?? null) === c.warehouseId && sameLines(s.lines ?? [], c.lines)));
+
 /**
  * §4.2 steps 3: finds the suggestion a decision refers to. Throws a 404 `SUGGESTION_NOT_FOUND` when the
- * key is gone and a 409 `SUGGESTION_CHANGED` when the lines the admin saw no longer match.
+ * key is gone and a 409 `SUGGESTION_CHANGED` when the lines or sources the admin saw no longer match.
  */
-export function findSuggestion(state, key, lines) {
+export function findSuggestion(state, key, lines, sources) {
   const found = state.suggestions.find((s) => s.key === key);
   if (!found) throw new MovementError("This suggestion is no longer available. The list has been refreshed.", { status: 404, code: "SUGGESTION_NOT_FOUND" });
-  if (!sameLines(lines ?? [], found.lines)) {
+  if (!sameLines(lines ?? [], found.lines) || !sameSources(sources ?? [], found.sources)) {
     throw new MovementError("This suggestion changed while you were looking at it. The list has been refreshed.", { status: 409, code: "SUGGESTION_CHANGED" });
   }
   return found;

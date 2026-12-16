@@ -3,12 +3,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initialData, warehouse } from "./demoData.js";
 import {
+  actions,
   activeStaffList,
   applyAction,
   available,
   requestMaterialLines,
   buildAdminSearchRows,
   canSeeRecord,
+  pending,
   profiles,
   resolveDetailTarget,
   stockAt,
@@ -180,4 +182,15 @@ test("an admin who doesn't receive complaints finds the ones they sent in search
   const visible = db.records.filter((r) => canSeeRecord(profiles.material, r));
   const found = buildAdminSearchRows(db, visible, profiles.material).filter(([, , detail]) => /Forklift|Loading dock/.test(detail));
   assert.deepEqual(found.map(([, , detail]) => detail), ["Forklift broken · Karim Nabil"]);
+});
+
+test("an approved transfer still waits on the admin until it is completed", () => {
+  const transfer = { kind: "transfer", status: "Approved", mtId: 1 };
+  assert.equal(pending({ ...transfer, status: "Pending" }), true);
+  assert.equal(pending(transfer), true);
+  assert.deepEqual(actions(transfer), ["Complete transfer"]);
+  assert.equal(pending({ ...transfer, status: "Dispatched", mtId: undefined }), true);
+  for (const status of ["Completed", "Rejected"]) assert.equal(pending({ ...transfer, status }), false, status);
+  // Approved means nothing more for other kinds of records.
+  assert.equal(pending({ kind: "work", status: "Approved" }), false);
 });

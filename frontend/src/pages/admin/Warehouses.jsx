@@ -1,7 +1,8 @@
 // Grouped Warehouses view: unifies each warehouse's metadata and its available material stock under one expandable card.
 import { useMemo, useState } from "react";
-import { Boxes, CheckCircle2, HardDrive, Layers, MapPin, OctagonAlert, Phone, Warehouse } from "lucide-react";
+import { Boxes, CheckCircle2, HardDrive, Layers, MapPin, OctagonAlert, Phone, Plus, Warehouse } from "lucide-react";
 import { ContactLink, OpenLink, Panel, Select } from "../../components/DashboardUI";
+import { AddWarehouseDialog } from "./AdminForms";
 import { Cell, ExpandAllButton, GroupCard, GroupTable, SummaryStat, SummaryStrip, matchHint } from "../../components/GroupedCards";
 import { materialMatchesQuery } from "./projectStockModel";
 import { buildWarehouseGroups, filterAndSortWarehouses, formatQty } from "./warehouseModel";
@@ -179,7 +180,9 @@ function WarehouseCard({ group, expanded, onToggle, open }) {
   );
 }
 
-export default function Warehouses({ db, open }) {
+/** `command` is passed only when the viewer may add warehouses (the Super Admin, signed in live). */
+export default function Warehouses({ db, open, command }) {
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [stockFilter, setStockFilter] = useState("All warehouses");
   const [sortBy, setSortBy] = useState("Warehouse name (A–Z)");
@@ -265,6 +268,11 @@ export default function Warehouses({ db, open }) {
             {visibleGroups.length > 1 && (
               <ExpandAllButton allExpanded={allExpanded} onClick={toggleAllVisible} />
             )}
+            {command && (
+              <button type="button" className="ad-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} aria-hidden="true" /> Add warehouse
+              </button>
+            )}
           </div>
         }
       >
@@ -336,6 +344,7 @@ export default function Warehouses({ db, open }) {
           </div>
         )}
       </Panel>
+      {adding && <AddWarehouseDialog command={command} close={() => setAdding(false)} />}
     </div>
   );
 }

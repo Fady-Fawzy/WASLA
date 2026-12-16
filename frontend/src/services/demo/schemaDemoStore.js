@@ -22,6 +22,7 @@ import {
   validateComplaintInput,
   validateMaterialTransferInput,
   validateMessageInput,
+  validateWarehouseInput,
   validateClientPaymentInput,
   validatePaymentInput,
   validateProjectInput,
@@ -107,6 +108,22 @@ function refreshProjectRequests(draft, projectIds) {
 }
 
 /** Inserts the three transfer rows, the way the server records any transfer (manual or decided). */
+/** What still blocks completing a project, as words ("2 material requests, 1 transfer"), "" when nothing is open. Mirrors the server. */
+function describeOpenWork(draft, projectId) {
+  const transferIds = new Set(
+    draft.transferringDetails.filter((d) => d.Source_project === projectId || d.Destination_project === projectId).map((d) => d.Material_transfer_ID),
+  );
+  const paymentRefs = new Set(draft.paymentProjects.filter((pp) => pp.Project_ID === projectId).map((pp) => pp.PAY_ref));
+  const counts = [
+    [draft.projectMaterialRequests.filter((r) => r.Project_ID === projectId && ["Pending", "Approved"].includes(r.PMRstatus)).length, "material request", "material requests"],
+    [draft.siteInspections.filter((i) => i.P_ID === projectId && ["Requested", "Scheduled", "In progress"].includes(i.SIstatus)).length, "site inspection", "site inspections"],
+    [draft.projectTasks.filter((t) => t.Project_ID === projectId && t.PTtask_status === "In progress").length, "task in progress", "tasks in progress"],
+    [draft.materialTransfers.filter((t) => transferIds.has(t.MT_ID) && ["Pending", "Approved"].includes(t.MTstatus)).length, "transfer", "transfers"],
+    [draft.payments.filter((p) => paymentRefs.has(p.PAY_ref) && p.PAYstatus === "Pending").length, "pending payment", "pending payments"],
+  ];
+  return counts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(", ");
+}
+
 function insertTransfer(draft, { type, status, adminId, sourceProjectId, destinationProjectId, warehouseId, items }) {
   const mtId = nextId(draft.materialTransfers, "MT_ID");
   draft.materialTransfers.unshift({ MT_ID: mtId, MTdate: new Date().toISOString().slice(0, 19) + "Z", MTstatus: status, MTtype: type, Admin_id: adminId });
@@ -492,12 +509,24 @@ export function createSchemaDemoStore({ environment } = {}) {
       return update((draft) => {
         const project = draft.projects.find((p) => p.P_ID === projectId);
         if (!project) throw Error("Project not found.");
+        if (project.Pstatus === "Completed" && patch.status !== undefined && patch.status !== "Completed") {
+          throw new MovementError("A completed project cannot be reopened or put on hold.", { status: 409, code: "PROJECT_COMPLETED" });
+        }
+        if (patch.status === "Completed" && project.Pstatus !== "Completed") {
+          const open = describeOpenWork(draft, projectId);
+          if (open) throw new MovementError(`Finish or close these first: ${open}.`, { status: 409, code: "PROJECT_HAS_OPEN_WORK" });
+        }
         if (patch.status !== undefined) project.Pstatus = patch.status;
         if (patch.completionPercent !== undefined) {
           const pct = Number(patch.completionPercent);
           if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw Error("Completion percentage must be between 0 and 100.");
+          if ((patch.status ?? project.Pstatus) === "Completed" && pct !== 100) {
+            throw Error("A completed project is 100% complete.");
+          }
           project.Pcompletion_percent = pct;
         }
+        // A completed project is fully done, whatever percentage was last reported.
+        if (patch.status === "Completed") project.Pcompletion_percent = 100;
         if (patch.actualEndDate !== undefined) project.Pactual_end_date = patch.actualEndDate;
         return draft;
       });
@@ -564,10 +593,10 @@ export function createSchemaDemoStore({ environment } = {}) {
           SIstatus: clean.status,
           Cond_Engineer_ID: clean.condEngineerId,
           Assignment_date: clean.assignmentDate,
-          P_ID: clean.projectId,
+          P_ID: clean.projectId ?? null,
         });
-        for (const wrId of clean.workRequestIds) {
-          draft.workRequestSiteInspections.push({ SI_ID: siId, WR_ID: wrId });
+        if (clean.workRequestId != null) {
+          draft.workRequestSiteInspections.push({ SI_ID: siId, WR_ID: clean.workRequestId });
         }
         return draft;
       });
@@ -743,6 +772,20 @@ export function createSchemaDemoStore({ environment } = {}) {
       admins.forEach((recipientId) => this.sendMessage({ subject: `Order SO-${soId} - ${status}`, body, senderId: supplierId, recipientId }));
       return next;
     },
+    /** ADM-019: a new warehouse with no stock, added last (the list is in WAR_ID order). */
+    createWarehouse(input) {
+      const clean = validateWarehouseInput(input);
+      return update((draft) => {
+        draft.warehouses.push({
+          WAR_ID: nextId(draft.warehouses, "WAR_ID"),
+          WARname: clean.name,
+          WARaddress: clean.address,
+          WARcapacity: clean.capacity,
+          WARphone: clean.phone,
+        });
+        return draft;
+      });
+    },
     /** A manual transfer: Pending, with the acting admin, and only for stock that is really free (§4.3). */
     createMaterialTransfer(input) {
       const clean = validateMaterialTransferInput(input);
@@ -773,27 +816,32 @@ export function createSchemaDemoStore({ environment } = {}) {
       return computeMovement(movementSnapshotFromSchema(state));
     },
     /** POST /material-movements/suggestions/decision: records an Approved or Rejected transfer for a suggestion. */
-    decideMovementSuggestion({ key, decision, lines }, adminId) {
+    decideMovementSuggestion({ key, decision, lines, sources }, adminId) {
       if (!["Approve", "Reject"].includes(decision)) throw Error("Decision must be Approve or Reject.");
       requirePositiveId(adminId, "Deciding administrator");
-      let createdId = null;
+      const createdIds = [];
       const snap = update((draft) => {
-        const suggestion = findSuggestion(computeMovement(movementSnapshotFromSchema(draft)), key, lines);
+        const suggestion = findSuggestion(computeMovement(movementSnapshotFromSchema(draft)), key, lines, sources);
         const approved = decision === "Approve";
         if (approved) assertDestinationActive(draft, suggestion.destinationProjectId);
-        createdId = insertTransfer(draft, {
-          type: suggestion.type,
-          status: approved ? "Approved" : "Rejected",
-          adminId,
-          sourceProjectId: suggestion.sourceProjectId,
-          destinationProjectId: suggestion.destinationProjectId,
-          warehouseId: suggestion.warehouseId,
-          items: suggestion.lines,
-        });
+        // One transfer per source, as the server records them.
+        for (const source of suggestion.sources) {
+          createdIds.push(
+            insertTransfer(draft, {
+              type: source.type,
+              status: approved ? "Approved" : "Rejected",
+              adminId,
+              sourceProjectId: source.sourceProjectId,
+              destinationProjectId: suggestion.destinationProjectId,
+              warehouseId: source.warehouseId,
+              items: source.lines,
+            }),
+          );
+        }
         if (approved && suggestion.destinationProjectId != null) refreshProjectRequests(draft, [suggestion.destinationProjectId]);
         return draft;
       });
-      return { snapshot: snap, mtId: createdId };
+      return { snapshot: snap, mtIds: createdIds };
     },
     /** Pending → Approved or Rejected, then Approved → Completed, which moves the stock and refreshes the requests. */
     updateMaterialTransferStatus(mtId, nextStatus) {
@@ -856,9 +904,6 @@ export function createSchemaDemoStore({ environment } = {}) {
           Admin_id: clean.adminId,
           Verification_date: null,
         });
-        if (clean.projectId) {
-          draft.paymentProjects.push({ PAY_ref: clean.payRef, Project_ID: clean.projectId });
-        }
         return draft;
       });
     },

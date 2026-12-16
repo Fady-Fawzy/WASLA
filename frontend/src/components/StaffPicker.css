@@ -1,0 +1,58 @@
+/*
+ * Caption, then the filters, then the dropdown. The <label> only wraps the caption and the dropdown
+ * (so summaries read the real choice); `display: contents` lets the filters sit between them.
+ */
+.staff-picker { display: grid; gap: 6px; min-width: 0; align-content: start; container-type: inline-size; }
+/* Doubled classes outrank the portals' own form label/input rules (e.g. .ws-portal-form label). */
+.staff-picker.staff-picker > label.staff-picker-field { display: contents; }
+.staff-picker > .staff-picker-field > .ws-select { order: 2; }
+.staff-picker > .staff-picker-filters { order: 1; }
+
+.staff-picker-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem);
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.staff-picker-filters[data-single] { grid-template-columns: minmax(0, 1fr); }
+.staff-picker-filters .ws-select { width: 100%; }
+.staff-picker.staff-picker .staff-picker-filters .ws-select-trigger,
+.staff-picker.staff-picker .staff-picker-filters > input[aria-label] {
+  min-height: 36px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font: 400 13px/1.4 Poppins, "Segoe UI", sans-serif;
+}
+.staff-picker-count {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.staff-picker-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.staff-picker-clear:hover { text-decoration: underline; }
+/* A narrow picker (a phone, or a form column) puts each filter on its own row. */
+@container (max-width: 340px) {
+  .staff-picker-filters.staff-picker-filters { grid-template-columns: minmax(0, 1fr); }
+}

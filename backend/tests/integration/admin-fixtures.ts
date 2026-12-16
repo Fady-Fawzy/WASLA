@@ -88,9 +88,9 @@ export async function account(db: Database, email: string, subtype: Parameters<t
 
 async function seedFixtures(db: Database) {
   // Atitle holds the admin type: admin@ is the Super Admin, finance@ a General Admin, material@ a Material Admin.
-  const admin = await account(db, "admin@wasla.test", { role: "Administrator", title: "Super Admin", department: "Management", salary: 1000 });
-  const finance = await account(db, "finance@wasla.test", { role: "Administrator", title: "General Admin", department: "Finance", salary: 800 });
-  const materialAdmin = await account(db, "material@wasla.test", { role: "Administrator", title: "Material Admin", department: "Procurement", salary: 800 });
+  const admin = await account(db, "admin@wasla.test", { role: "Administrator", title: "Super Admin", salary: 1000 });
+  const finance = await account(db, "finance@wasla.test", { role: "Administrator", title: "General Admin", salary: 800 });
+  const materialAdmin = await account(db, "material@wasla.test", { role: "Administrator", title: "Material Admin", salary: 800 });
   const engineer = await account(db, "eng@wasla.test", { role: "Engineer", specialization: "Structural", yearsOfExp: 5, salary: 900 });
   const clientId = await account(db, "client@wasla.test", { role: "Client", address: "Cairo" });
   const supplierId = await account(db, "supplier@wasla.test", { role: "Supplier", taxRegNo: "TAX-1", address: "Giza" });

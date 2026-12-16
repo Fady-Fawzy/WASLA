@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { daysBetweenIsoDates } from "../../utils/dateFormat";
 import { day, kinds } from "./demoData";
-import { dateText, material, pending, reviewOrder } from "./operations";
+import { actions, dateText, material, pending, reviewOrder } from "./operations";
 import { AllClear, AnimatedNumber, Badge, Select, StepTransition, useAnyDialogOpen } from "../../components/DashboardUI";
 import { useJustCleared, useSettlingRows } from "../../hooks/useSettlingRows";
 import { DURATION, INSTANT, enter, leave } from "../../utils/motion";
@@ -151,7 +151,9 @@ export function ReviewQueue({ records, open, compact = false }) {
       <StepTransition stepKey={"page-" + current} index={current} className="ad-queue-page">
       <AnimatePresence initial={false} mode="popLayout">
       {visible.map(({ row: r, settled }) => {
-        const actionLabel = pending(r) ? reviewLabels[r.kind] ?? "Review" : "View details";
+        // An approved transfer is past its decision: the row says the step left (complete it) and its status.
+        const inProgress = r.kind === "transfer" && r.status !== "Pending" && pending(r);
+        const actionLabel = inProgress ? actions(r)[0] ?? "View details" : pending(r) ? reviewLabels[r.kind] ?? "Review" : "View details";
         const Icon = icons[r.kind] ?? ClipboardCheck;
         const days = daysBetweenIsoDates(r.date, day());
         return (
@@ -185,7 +187,7 @@ export function ReviewQueue({ records, open, compact = false }) {
               <small>{days ? days + "d ago" : "Today"}</small>
             </span>
             <span>
-              <Badge>{pending(r) ? r.priority : r.status}</Badge>
+              <Badge>{pending(r) && !inProgress ? r.priority : r.status}</Badge>
             </span>
             {settled ? (
               <span className="ad-settled-note">

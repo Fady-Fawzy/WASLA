@@ -1,6 +1,7 @@
 // This local service connects workspace screens to demo data and commands.
 import { initialData, clients, staff, materials, suppliers, warehouse, day } from "../pages/admin/demoData.js";
 import { applyAction, can, profiles, receivesComplaints } from "../pages/admin/operations.js";
+import { offerKeyOf } from "./schema/offerStatus.js";
 import { decidePreviewSuggestion, refreshPreviewRequests } from "../pages/admin/movementPreview.js";
 import { clientAccounts, createClientDemo } from "../pages/client/demoData.js";
 import { clientView, updateDemo } from "../pages/client/clientState.js";
@@ -69,7 +70,7 @@ export function procurementView(db) {
     const review = db.records.find(row => row.id === request?.reviewId);
     const expired = offer.valid < day();
     // Server offers carry their stored status; demo offers derive it from the review record.
-    return { ...offer, status: review?.offer === offer.id ? "Selected" : offer.status ?? (expired ? "Expired" : "Submitted") };
+    return { ...offer, status: review?.offer && review.offer === offerKeyOf(offer) ? "Selected" : offer.status ?? (expired ? "Expired" : "Submitted") };
   });
   return { requests, offers };
 }

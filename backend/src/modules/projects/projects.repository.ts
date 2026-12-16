@@ -1,10 +1,25 @@
-import { and, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
-import { clientQuotation, engineer, project, projectTask, siteInspection, userAccount, worker, workRequest } from "../../db/index.js";
+import {
+  clientQuotation,
+  engineer,
+  materialTransfer,
+  payment,
+  paymentProject,
+  project,
+  projectMaterialRequest,
+  projectTask,
+  siteInspection,
+  transferringDetails,
+  userAccount,
+  worker,
+  workRequest,
+} from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toNumber } from "../../shared/utils/dto.js";
+import { UNFINISHED_INSPECTION_STATUSES } from "../../shared/constants/domain.js";
 import { localIsoDate } from "../../shared/utils/dates.js";
 
 /** ProjectDto (API-DATA-CONTRACTS, CLIENT-005), with the lead engineer's name. DATE columns are already YYYY-MM-DD strings. */
@@ -176,11 +191,53 @@ export interface ProjectPatch {
   completionPercent?: number;
 }
 
+/** "2 material requests, 1 site inspection": the open work as words, or "" when there is none. */
+function describeOpenWork(counts: readonly [number, string, string][]) {
+  return counts
+    .filter(([n]) => n > 0)
+    .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+    .join(", ");
+}
+
+/**
+ * What still has to be finished before the project can be completed: pending or approved material
+ * requests, unfinished site inspections, tasks in progress, pending or approved transfers into or out
+ * of the project, and pending client payments. Returns the words for a 409 message, "" when nothing is open.
+ */
+export async function describeProjectOpenWork(tx: Tx, projectId: number) {
+  const one = async (query: PromiseLike<{ n: number }[]>) => (await query)[0]?.n ?? 0;
+  const requests = await one(tx.select({ n: count() }).from(projectMaterialRequest).where(and(eq(projectMaterialRequest.Project_ID, projectId), inArray(projectMaterialRequest.PMRstatus, ["Pending", "Approved"]))));
+  const inspections = await one(tx.select({ n: count() }).from(siteInspection).where(and(eq(siteInspection.P_ID, projectId), inArray(siteInspection.SIstatus, UNFINISHED_INSPECTION_STATUSES))));
+  const tasks = await one(tx.select({ n: count() }).from(projectTask).where(and(eq(projectTask.Project_ID, projectId), eq(projectTask.PTtask_status, "In progress"))));
+  const transfers = await one(
+    tx
+      .select({ n: count() })
+      .from(materialTransfer)
+      .innerJoin(transferringDetails, eq(transferringDetails.Material_transfer_ID, materialTransfer.MT_ID))
+      .where(and(inArray(materialTransfer.MTstatus, ["Pending", "Approved"]), or(eq(transferringDetails.Source_project, projectId), eq(transferringDetails.Destination_project, projectId)))),
+  );
+  const payments = await one(
+    tx
+      .select({ n: count() })
+      .from(payment)
+      .innerJoin(paymentProject, eq(paymentProject.PAY_ref, payment.PAY_ref))
+      .where(and(eq(paymentProject.Project_ID, projectId), eq(payment.PAYstatus, "Pending"))),
+  );
+  return describeOpenWork([
+    [requests, "material request", "material requests"],
+    [inspections, "site inspection", "site inspections"],
+    [tasks, "task in progress", "tasks in progress"],
+    [transfers, "transfer", "transfers"],
+    [payments, "pending payment", "pending payments"],
+  ]);
+}
+
 /**
  * ENG-001 (BD-15 default). An Administrator changes the leader (assigned today), the target date,
- * the status or the completion percentage. Completing sets the actual end date to today; moving a
- * Completed project back clears it. The project's leader engineer may change the completion
- * percentage only, and only while the project is In progress. The project row is locked while the
+ * the status or the completion percentage. Completing needs no open work (see
+ * `describeProjectOpenWork`), sets the actual end date to today and the completion to 100%. A Completed
+ * project's status never changes again (409 PROJECT_COMPLETED) and it stays at 100%. The
+ * project's leader engineer may change the completion percentage only, and only while the project is In progress. The project row is locked while the
  * change is checked and saved.
  */
 export async function updateProject(db: Database, actor: AuthState, projectId: number, patch: ProjectPatch) {
@@ -197,6 +254,10 @@ export async function updateProject(db: Database, actor: AuthState, projectId: n
       assertProjectInProgress(current.Pstatus);
     }
 
+    if (current.Pstatus === "Completed" && patch.status !== undefined && patch.status !== "Completed") {
+      throw new ConflictError("A completed project cannot be reopened or put on hold.", "PROJECT_COMPLETED");
+    }
+
     const today = localIsoDate();
     const changes: Partial<typeof project.$inferInsert> = {};
     if (patch.leaderEngId !== undefined && patch.leaderEngId !== current.Leader_eng_id) {
@@ -205,6 +266,9 @@ export async function updateProject(db: Database, actor: AuthState, projectId: n
       changes.Assignment_date = today;
     }
     if (patch.completionPercent !== undefined) {
+      if ((patch.status ?? current.Pstatus) === "Completed" && patch.completionPercent !== 100) {
+        throw new ValidationError({ completionPercent: ["A completed project is 100% complete."] });
+      }
       changes.Pcompletion_percent = patch.completionPercent.toFixed(2);
     }
     if (patch.targetDate !== undefined) {
@@ -219,9 +283,11 @@ export async function updateProject(db: Database, actor: AuthState, projectId: n
         if (today < current.Pstart_date) {
           throw new ValidationError({ status: ["A project cannot be completed before its start date."] });
         }
+        const open = await describeProjectOpenWork(tx, projectId);
+        if (open) throw new ConflictError(`Finish or close these first: ${open}.`, "PROJECT_HAS_OPEN_WORK");
         changes.Pactual_end_date = today;
-      } else if (current.Pstatus === "Completed") {
-        changes.Pactual_end_date = null;
+        // A completed project is fully done, whatever percentage was last reported.
+        changes.Pcompletion_percent = "100.00";
       }
     }
 

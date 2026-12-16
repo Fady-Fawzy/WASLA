@@ -51,7 +51,6 @@ export function mapUserAccountDto(dto) {
     administrator: admin
       ? {
           title: pick(admin, "Atitle", "title"),
-          department: pick(admin, "Adepartment", "department"),
           salary: Number(pick(admin, "Asalary", "salary") ?? 0),
         }
       : null,
@@ -372,6 +371,15 @@ export function mapMovementSuggestionsDto(dto) {
       sourceProjectId: s.sourceProjectId ?? null,
       destinationProjectId: s.destinationProjectId ?? null,
       warehouseId: s.warehouseId ?? null,
+      // Older servers send no `sources`; fall back to the single source the top-level fields describe.
+      sources: Array.isArray(s.sources)
+        ? s.sources.map((source) => ({
+            type: source.type ?? "",
+            sourceProjectId: source.sourceProjectId ?? null,
+            warehouseId: source.warehouseId ?? null,
+            lines: (Array.isArray(source.lines) ? source.lines : []).map(line),
+          }))
+        : [{ type: s.type ?? "", sourceProjectId: s.sourceProjectId ?? null, warehouseId: s.warehouseId ?? null, lines: (Array.isArray(s.lines) ? s.lines : []).map(line) }],
       lines: (Array.isArray(s.lines) ? s.lines : []).map(line),
       reason: { kind: s.reason?.kind ?? "request", projectId: s.reason?.projectId ?? null, pmrIds: Array.isArray(s.reason?.pmrIds) ? s.reason.pmrIds.map(Number) : [] },
       priority: s.priority ?? null,

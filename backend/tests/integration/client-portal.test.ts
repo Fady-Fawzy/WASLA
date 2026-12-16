@@ -298,7 +298,10 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
       const booked = (await client.post("/api/v1/inspections/bookings", { workRequestId: wr, date: inDays(5), description: "Visit" })).body;
 
       const finance = await as("finance@wasla.test");
-      const confirm = { condEngineerId: ids.engineer, assignmentDate: "2026-12-06", estimatedCost: 750.5, projectId: ids.projects[0] };
+      const confirm = { condEngineerId: ids.engineer, assignmentDate: "2026-12-06", estimatedCost: 750.5 };
+      // A booking is for a work request: it cannot be tied to a project as well.
+      const both = await finance.patch(`/api/v1/inspections/${booked.id}/confirm`, { ...confirm, projectId: ids.projects[0] });
+      expect(both.status).toBe(422);
       const res = await finance.patch(`/api/v1/inspections/${booked.id}/confirm`, confirm);
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
@@ -308,7 +311,7 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
         condEngineerName: "eng",
         assignmentDate: "2026-12-06",
         estimatedCost: 750.5,
-        projectId: ids.projects[0],
+        projectId: null,
         workRequestIds: [wr],
       });
       // The client now sees who is coming.
@@ -438,7 +441,7 @@ describe.skipIf(!testDatabaseUrl)("Client portal (PostgreSQL integration)", () =
   describe("messages (D2)", () => {
     it("lists Active administrators and the lead engineers of the client's own projects, once each", async () => {
       await account(db, "eng2@wasla.test", { role: "Engineer", specialization: "MEP", yearsOfExp: 3, salary: 700 });
-      await account(db, "admin2@wasla.test", { role: "Administrator", title: "General Admin", department: "Ops", salary: 700 });
+      await account(db, "admin2@wasla.test", { role: "Administrator", title: "General Admin", salary: 700 });
       await db.update(userAccount).set({ Uacc_status: "Inactive" }).where(eq(userAccount.Uemail, "admin2@wasla.test"));
 
       const client = await as("client@wasla.test");

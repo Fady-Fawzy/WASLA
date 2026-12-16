@@ -28,7 +28,6 @@ export const FIELD_LIMITS = Object.freeze({
   Uemail: 254,
   Uacc_status: 30,
   Atitle: 100,
-  Adepartment: 100,
   ENGspecialization: 150,
   Caddress: 500,
   Stax_reg_no: 50,
@@ -279,7 +278,6 @@ export function validateStaffInput(input) {
     phone: optionalString(input?.phone, "Phone number", FIELD_LIMITS.Uphone_number),
     administrator: {
       title: requireNewAdminType(input?.title),
-      department: requireNonEmptyString(input?.department, "Department", FIELD_LIMITS.Adepartment),
       salary,
     },
   };
@@ -391,8 +389,19 @@ export function validateWorkerTaskAssignment(input, worker) {
   return { taskId, assignmentDate };
 }
 
+/**
+ * ADM-006: an inspection is for exactly one of an existing project (`projectId`) or one work request
+ * with no project yet (`workRequestId`). The clean body carries only the one that was given.
+ */
 export function validateSiteInspectionInput(input) {
-  const projectId = requirePositiveId(input?.projectId, "Project (P_ID)");
+  const hasProject = input?.projectId != null && input.projectId !== "";
+  const hasRequest = input?.workRequestId != null && input.workRequestId !== "";
+  if (hasProject === hasRequest) {
+    throw Error("Choose a project (P_ID) or a work request with no project yet: one of them, not both.");
+  }
+  const subject = hasProject
+    ? { projectId: requirePositiveId(input.projectId, "Project (P_ID)") }
+    : { workRequestId: requirePositiveId(input.workRequestId, "Work request") };
   const condEngineerId = requirePositiveId(input?.condEngineerId, "Conducting engineer");
   const assignmentDate = requireIsoDate(input?.assignmentDate, "Assignment date");
   const date = requireNonEmptyString(input?.date, "Inspection date/time");
@@ -401,10 +410,23 @@ export function validateSiteInspectionInput(input) {
   const notes = optionalString(input?.notes, "Inspection notes");
   const estimatedCost = requireNonNegativeNumber(input?.estimatedCost, "Estimated cost");
   const status = requireNonEmptyString(input?.status ?? "Scheduled", "Inspection status", FIELD_LIMITS.SIstatus);
-  const workRequestIds = Array.isArray(input?.workRequestIds)
-    ? [...new Set(input.workRequestIds.map((id) => requirePositiveId(id, "Linked work request")))]
-    : [];
-  return { projectId, condEngineerId, assignmentDate, date, description, notes, estimatedCost, status, workRequestIds };
+  return { ...subject, condEngineerId, assignmentDate, date, description, notes, estimatedCost, status };
+}
+
+const PHONE_RE = /^[+0-9 ()-]*$/;
+
+/**
+ * ADM-019: a new warehouse (Super Admin only; the server checks the role). Name and address are
+ * required; the capacity is more than 0 with at most 3 decimals (NUMERIC(18,3)); the phone is optional.
+ */
+export function validateWarehouseInput(input) {
+  const name = requireNonEmptyString(input?.name, "Warehouse name", FIELD_LIMITS.WARname);
+  const address = requireNonEmptyString(input?.address, "Address", FIELD_LIMITS.WARaddress);
+  const capacity = requirePositiveNumber(input?.capacity, "Capacity");
+  if (Math.abs(capacity * 1000 - Math.round(capacity * 1000)) > 1e-6) throw Error("Capacity can have at most 3 decimal places.");
+  const phone = optionalString(input?.phone, "Phone", FIELD_LIMITS.WARphone);
+  if (phone && !PHONE_RE.test(phone)) throw Error("Phone can use digits, spaces and + ( ) - only.");
+  return { name, address, capacity, phone };
 }
 
 /**
@@ -607,13 +629,13 @@ function paymentFields(input) {
   return { payRef, amount, date, validationLink };
 }
 
-/** A supplier payment, recorded by an Administrator for a supplier offer (project link optional). */
+/** A supplier payment, recorded by an Administrator for a supplier offer. Only client payments belong to a project. */
 export function validatePaymentInput(input) {
   if (input?.kind === "client") throw Error("Client payments are recorded by the client who paid.");
   const adminId = requirePositiveId(input?.adminId, "Recording administrator");
   const supplierOfferId = requirePositiveId(input?.supplierOfferId, "Supplier offer");
-  const projectId = given(input?.projectId) ? requirePositiveId(input.projectId, "Linked project") : null;
-  return { ...paymentFields(input), supplierOfferId, adminId, projectId };
+  if (given(input?.projectId)) throw Error("A supplier payment is not linked to a project; only client payments are.");
+  return { ...paymentFields(input), supplierOfferId, adminId };
 }
 
 /** A client payment, recorded by the Client for one of their own projects; it has no supplier offer. */

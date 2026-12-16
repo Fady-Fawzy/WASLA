@@ -73,42 +73,46 @@ export function refreshPreviewRequests(db, projectIds) {
  * admin. Approving also refreshes the destination project's requests. Throws like the server does when the
  * suggestion has gone or changed.
  */
-export function decidePreviewSuggestion(db, actor, { key, decision, lines }) {
+export function decidePreviewSuggestion(db, actor, { key, decision, lines, sources }) {
   if (!["Approve", "Reject"].includes(decision)) throw Error("Choose Approve or Reject.");
   const snapshot = previewSnapshot(db);
-  const suggestion = findSuggestion(computeMovement(snapshot), key, lines);
+  const suggestion = findSuggestion(computeMovement(snapshot), key, lines, sources);
   const refOf = (projectId) => db.projects.find((p) => p.numericId === projectId)?.id;
-  const warehouseName = db.warehouses?.find((w) => w.id === suggestion.warehouseId)?.name;
-  const from = suggestion.sourceProjectId != null ? refOf(suggestion.sourceProjectId) : warehouseName;
-  const to = suggestion.destinationProjectId != null ? refOf(suggestion.destinationProjectId) : warehouseName;
+  const warehouseNameOf = (id) => db.warehouses?.find((w) => w.id === id)?.name;
   if (decision === "Approve" && suggestion.destinationProjectId != null) {
     if (db.projects.find((p) => p.numericId === suggestion.destinationProjectId)?.status !== "In progress") {
       throw new MovementError("The destination project is not In progress, so this transfer cannot go ahead.", { status: 409, code: "TRANSFER_DESTINATION_INACTIVE" });
     }
   }
-  const mtId = Math.max(0, ...db.records.filter((r) => r.kind === "transfer").map((r) => r.mtId ?? 0), 100) + 1;
-  const items = suggestion.lines.map((l) => ({ code: l.materialCode, qty: l.quantity }));
   const approved = decision === "Approve";
-  const record = {
-    id: `MT-${mtId}`,
-    kind: "transfer",
-    title: `${suggestion.type}: ${items.map((i) => i.code).join(", ")}`,
-    who: `${db.projects.find((p) => p.id === from)?.name ?? from} → ${db.projects.find((p) => p.id === to)?.name ?? to}`,
-    date: day(),
-    priority: "Normal",
-    status: approved ? "Approved" : "Rejected",
-    fields: {},
-    mtId,
-    transferType: suggestion.type,
-    from,
-    to,
-    code: items[0]?.code ?? "",
-    qty: items[0]?.qty ?? 0,
-    items,
-    reviewer: actor.name,
-    history: [{ action: decision, by: actor.name, date: day(), at: Date.now() }],
-  };
-  const next = { ...db, records: [record, ...db.records] };
+  let mtId = Math.max(0, ...db.records.filter((r) => r.kind === "transfer").map((r) => r.mtId ?? 0), 100);
+  // One transfer per source, as the server records them.
+  const created = suggestion.sources.map((source) => {
+    mtId += 1;
+    const from = source.sourceProjectId != null ? refOf(source.sourceProjectId) : warehouseNameOf(source.warehouseId);
+    const to = suggestion.destinationProjectId != null ? refOf(suggestion.destinationProjectId) : warehouseNameOf(source.warehouseId);
+    const items = source.lines.map((l) => ({ code: l.materialCode, qty: l.quantity }));
+    return {
+      id: `MT-${mtId}`,
+      kind: "transfer",
+      title: `${source.type}: ${items.map((i) => i.code).join(", ")}`,
+      who: `${db.projects.find((p) => p.id === from)?.name ?? from} → ${db.projects.find((p) => p.id === to)?.name ?? to}`,
+      date: day(),
+      priority: "Normal",
+      status: approved ? "Approved" : "Rejected",
+      fields: {},
+      mtId,
+      transferType: source.type,
+      from,
+      to,
+      code: items[0]?.code ?? "",
+      qty: items[0]?.qty ?? 0,
+      items,
+      reviewer: actor.name,
+      history: [{ action: decision, by: actor.name, date: day(), at: Date.now() }],
+    };
+  });
+  const next = { ...db, records: [...created.reverse(), ...db.records] };
   if (approved && suggestion.destinationProjectId != null) next.requests = refreshPreviewRequests(next, [suggestion.destinationProjectId]);
   return next;
 }

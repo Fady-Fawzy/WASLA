@@ -74,7 +74,7 @@
   font-size: 13px;
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.ad-app :is(input, select, textarea):hover:not(:disabled):not(:focus) {
+.ad-app :is(input, select, textarea):hover:not(:disabled):not(:focus):not([readonly]) {
   border-color: var(--ink);
 }
 .ad-app :is(input, select, textarea):focus {
@@ -2144,7 +2144,35 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   .ad-comparison-cards dt { color: var(--muted); font-size: 12px; }
   .ad-comparison-cards dd { margin: 0; font-size: 13px; }
   .ad-comparison-cards .ad-offer-choice { display: flex; min-height: 44px; }
+  .ad-comparison-cards article[data-chosen] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 }
+
+/* One choice per company material request: each whole offer is one row with one radio. */
+.ad-app .ad-offer-picker { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ad-app .ad-offer-picker > legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.ad-app .ad-offer-picker .ad-offer-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease;
+}
+.ad-app .ad-offer-picker .ad-offer-option:hover:not([data-closed]) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.ad-app .ad-offer-picker .ad-offer-option[data-chosen] { border-color: var(--accent); background: var(--accent-soft); }
+.ad-app .ad-offer-picker .ad-offer-option[data-closed] { cursor: default; opacity: .65; }
+.ad-app .ad-offer-picker .ad-offer-option > input { margin: 0; accent-color: var(--accent); }
+.ad-app .ad-offer-picker .ad-offer-option:not(:has(> input)) { grid-template-columns: minmax(0, 1fr) auto; }
+.ad-offer-option-main { display: grid; gap: 2px; min-width: 0; }
+.ad-offer-option-main small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.ad-offer-option-total { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ad-offer-option > .ad-badge { grid-column: 2 / -1; justify-self: start; }
+.ad-compare-heading { margin-top: 18px; }
 
 @media (max-width: 650px) {
   .ad-module-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2177,6 +2205,28 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   font: 400 14px/1.5 Poppins, "Segoe UI", sans-serif;
 }
 .ad-form textarea { resize: vertical; }
+/* Filled in from another record and not editable here: a quiet, filled well instead of an input. */
+.ad-form :is(input, textarea)[readonly],
+.ad-form :is(input, textarea)[readonly]:hover {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--line) 38%, var(--surface-subtle));
+  color: var(--ink);
+  font-weight: 500;
+  cursor: default;
+  caret-color: transparent;
+}
+.ad-form :is(input, textarea)[readonly]:focus,
+.ad-form :is(input, textarea)[readonly]:focus-visible { border-color: transparent; outline: none; }
+.ad-locked { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
+.ad-locked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ad-locked-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
 .ad-form .ws-select { width: 100%; }
 .ad-form .ws-select-trigger { min-height: 44px; padding: 8px 10px; border-radius: 7px; font: 400 14px/1.5 Poppins, "Segoe UI", sans-serif; }
 .ad-form-line { display: flex; align-items: center; gap: 6px; }
@@ -3098,6 +3148,34 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 }
 .ad-mv-route > svg {
   color: var(--muted);
+}
+/* Sources of a request: the name on the left, its quantity right-aligned with tabular numbers. */
+.ad-mv-sources {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-mv-sources li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.ad-mv-sources strong {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ad-mv-sources b {
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
 }
 [dir="rtl"] .ad-mv-route > svg {
   transform: scaleX(-1);

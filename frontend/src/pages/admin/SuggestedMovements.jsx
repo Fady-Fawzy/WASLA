@@ -26,6 +26,23 @@ function LineList({ lines }) {
   );
 }
 
+/** Each source of a request with the quantity it gives, warehouse first. The material is named only when the card has several. */
+function SourceRows({ rows, showMaterial }) {
+  return (
+    <ul className="ad-mv-sources">
+      {rows.map((row) => (
+        <li key={row.key}>
+          <strong>
+            {row.label}
+            {showMaterial && <small>{row.name}</small>}
+          </strong>
+          <b>{quantityText(row.quantity, row.unit)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SuggestionCard({ suggestion, busy, saving, onDecide }) {
   return (
     <li className="ad-mv-card" data-priority={suggestion.priority ?? undefined} aria-busy={saving ? true : undefined}>
@@ -39,7 +56,7 @@ function SuggestionCard({ suggestion, busy, saving, onDecide }) {
       <div className="ad-mv-route">
         <div>
           <small>From</small>
-          <strong>{suggestion.from}</strong>
+          {suggestion.sourceRows.length ? <SourceRows rows={suggestion.sourceRows} showMaterial={suggestion.lines.length > 1} /> : <strong>{suggestion.from}</strong>}
         </div>
         <ArrowRight size={18} aria-hidden="true" />
         <div>
@@ -83,6 +100,7 @@ export default function SuggestedMovements({ movement, command }) {
         key: suggestion.key,
         decision,
         lines: suggestion.seen,
+        sources: suggestion.seenSources,
         previewNotice: `Movement ${DECISIONS[decision].past}.`,
       });
     } catch (problem) {

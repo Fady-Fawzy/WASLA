@@ -32,10 +32,10 @@ describe.skipIf(!testDatabaseUrl)("Phase 9 staff accounts (PostgreSQL integratio
       name: "Omar Said",
       email: "Omar@Wasla.test",
       password,
-      administrator: { title: "Material Admin", department: "Procurement", salary: 8000 },
+      administrator: { title: "Material Admin", salary: 8000 },
     });
     expect(admin.status).toBe(201);
-    expect(admin.body).toMatchObject({ role: "Administrator", accStatus: "Active", email: "omar@wasla.test", administrator: { title: "Material Admin", department: "Procurement" } });
+    expect(admin.body).toMatchObject({ role: "Administrator", accStatus: "Active", email: "omar@wasla.test", administrator: { title: "Material Admin" } });
     expect((await (await signInWith("omar@wasla.test")).get("/api/v1/auth/me")).status).toBe(200);
   });
 
@@ -56,7 +56,7 @@ describe.skipIf(!testDatabaseUrl)("Phase 9 staff accounts (PostgreSQL integratio
   });
 
   it("refuses a taken email, a weak password and missing administrator details", async () => {
-    const administrator = { title: "General Admin", department: "Projects", salary: 1 };
+    const administrator = { title: "General Admin", salary: 1 };
     const taken = await post("admin@wasla.test", { role: "Administrator", name: "Dup", email: "eng@wasla.test", password, administrator });
     expect(taken.status).toBe(409);
     expect(taken.body.code).toBe("EMAIL_TAKEN");
@@ -66,7 +66,7 @@ describe.skipIf(!testDatabaseUrl)("Phase 9 staff accounts (PostgreSQL integratio
   });
 
   it("only administrators may add staff", async () => {
-    const body = { role: "Administrator", name: "A", email: "a@wasla.test", password, administrator: { title: "General Admin", department: "D", salary: 1 } };
+    const body = { role: "Administrator", name: "A", email: "a@wasla.test", password, administrator: { title: "General Admin", salary: 1 } };
     expect((await post("eng@wasla.test", body)).status).toBe(403);
     expect((await post("client@wasla.test", body)).status).toBe(403);
   });

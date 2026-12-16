@@ -20,6 +20,7 @@ import {
 } from "./operations";
 import { AnimatedNumber, Badge, CellLines, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, DueDate, Facts, Progress, StepTransition } from "../../components/DashboardUI";
 import { OfferComparison } from "./OverviewPanels";
+import { offerKeyOf } from "../../services/schema/offerStatus";
 import { procurementView } from "../../services/demoWorkspace";
 
 function TransferJourney({ db, row }) {
@@ -218,22 +219,27 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
   if (type === "record") {
     const r = target.item;
     const req = r.kind === "offer" ? db.companyRequests.find((request) => request.reviewId === r.id) : null;
-    const choice = r.kind === "offer" ? db.supplierOffers.find((option) => option.id === offer) : null;
-    if (confirm === "Reject" && choice) confirmationText = "Reject " + choice.supplier + "'s offer (" + choice.id + ")?";
+    // `offer` is a whole offer (all its material lines), picked once for the whole request.
+    const choiceLines = r.kind === "offer" ? db.supplierOffers.filter((option) => option.requestId === r.who && offerKeyOf(option) === offer) : [];
+    const choice = choiceLines[0] ?? null;
+    const choiceTotal = choiceLines.reduce((sum, line) => sum + line.qty * line.price, 0);
+    if (confirm === "Reject" && choice) confirmationText = "Reject " + choice.supplier + "'s offer " + offer + "?";
     else if (confirm === "Reject") confirmationText = "Mark “" + r.title + "” (" + id + ") as rejected / inactive?";
     else if (confirm === "Activate") confirmationText = "Activate " + r.who + " so this account can sign in and access WASLA?";
     else if (confirm === "Select offer") {
       if (choice)
         confirmationText =
-          "Select " +
+          "Accept " +
           choice.supplier +
+          "'s offer " +
+          offer +
           " (" +
-          choice.id +
+          choiceLines.length +
+          (choiceLines.length === 1 ? " material, " : " materials, ") +
+          money(choiceTotal) +
           ") for " +
-          money(choice.qty * choice.price) +
-          " on " +
           (req?.id ?? procurement.id) +
-          "?";
+          "? Every other open offer on this request will be rejected.";
     } else if (confirm === "Verify")
       confirmationText =
         "Mark " +
@@ -341,7 +347,9 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
         {r.kind === "offer" && (
           <>
             <h3>Compare supplier offers</h3>
-            <p className="ad-note">Selecting a supplier accepts the entire offer, including all its materials.</p>
+            <p className="ad-note">
+              Choose one offer for the whole request. Accepting it accepts all of its materials and rejects the other offers.
+            </p>
             <OfferComparison
               request={req ?? procurement}
               offers={db.supplierOffers.filter((o) => o.requestId === r.who)}
@@ -559,7 +567,6 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
           values={{
             Role: s.role,
             Title: s.title ?? "—",
-            Department: s.department ?? "—",
             Email: s.email ?? "—",
             "Account status": s.accStatus ?? "Active",
           }}

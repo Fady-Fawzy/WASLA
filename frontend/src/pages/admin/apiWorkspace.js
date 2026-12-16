@@ -3,7 +3,7 @@
 // display references ("PR-01"), names instead of IDs, and payments/complaints/pending accounts as
 // review records.
 import { deriveDisplayRef } from "../../services/api/mappers.js";
-import { isAwardedOffer } from "../../services/schema/offerStatus.js";
+import { isAwardedOffer, offerKeyOf } from "../../services/schema/offerStatus.js";
 import { localIsoDate } from "../../utils/dateFormat.js";
 import { adminAccess, adminTypeForTitle, receivesComplaints, setMaterialCatalog } from "./operations.js";
 import { STALE_SUGGESTION_CODES, buildMovementView, staleSuggestionMessage } from "./movementModel.js";
@@ -245,12 +245,17 @@ export function buildAdminWorkspace(data, me) {
       ),
     );
 
+  // A work request has a project once one was made from its quotation.
+  const projectRefByRequest = new Map(
+    data.projects.map((p) => [quotationsById.get(p.clientQuotationId)?.workRequestId, p.displayRef]).filter(([wrId]) => wrId != null),
+  );
   const workRequests = data.workRequests.map((wr) => ({
     id: wr.id,
     ref: wr.displayRef,
     title: wr.title,
     client: clientNameOfRequest(wr),
     status: wr.status,
+    project: projectRefByRequest.get(wr.id) ?? null,
   }));
 
   const workRecords = data.workRequests.map((wr) =>
@@ -394,7 +399,8 @@ export function buildAdminWorkspace(data, me) {
   });
 
   // One offer review per company request that has offers: it waits for a decision while the
-  // request is Open and some offer is still Submitted. `offer` is the accepted row, once there is one.
+  // request is Open and some offer is still Submitted. `offer` is the accepted offer's reference
+  // (the whole offer, not one of its material lines), once there is one.
   const offerRecords = [];
   for (const request of companyRequests) {
     const rows = supplierOffers.filter((o) => o.requestId === request.id);
@@ -411,7 +417,7 @@ export function buildAdminWorkspace(data, me) {
         request.issueDate,
         waiting ? "Pending" : request.status === "Open" ? "No open offers" : request.status,
         { Request: request.id, Warehouse: request.warehouse, "Closing date": request.closingDate ?? "—" },
-        { offer: rows.find((o) => isAwardedOffer(o.status))?.id },
+        { offer: offerKeyOf(rows.find((o) => isAwardedOffer(o.status))) ?? undefined },
       ),
     );
   }
@@ -515,8 +521,14 @@ export function dispatchAdminCommand(command, db, api) {
   if (action === "decideSuggestion") {
     const approved = command.decision === "Approve";
     return api
-      .decideSuggestion({ key: command.key, decision: command.decision, lines: command.lines })
-      .then((t) => (approved ? `Movement approved as ${t.displayRef}. Complete it once the material has moved.` : `Movement rejected and recorded as ${t.displayRef}.`))
+      .decideSuggestion({ key: command.key, decision: command.decision, lines: command.lines, sources: command.sources })
+      .then(({ transfers }) => {
+        const refs = transfers.map((t) => t.displayRef);
+        const named = refs.length > 1 ? `${refs.slice(0, -1).join(", ")} and ${refs[refs.length - 1]}` : refs[0];
+        return approved
+          ? `Movement approved as ${named}. Complete ${refs.length > 1 ? "them" : "it"} once the material has moved.`
+          : `Movement rejected and recorded as ${named}.`;
+      })
       .catch((problem) => {
         // The queue moved on while the admin looked at it: say so plainly (the page reloads the queue).
         if (STALE_SUGGESTION_CODES.includes(problem?.code)) {
@@ -524,6 +536,9 @@ export function dispatchAdminCommand(command, db, api) {
         }
         throw problem;
       });
+  }
+  if (action === "createWarehouse") {
+    return api.createWarehouse(command.input).then((w) => `${w.name} added as ${w.displayRef}.`);
   }
   if (action === "createStaff") {
     return api.createStaff(command.input).then((u) => `${u.name} added as an Active administrator.`);
@@ -560,13 +575,18 @@ export function dispatchAdminCommand(command, db, api) {
     return api.setTransferStatus(record.mtId, status).then(() => `Transfer ${record.id} ${status.toLowerCase()}.`);
   }
   if (record?.kind === "offer" && (action === "Select offer" || action === "Reject")) {
-    // The drawer passes the offer row the admin picked in the comparison.
-    const row = db.supplierOffers.find((o) => o.id === command.offer && o.requestId === record.who);
+    // The drawer passes the whole offer the admin picked (its reference). Accepting it accepts every
+    // material line, and the server rejects the request's other Submitted offers and awards it.
+    const row = db.supplierOffers.find((o) => offerKeyOf(o) === command.offer && o.requestId === record.who);
     if (!row) throw new Error(action === "Reject" ? "Choose the offer to reject." : "Choose an offer first.");
     const status = action === "Reject" ? "Rejected" : "Accepted";
     return api
       .decideSupplierOffer(row.offerId, status)
-      .then(() => (status === "Accepted" ? `${row.supplier}'s offer accepted; ${record.who} is awarded.` : `${row.supplier}'s offer rejected.`));
+      .then(() =>
+        status === "Accepted"
+          ? `${row.supplier}'s offer ${offerKeyOf(row)} accepted; the other offers on ${record.who} were rejected and it is awarded.`
+          : `${row.supplier}'s offer ${offerKeyOf(row)} rejected.`,
+      );
   }
 
   throw new Error(`“${action}” isn't available on the server yet. Nothing was changed.`);
@@ -574,27 +594,31 @@ export function dispatchAdminCommand(command, db, api) {
 
 /**
  * Builds the ADM-006 body from the schedule-inspection form. `when` is a datetime-local value
- * (the admin's local time), sent as an ISO instant; `workRequestIds` are the ticked work requests.
+ * (the admin's local time), sent as an ISO instant. `subject` says what the inspection is for:
+ * "project" sends only `projectId`, "workRequest" sends only `workRequestId` (one with no project
+ * yet). Never both: the server refuses that too.
  */
-export function inspectionInputFrom(values, workRequestIds = []) {
+export function inspectionInputFrom(values) {
   const when = new Date(values.when);
   if (!values.when || Number.isNaN(when.getTime())) throw new Error("Choose the inspection date and time.");
+  const forRequest = values.subject === "workRequest";
+  const target = forRequest ? values.workRequestId : values.projectId;
+  if (!target) throw new Error(forRequest ? "Choose the work request." : "Choose the project.");
   return {
-    projectId: Number(values.projectId),
+    ...(forRequest ? { workRequestId: Number(target) } : { projectId: Number(target) }),
     condEngineerId: Number(values.condEngineerId),
     assignmentDate: values.assignmentDate,
     date: when.toISOString(),
     description: String(values.description ?? "").trim(),
     notes: String(values.notes ?? "").trim() || null,
     estimatedCost: Number(values.estimatedCost),
-    workRequestIds: [...new Set(workRequestIds.map(Number))],
   };
 }
 
 /**
  * Builds the confirm-booking body from the assign-engineer form: the engineer, the assignment date
- * (a local calendar day), the estimated cost and, when one is chosen, the project. Empty fields are
- * refused here rather than sent as 0.
+ * (a local calendar day) and the estimated cost. A booking is for a work request, so it never takes
+ * a project. Empty fields are refused here rather than sent as 0.
  */
 export function inspectionConfirmationFrom(values) {
   if (!values.condEngineerId) throw new Error("Choose the conducting engineer.");
@@ -603,9 +627,7 @@ export function inspectionConfirmationFrom(values) {
   if (!costText) throw new Error("Enter the estimated cost.");
   const estimatedCost = Number(costText);
   if (!Number.isFinite(estimatedCost) || estimatedCost < 0) throw new Error("The estimated cost must be 0 or more.");
-  const input = { condEngineerId: Number(values.condEngineerId), assignmentDate: values.assignmentDate, estimatedCost };
-  if (values.projectId) input.projectId = Number(values.projectId);
-  return input;
+  return { condEngineerId: Number(values.condEngineerId), assignmentDate: values.assignmentDate, estimatedCost };
 }
 
 /** Builds the ADM-012 body from the material-request form: a warehouse, dates and target-price lines. */
@@ -688,7 +710,6 @@ export function paymentInputFrom(values) {
     amount: Number(values.amount),
     date: values.date,
     supplierOfferId: Number(values.supplierOfferId),
-    projectId: values.projectId ? Number(values.projectId) : null,
     validationLink: String(values.validationLink ?? "").trim() || null,
   };
 }

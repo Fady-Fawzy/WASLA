@@ -22,6 +22,9 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const READ_ONLY_PROJECT_STATUSES = ["On hold", "Completed"] as const;
 export type ReadOnlyProjectStatus = (typeof READ_ONLY_PROJECT_STATUSES)[number];
 
+/** Site inspection statuses that are not finished: booked, not yet done, or being carried out. */
+export const UNFINISHED_INSPECTION_STATUSES = ["Requested", "Scheduled", "In progress"] as const;
+
 /**
  * Supplier offer statuses (SupplierOffer.SOstatus). An offer an administrator has Accepted is the
  * purchase order, and the supplier then moves it forward: Submitted -> Accepted (order issued) ->

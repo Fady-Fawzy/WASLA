@@ -155,7 +155,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) .ws-select-option:focus-visible {
   font-size: 13px;
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.ws-app :is(input, select, textarea):hover:not(:disabled):not(:focus) {
+.ws-app :is(input, select, textarea):hover:not(:disabled):not(:focus):not([readonly]) {
   border-color: var(--ink);
 }
 .ws-app :is(input, select, textarea):focus {

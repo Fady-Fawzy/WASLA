@@ -15,27 +15,35 @@ import {
   updateInspection,
 } from "./inspections.repository.js";
 
-const createBody = z.strictObject({
-  projectId: positiveId,
-  condEngineerId: positiveId,
-  assignmentDate: isoDate,
-  // A date-time with an offset, or a bare date (stored as midnight UTC; BD-11 time zone still open).
-  date: z.union([z.iso.datetime({ offset: true }), isoDate], { error: "Use an ISO date or date-time." }).transform((v) => new Date(v)),
-  description: requiredText("Description", 10_000),
-  notes: z
-    .string()
-    .trim()
-    .max(10_000)
-    .nullish()
-    .transform((v) => v || null),
-  estimatedCost: nonNegativeMoney,
-  status: requiredText("Status", 50).default("Scheduled"),
-  workRequestIds: z
-    .array(positiveId)
-    .max(50)
-    .default([])
-    .refine((ids) => new Set(ids).size === ids.length, "Each work request can be linked only once."),
-});
+/**
+ * An inspection is for exactly one of: an existing project (`projectId`), or one work request that
+ * has no project yet (`workRequestId`). Never both, never neither.
+ */
+const createBody = z
+  .strictObject({
+    projectId: positiveId.optional(),
+    workRequestId: positiveId.optional(),
+    condEngineerId: positiveId,
+    assignmentDate: isoDate,
+    // A date-time with an offset, or a bare date (stored as midnight UTC; BD-11 time zone still open).
+    date: z.union([z.iso.datetime({ offset: true }), isoDate], { error: "Use an ISO date or date-time." }).transform((v) => new Date(v)),
+    description: requiredText("Description", 10_000),
+    notes: z
+      .string()
+      .trim()
+      .max(10_000)
+      .nullish()
+      .transform((v) => v || null),
+    estimatedCost: nonNegativeMoney,
+    status: requiredText("Status", 50).default("Scheduled"),
+  })
+  .refine((body) => (body.projectId === undefined) !== (body.workRequestId === undefined), {
+    message: "Choose either a project or a work request with no project yet, not both.",
+    path: ["projectId"],
+  })
+  .transform(({ projectId, workRequestId, ...rest }) =>
+    projectId !== undefined ? { ...rest, projectId } : { ...rest, workRequestId: workRequestId! },
+  );
 
 /** A future date-time with an offset (what the Client picks for a visit). */
 const futureDateTime = z.iso
@@ -57,7 +65,6 @@ const confirmBody = z.strictObject({
   condEngineerId: positiveId,
   assignmentDate: isoDate,
   estimatedCost: nonNegativeMoney,
-  projectId: positiveId.optional(),
 });
 
 const inspectionParams = z.object({ siId: positiveId });

@@ -19,7 +19,6 @@ export const createStaffBody = z
     administrator: z
       .object({
         title: z.enum(["General Admin", "Material Admin"], { message: "Choose General Admin or Material Admin." }),
-        department: requiredText("Department", 100),
         salary,
       })
       .strict(),

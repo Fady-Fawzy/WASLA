@@ -96,7 +96,8 @@ export async function computeSuggestions(db: Reader): Promise<Plan> {
 
 /** A suggestion as the API sends it (§4.1): quantities as numbers. */
 function toSuggestionDto(s: Suggestion) {
-  return { ...s, lines: s.lines.map((l) => ({ materialCode: l.materialCode, quantity: fromQty(l.quantity) })) };
+  const toLines = (lines: Suggestion["lines"]) => lines.map((l) => ({ materialCode: l.materialCode, quantity: fromQty(l.quantity) }));
+  return { ...s, sources: s.sources.map((source) => ({ ...source, lines: toLines(source.lines) })), lines: toLines(s.lines) };
 }
 
 /** The `GET /material-movements/suggestions` body (§4.1). */
@@ -193,6 +194,8 @@ export interface SuggestionDecision {
   key: string;
   decision: "Approve" | "Reject";
   lines: { materialCode: string; quantity: number }[];
+  /** The sources the admin saw: one transfer is recorded per source. */
+  sources: { sourceProjectId: number | null; warehouseId: number | null; lines: { materialCode: string; quantity: number }[] }[];
 }
 
 /** True when both line lists hold the same codes with the same thousandths. */
@@ -202,46 +205,61 @@ function sameLines(planned: Suggestion["lines"], seen: SuggestionDecision["lines
   return planned.every((l) => wanted.get(l.materialCode) === l.quantity);
 }
 
+/** True when the planned sources match the ones the admin saw: same ends, same lines. */
+function sameSources(planned: Suggestion["sources"], seen: SuggestionDecision["sources"]) {
+  if (planned.length !== seen.length) return false;
+  return planned.every((p) => seen.some((s) => s.sourceProjectId === p.sourceProjectId && s.warehouseId === p.warehouseId && sameLines(p.lines, s.lines)));
+}
+
 /**
- * §4.2: records the admin's decision on a live suggestion as an ordinary transfer, Approved or
- * Rejected, with that admin on it. One transaction: the material locks are taken, the planner is
- * run again, and the suggestion must still be there with the lines the admin saw. Approving refreshes
- * the destination project's requests.
+ * §4.2: records the admin's decision on a live suggestion as ordinary transfers, Approved or
+ * Rejected, with that admin on them: one per source, because a transfer holds one quantity per
+ * material. One transaction: the material locks are taken, the planner is run again, and the
+ * suggestion must still be there with the lines and sources the admin saw. Approving refreshes the
+ * destination project's requests.
  */
 export async function decideSuggestion(db: Database, adminId: number, input: SuggestionDecision) {
   return db.transaction(async (tx) => {
-    await lockMaterialCodes(tx, input.lines.map((l) => l.materialCode));
+    await lockMaterialCodes(tx, [...input.lines, ...input.sources.flatMap((s) => s.lines)].map((l) => l.materialCode));
     const found = (await computeSuggestions(tx)).suggestions.find((s) => s.key === input.key);
     if (!found) throw new NotFoundError("This movement is no longer suggested.", "SUGGESTION_NOT_FOUND");
-    if (!sameLines(found.lines, input.lines)) throw new ConflictError("This movement changed since you opened it. Reload the suggestions.", "SUGGESTION_CHANGED");
+    if (!sameLines(found.lines, input.lines) || !sameSources(found.sources, input.sources)) {
+      throw new ConflictError("This movement changed since you opened it. Reload the suggestions.", "SUGGESTION_CHANGED");
+    }
 
     const approve = input.decision === "Approve";
     if (approve) await assertEndsStillValid(tx, found);
-    const transfer = await insertTransfer(
-      tx,
-      {
-        adminId,
-        type: found.type,
-        sourceProjectId: found.sourceProjectId,
-        destinationProjectId: found.destinationProjectId,
-        involvedWarehouseId: found.warehouseId,
-        items: found.lines.map((l) => ({ materialCode: l.materialCode, quantity: fromQty(l.quantity) })),
-      },
-      approve ? "Approved" : "Rejected",
-    );
+    const transfers = [];
+    for (const source of found.sources) {
+      transfers.push(
+        await insertTransfer(
+          tx,
+          {
+            adminId,
+            type: source.type,
+            sourceProjectId: source.sourceProjectId,
+            destinationProjectId: found.destinationProjectId,
+            involvedWarehouseId: source.warehouseId,
+            items: source.lines.map((l) => ({ materialCode: l.materialCode, quantity: fromQty(l.quantity) })),
+          },
+          approve ? "Approved" : "Rejected",
+        ),
+      );
+    }
     if (approve && found.destinationProjectId !== null) await refreshProjectRequests(tx, [found.destinationProjectId]);
-    return transfer;
+    return { transfers };
   });
 }
 
-/** Approving needs a destination still In progress and a source project still Completed (a close or reopen can race the planner). */
+/** Approving needs a destination still In progress and every source project still Completed (a close or reopen can race the planner). */
 async function assertEndsStillValid(tx: DbTx, suggestion: Suggestion) {
   if (suggestion.destinationProjectId !== null) {
     const destination = await lockProjectShared(tx, suggestion.destinationProjectId);
     if (destination.Pstatus !== "In progress") throw new ConflictError("The destination project is no longer In progress.", "TRANSFER_DESTINATION_INACTIVE");
   }
-  if (suggestion.sourceProjectId !== null) {
-    const source = await lockProjectShared(tx, suggestion.sourceProjectId);
+  for (const { sourceProjectId } of suggestion.sources) {
+    if (sourceProjectId === null) continue;
+    const source = await lockProjectShared(tx, sourceProjectId);
     if (source.Pstatus !== "Completed") throw new ConflictError("The source project is no longer closed. Reload the suggestions.", "SUGGESTION_CHANGED");
   }
 }

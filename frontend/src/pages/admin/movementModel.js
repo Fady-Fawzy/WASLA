@@ -14,6 +14,15 @@ const TYPE_LABELS = {
   "Project to Warehouse": "Project → Warehouse",
 };
 
+/** The tag of a suggestion, from what its sources are (a request can draw on projects and warehouses at once). */
+function typeLabelOf(suggestion) {
+  if (suggestion.type === "Project to Warehouse") return TYPE_LABELS[suggestion.type];
+  const fromProject = suggestion.sources.some((s) => s.sourceProjectId != null);
+  const fromWarehouse = suggestion.sources.some((s) => s.sourceProjectId == null);
+  if (fromProject && fromWarehouse) return "Warehouse + Project → Project";
+  return TYPE_LABELS[fromProject ? "Project to Project" : "Warehouse to Project"];
+}
+
 /** The message shown when a decision hits a queue that has moved on; the page reloads the queue too. */
 export function staleSuggestionMessage(code) {
   return code === "SUGGESTION_NOT_FOUND"
@@ -46,23 +55,41 @@ export function buildMovementView(raw, db) {
   const suggestions = movement.suggestions.map((s) => {
     const fromProject = s.sourceProjectId != null;
     const toProject = s.destinationProjectId != null;
+    const sources = s.sources?.length ? s.sources : [{ type: s.type, sourceProjectId: s.sourceProjectId, warehouseId: s.warehouseId, lines: s.lines }];
+    const closedProjects = sources.filter((source) => source.sourceProjectId != null).map((source) => projectRef(source.sourceProjectId));
     const reason =
       s.reason.kind === "request"
-        ? `Request ${refs(s.reason.pmrIds)}${s.priority ? ` · ${s.priority}` : ""}`
+        ? `Request ${refs(s.reason.pmrIds)}${s.priority ? ` · ${s.priority}` : ""}${closedProjects.length ? ` · uses surplus from closed ${closedProjects.join(", ")}` : ""}`
         : s.reason.pmrIds.length
           ? `Project ${projectRef(s.reason.projectId)} closed · serves ${refs(s.reason.pmrIds)}${s.priority ? ` · ${s.priority}` : ""}`
           : `Project ${projectRef(s.reason.projectId)} closed · no open request needs it`;
+    // Warehouses first, then closed projects, one row per source and material.
+    const ordered = [...sources].sort((a, b) => Number(a.sourceProjectId != null) - Number(b.sourceProjectId != null));
+    const sourceRows = ordered.flatMap((source) =>
+      source.lines.map((l) => ({
+        key: `${source.sourceProjectId ?? "w"}:${source.warehouseId ?? "p"}:${l.materialCode}`,
+        label: source.sourceProjectId != null ? projectLabel(source.sourceProjectId) : warehouseLabel(source.warehouseId),
+        ...line(l.materialCode, l.quantity),
+      })),
+    );
     return {
       key: s.key,
       type: s.type,
-      typeLabel: TYPE_LABELS[s.type] ?? s.type,
+      typeLabel: typeLabelOf({ ...s, sources }),
       priority: s.priority,
       reason,
-      from: fromProject ? projectLabel(s.sourceProjectId) : warehouseLabel(s.warehouseId),
+      from: s.reason.kind === "request" ? [...new Set(sourceRows.map((r) => r.label))].join(" + ") : fromProject ? projectLabel(s.sourceProjectId) : warehouseLabel(s.warehouseId),
+      // A request card lists each source with its own quantity; a return to a warehouse has one source.
+      sourceRows: s.reason.kind === "request" ? sourceRows : [],
       to: toProject ? projectLabel(s.destinationProjectId) : warehouseLabel(s.warehouseId),
       lines: s.lines.map((l) => line(l.materialCode, l.quantity)),
       // Sent back with the decision, so the server can tell whether it still matches what was on screen.
       seen: s.lines.map((l) => ({ materialCode: l.materialCode, quantity: l.quantity })),
+      seenSources: sources.map((source) => ({
+        sourceProjectId: source.sourceProjectId ?? null,
+        warehouseId: source.warehouseId ?? null,
+        lines: source.lines.map((l) => ({ materialCode: l.materialCode, quantity: l.quantity })),
+      })),
     };
   });
   const shortages = movement.shortages.map((s) => ({
@@ -84,4 +111,7 @@ export function buildMovementView(raw, db) {
 export const suggestionCount = (db) => db?.movement?.suggestions?.length ?? 0;
 
 /** "12 t", "3.5 bags": a quantity with its unit. */
-export const quantityText = (quantity, unit) => `${quantity}${unit ? ` ${unit}` : ""}`;
+export const quantityText = (quantity, unit) => `${quantity}${unit ? ` ${Number(quantity) === 1 ? singular(unit) : unit}` : ""}`;
+
+/** "bags" becomes "bag" for exactly one; units that are not a plural word ("kg", "m³") stay as they are. */
+const singular = (unit) => (/[^s]s$/i.test(unit) && unit.length > 3 ? unit.slice(0, -1) : unit);

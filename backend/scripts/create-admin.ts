@@ -14,7 +14,7 @@ import { createAccount } from "../src/modules/users/account-repository.js";
  * public registration or seeded credentials). The Super Admin then creates General and Material
  * admins in the app.
  *
- *   npm run admin:create -- --name "Super Admin" --email superadmin@wasla.com --department Management --salary 0
+ *   npm run admin:create -- --name "Super Admin" --email superadmin@wasla.com --salary 0
  *
  * The password is read from WASLA_ADMIN_PASSWORD if set, otherwise prompted for.
  * Refuses to run when a Super Admin already exists.
@@ -27,13 +27,12 @@ async function main(): Promise<void> {
       name: { type: "string" },
       email: { type: "string" },
       phone: { type: "string" },
-      department: { type: "string", default: "Management" },
       salary: { type: "string", default: "0" },
     },
   });
 
   if (!values.name || !values.email) {
-    throw new Error('Usage: npm run admin:create -- --name "Full Name" --email you@example.com [--department ...] [--salary 0] [--phone ...]');
+    throw new Error('Usage: npm run admin:create -- --name "Full Name" --email you@example.com [--salary 0] [--phone ...]');
   }
   const email = emailField.parse(values.email);
   const salary = Number(values.salary);
@@ -59,7 +58,7 @@ async function main(): Promise<void> {
   const userId = await createAccount(
     db,
     { name: values.name.trim(), email, phone: values.phone?.trim() || null, passwordHash: await hashPassword(password), status: "Active" },
-    { role: "Administrator", title: SUPER_ADMIN_TITLE, department: values.department, salary },
+    { role: "Administrator", title: SUPER_ADMIN_TITLE, salary },
   );
   console.info(`Super Admin created: User_ID ${userId}, ${email}, status Active.`);
 }

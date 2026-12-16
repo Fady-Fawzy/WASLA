@@ -1,5 +1,6 @@
 // These tests verify the API → admin workspace adapter and which admin actions reach the server.
 import test from "node:test";
+import { quantityText } from "./movementModel.js";
 import assert from "node:assert/strict";
 import {
   mapCompanyMaterialRequestDto,
@@ -47,7 +48,7 @@ import {
   safeExternalUrl,
 } from "./operations.js";
 
-const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "Super Admin", department: "Executive", salary: 1 } });
+const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "Super Admin", salary: 1 } });
 const engineer = mapUserAccountDto({ userId: 2, name: "Omar Sami", email: "o@w.test", accStatus: "Active", role: "Engineer", engineer: { specialization: "Structural", yearsOfExp: 9, salary: 5 } });
 const supplier = mapUserAccountDto({ userId: 3, name: "Cairo Stoneworks", email: "s@w.test", accStatus: "Pending", createdAt: "2026-01-04T10:00:00.000Z", role: "Supplier", supplier: { taxRegNo: "TAX-9", rating: null, address: "Tora" } });
 
@@ -96,7 +97,8 @@ test("builds the workspace shape the admin panels read, with names instead of ID
     reviewId: "OFR-05",
   });
   assert.deepEqual(db.materials, [{ code: "ST-016", name: "Steel", unit: "t" }]);
-  assert.deepEqual(db.workRequests, [{ id: 9, ref: "WR-09", title: "Tower", client: "Northline", status: "Approved" }]);
+  // WR-09's accepted quotation became PR-07, so it already has a project.
+  assert.deepEqual(db.workRequests, [{ id: 9, ref: "WR-09", title: "Tower", client: "Northline", status: "Approved", project: "PR-07" }]);
 
 });
 
@@ -143,11 +145,13 @@ test("sends transfer, offer and material-request decisions to the server", async
   assert.equal(await dispatchAdminCommand({ id: "MT-08", action: "Approve" }, db, api), "Transfer MT-08 approved.");
   assert.equal(await dispatchAdminCommand({ id: "MT-08", action: "Complete transfer" }, db, api), "Transfer MT-08 completed.");
   assert.equal(await dispatchAdminCommand({ id: "MT-08", action: "Reject" }, db, api), "Transfer MT-08 rejected.");
+  // The admin picks the whole offer (SO-06, both its material lines), never one material line.
   assert.equal(
-    await dispatchAdminCommand({ id: "OFR-05", action: "Select offer", offer: "SO-06/ST-016" }, db, api),
-    "Cairo Stoneworks's offer accepted; CMR-05 is awarded.",
+    await dispatchAdminCommand({ id: "OFR-05", action: "Select offer", offer: "SO-06" }, db, api),
+    "Cairo Stoneworks's offer SO-06 accepted; the other offers on CMR-05 were rejected and it is awarded.",
   );
-  assert.equal(await dispatchAdminCommand({ id: "OFR-05", action: "Reject", offer: "SO-06/CM-042" }, db, api), "Cairo Stoneworks's offer rejected.");
+  assert.throws(() => dispatchAdminCommand({ id: "OFR-05", action: "Select offer", offer: "SO-06/ST-016" }, db, api), /Choose an offer first/);
+  assert.equal(await dispatchAdminCommand({ id: "OFR-05", action: "Reject", offer: "SO-06" }, db, api), "Cairo Stoneworks's offer SO-06 rejected.");
   assert.throws(() => dispatchAdminCommand({ id: "OFR-05", action: "Reject" }, db, api), /Choose the offer to reject/);
   assert.equal(await dispatchAdminCommand({ action: "setRequestStatus", pmrId: 2, status: "Rejected" }, db, api), "PMR-02 rejected.");
   assert.deepEqual(calls, [
@@ -190,8 +194,8 @@ test("builds project, transfer and payment bodies from form values", () => {
   assert.throws(() => transferInputFrom({ type: "Sideways" }, []), /transfer type/);
 
   assert.deepEqual(
-    paymentInputFrom({ payRef: " PAY-9 ", amount: "800", date: "2026-03-01", supplierOfferId: "6", projectId: "", validationLink: " " }),
-    { payRef: "PAY-9", amount: 800, date: "2026-03-01", supplierOfferId: 6, projectId: null, validationLink: null },
+    paymentInputFrom({ payRef: " PAY-9 ", amount: "800", date: "2026-03-01", supplierOfferId: "6", validationLink: " " }),
+    { payRef: "PAY-9", amount: 800, date: "2026-03-01", supplierOfferId: 6, validationLink: null },
   );
 });
 
@@ -264,7 +268,7 @@ test("derives the admin profile from the signed-in account's admin type", () => 
     paymentKinds: ["supplier", "client"],
     createsAdmins: true,
   });
-  const admin = (title) => adminProfileFor(mapUserAccountDto({ userId: 9, name: "Dina Amin", role: "Administrator", administrator: { title, department: "Finance", salary: 1 } }));
+  const admin = (title) => adminProfileFor(mapUserAccountDto({ userId: 9, name: "Dina Amin", role: "Administrator", administrator: { title, salary: 1 } }));
   const general = admin("General Admin");
   assert.deepEqual([general.type, general.paymentKinds, general.createsAdmins], ["general", ["client"], false]);
   assert.equal(general.groups.includes("Inventory") || general.groups.includes("Procurement"), false);
@@ -328,13 +332,13 @@ function fakeApi() {
       decideSuggestion: async (input) => {
         calls.push(["decideSuggestion", input]);
         if (decide.error) throw decide.error;
-        return { displayRef: "MT-30" };
+        return { transfers: decide.refs.map((displayRef) => ({ displayRef })) };
       },
     },
   };
 }
 // Lets a test make the next decision fail the way the server does.
-const decide = { error: null };
+const decide = { error: null, refs: ["MT-30"] };
 
 test("sends account, complaint and payment decisions to the server", async () => {
   const data = sampleData();
@@ -422,6 +426,15 @@ test("adds an administrator account and names it in the confirmation", async () 
   assert.deepEqual(calls, [input]);
 });
 
+test("adds a warehouse and names it with its reference in the confirmation", async () => {
+  const db = buildAdminWorkspace(sampleData(), adminProfileFor(me));
+  const calls = [];
+  const api = { createWarehouse: async (input) => (calls.push(input), { id: 4, displayRef: "WAR-04", name: input.name }) };
+  const input = { name: "North depot", address: "Obour", capacity: 300, phone: null };
+  assert.equal(await dispatchAdminCommand({ action: "createWarehouse", input }, db, api), "North depot added as WAR-04.");
+  assert.deepEqual(calls, [input]);
+});
+
 test("passes on which lists were cut at one page, for the reports", () => {
   assert.deepEqual(buildAdminWorkspace(sampleData(), adminProfileFor(me)).truncated, []);
   assert.deepEqual(buildAdminWorkspace({ ...sampleData(), truncated: ["payments"] }, adminProfileFor(me)).truncated, ["payments"]);
@@ -444,26 +457,30 @@ test("localDay keeps DATE strings and converts timestamps to a local calendar da
   assert.match(localDay("2026-03-04T10:00:00.000Z"), /^2026-03-0[345]$/);
 });
 
-test("turns the schedule-inspection form into the ADM-006 body", () => {
-  const input = inspectionInputFrom({
+test("turns the schedule-inspection form into the ADM-006 body, for a project or a work request but never both", () => {
+  const form = {
     projectId: "7",
+    workRequestId: "9",
     condEngineerId: "2",
     when: "2026-03-05T09:30",
     assignmentDate: "2026-03-01",
     estimatedCost: "1250.5",
     description: "  Column check ",
     notes: "   ",
-  }, ["9", "9", "12"]);
-  assert.deepEqual(input, {
-    projectId: 7,
+  };
+  const common = {
     condEngineerId: 2,
     assignmentDate: "2026-03-01",
     date: new Date("2026-03-05T09:30").toISOString(),
     description: "Column check",
     notes: null,
     estimatedCost: 1250.5,
-    workRequestIds: [9, 12],
-  });
+  };
+  // Even when both fields carry a value, only the chosen subject is sent.
+  assert.deepEqual(inspectionInputFrom({ ...form, subject: "project" }), { projectId: 7, ...common });
+  assert.deepEqual(inspectionInputFrom({ ...form, subject: "workRequest" }), { workRequestId: 9, ...common });
+  assert.throws(() => inspectionInputFrom({ ...form, subject: "project", projectId: "" }), /Choose the project/);
+  assert.throws(() => inspectionInputFrom({ ...form, subject: "workRequest", workRequestId: "" }), /Choose the work request/);
   assert.throws(() => inspectionInputFrom({ when: "" }), /date and time/);
 });
 
@@ -505,11 +522,11 @@ test("turns the assign-engineer form into the confirm body and refuses blanks in
     assignmentDate: "2026-03-01",
     estimatedCost: 750.5,
   });
+  // A booking is for a work request: a stray project field is never sent.
   assert.deepEqual(inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "2026-03-01", estimatedCost: "0", projectId: "7" }), {
     condEngineerId: 2,
     assignmentDate: "2026-03-01",
     estimatedCost: 0,
-    projectId: 7,
   });
   assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "", assignmentDate: "2026-03-01", estimatedCost: "1" }), /engineer/);
   assert.throws(() => inspectionConfirmationFrom({ condEngineerId: "2", assignmentDate: "", estimatedCost: "1" }), /assignment date/);
@@ -536,9 +553,23 @@ test("validation links open only for http(s) addresses", () => {
 
 const movementDto = {
   suggestions: [
-    { key: "WP:w1:p7:pmr2", type: "Warehouse to Project", sourceProjectId: null, destinationProjectId: 7, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 12.5 }], reason: { kind: "request", pmrIds: [2] }, priority: "High" },
+    { key: "RQ:pmr2", type: "Warehouse to Project", sourceProjectId: null, destinationProjectId: 7, warehouseId: 1, sources: [{ type: "Warehouse to Project", sourceProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 12.5 }] }], lines: [{ materialCode: "ST-016", quantity: 12.5 }], reason: { kind: "request", pmrIds: [2] }, priority: "High" },
     { key: "PP:p9:p7", type: "Project to Project", sourceProjectId: 9, destinationProjectId: 7, warehouseId: null, lines: [{ materialCode: "ST-016", quantity: 2 }], reason: { kind: "closing", projectId: 9, pmrIds: [2] }, priority: "High" },
     { key: "PW:p9:w1", type: "Project to Warehouse", sourceProjectId: 9, destinationProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 1 }], reason: { kind: "closing", projectId: 9, pmrIds: [] }, priority: null },
+    {
+      key: "RQ:pmr3",
+      type: "Combined to Project",
+      sourceProjectId: null,
+      destinationProjectId: 7,
+      warehouseId: null,
+      sources: [
+        { type: "Project to Project", sourceProjectId: 9, warehouseId: null, lines: [{ materialCode: "ST-016", quantity: 1 }] },
+        { type: "Warehouse to Project", sourceProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 2 }] },
+      ],
+      lines: [{ materialCode: "ST-016", quantity: 3 }],
+      reason: { kind: "request", pmrIds: [3] },
+      priority: "Normal",
+    },
   ],
   shortages: [{ pmrId: 2, projectId: 7, materialCode: "ST-016", quantity: 4 }],
   awaitingDecision: [{ projectId: 9, materialCode: "ST-016", quantity: 3, reason: "rejected" }, { projectId: 9, materialCode: "CM-042", quantity: 1, reason: "no-warehouse" }],
@@ -546,7 +577,7 @@ const movementDto = {
 
 test("maps the movement queue and request coverage from the server", () => {
   const queue = mapMovementSuggestionsDto(movementDto);
-  assert.equal(queue.suggestions.length, 3);
+  assert.equal(queue.suggestions.length, 4);
   assert.deepEqual(mapMovementSuggestionsDto(undefined), { suggestions: [], shortages: [], awaitingDecision: [] });
   const request = mapProjectMaterialRequestDto({ id: 2, status: "Pending", items: [{ materialCode: "ST-016", quantity: 12, coveredQuantity: 5, deliveredQuantity: 2.5, shortageQuantity: 7 }, { materialCode: "CM-042", quantity: 1 }] });
   assert.deepEqual(request.items, [
@@ -557,10 +588,20 @@ test("maps the movement queue and request coverage from the server", () => {
   const data = { ...sampleData(), movement: queue, projectRequests: [request] };
   const db = buildAdminWorkspace(data, adminProfileFor(me));
   assert.deepEqual(db.requests[0].items[0], { code: "ST-016", qty: 12, covered: 5, delivered: 2.5, shortage: 7 });
-  const [wp, pp, pw] = db.movement.suggestions;
+  const [wp, pp, pw, combined] = db.movement.suggestions;
   assert.deepEqual([wp.typeLabel, wp.from, wp.to, wp.reason], ["Warehouse → Project", "Central", "PR-07 · Alpha", "Request PMR-02 · High"]);
   assert.deepEqual(wp.lines, [{ code: "ST-016", name: "Steel", unit: "t", quantity: 12.5 }]);
   assert.deepEqual(wp.seen, [{ materialCode: "ST-016", quantity: 12.5 }]);
+  assert.deepEqual(wp.seenSources, [{ sourceProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 12.5 }] }]);
+  // A request drawing on a closed project and a warehouse: one card, warehouse row first, total above.
+  assert.equal(combined.typeLabel, "Warehouse + Project → Project");
+  assert.equal(combined.reason, "Request PMR-03 · Normal · uses surplus from closed PR-09");
+  assert.deepEqual(combined.sourceRows.map((r) => [r.label, r.quantity]), [["Central", 2], ["PR-09", 1]]);
+  assert.deepEqual(combined.lines.map((l) => l.quantity), [3]);
+  assert.equal(combined.from, "Central + PR-09");
+  assert.equal(quantityText(1, "bags"), "1\u00a0bag");
+  assert.equal(quantityText(2, "bags"), "2\u00a0bags");
+  assert.equal(quantityText(1, "kg"), "1\u00a0kg");
   assert.equal(pp.reason, "Project PR-09 closed · serves PMR-02 · High");
   assert.equal(pp.from, "PR-09");
   assert.equal(pw.reason, "Project PR-09 closed · no open request needs it");
@@ -578,15 +619,22 @@ test("maps the movement queue and request coverage from the server", () => {
 test("a decision on a suggestion reaches the server with the lines that were shown", async () => {
   const db = buildAdminWorkspace({ ...sampleData(), movement: mapMovementSuggestionsDto(movementDto) }, adminProfileFor(me));
   const { api, calls } = fakeApi();
-  const lines = db.movement.suggestions[0].seen;
+  const { seen: lines, seenSources: sources } = db.movement.suggestions[0];
   decide.error = null;
   assert.equal(
-    await dispatchAdminCommand({ action: "decideSuggestion", key: "WP:w1:p7:pmr2", decision: "Approve", lines }, db, api),
+    await dispatchAdminCommand({ action: "decideSuggestion", key: "RQ:pmr2", decision: "Approve", lines, sources }, db, api),
     "Movement approved as MT-30. Complete it once the material has moved.",
   );
-  assert.equal(await dispatchAdminCommand({ action: "decideSuggestion", key: "WP:w1:p7:pmr2", decision: "Reject", lines }, db, api), "Movement rejected and recorded as MT-30.");
-  assert.deepEqual(calls[0], ["decideSuggestion", { key: "WP:w1:p7:pmr2", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 12.5 }] }]);
+  assert.equal(await dispatchAdminCommand({ action: "decideSuggestion", key: "RQ:pmr2", decision: "Reject", lines, sources }, db, api), "Movement rejected and recorded as MT-30.");
+  assert.deepEqual(calls[0], ["decideSuggestion", { key: "RQ:pmr2", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 12.5 }], sources }]);
   assert.equal(calls[1][1].decision, "Reject");
+  // A combined movement creates one transfer per source, and the notice names them all.
+  decide.refs = ["MT-30", "MT-31"];
+  assert.equal(
+    await dispatchAdminCommand({ action: "decideSuggestion", key: "RQ:pmr3", decision: "Approve", lines, sources }, db, api),
+    "Movement approved as MT-30 and MT-31. Complete them once the material has moved.",
+  );
+  decide.refs = ["MT-30"];
 });
 
 test("a suggestion that changed or vanished gets a clear message and a code the page reloads on", async () => {
@@ -606,7 +654,7 @@ test("a suggestion that changed or vanished gets a clear message and a code the 
 });
 
 test("complaints go to the Super Admin: other admins see only the ones they sent, with nothing to decide", () => {
-  const general = mapUserAccountDto({ userId: 2, name: "Dina Amin", email: "d@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "General Admin", department: "Finance", salary: 1 } });
+  const general = mapUserAccountDto({ userId: 2, name: "Dina Amin", email: "d@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "General Admin", salary: 1 } });
   const superDb = buildAdminWorkspace(sampleData(), adminProfileFor(me));
   const superComplaint = superDb.records.find((r) => r.kind === "complaint");
   assert.equal(superComplaint.mine, false);

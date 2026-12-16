@@ -2,7 +2,7 @@ import { count, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../src/config/database.js";
-import { companyMaterialRequest, payment, paymentProject, siteInspection, userAccount } from "../../src/db/index.js";
+import { companyMaterialRequest, payment, paymentProject, siteInspection, userAccount, workRequest } from "../../src/db/index.js";
 import { ORIGIN, openTestDatabase, resetDatabase, signIn, testDatabaseUrl, type Fixtures, type TestApp } from "./admin-fixtures.js";
 
 describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)", () => {
@@ -116,17 +116,26 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
   });
 
   describe("POST /inspections", () => {
-    const valid = () => ({
-      projectId: ids.projects[0],
+    /** Everything but what the inspection is for. */
+    const details = () => ({
       condEngineerId: ids.engineer,
       assignmentDate: "2026-03-01",
       date: "2026-03-05T09:30:00Z",
       description: "Column check",
       estimatedCost: 1250.5,
-      workRequestIds: [ids.workRequest],
     });
+    const valid = () => ({ projectId: ids.projects[0], ...details() });
 
-    it("schedules an inspection with its work-request links", async () => {
+    /** A work request of the fixture client with no quotation, so no project yet. */
+    async function newRequest(status = "Approved") {
+      const [wr] = await db
+        .insert(workRequest)
+        .values({ WRtitle: "Villa", WRdescription: "d", WRsite_address: "Zayed", WRsubmission_date: new Date("2026-02-01T10:00:00Z"), WRstatus: status, Client_id: ids.client })
+        .returning({ id: workRequest.WR_ID });
+      return wr!.id;
+    }
+
+    it("schedules an inspection on an existing project, with no work-request link", async () => {
       const admin = await as("admin@wasla.test");
       const res = await admin.post("/api/v1/inspections", valid());
       expect(res.status).toBe(201);
@@ -141,20 +150,58 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
         condEngineerName: "eng",
         assignmentDate: "2026-03-01",
         projectId: ids.projects[0],
-        workRequestIds: [ids.workRequest],
-        siteAddress: "a",
+        workRequestIds: [],
+        siteAddress: null,
       });
-      const linked = await admin.get(`/api/v1/inspections?workRequestId=${ids.workRequest}`);
-      expect(linked.body.items.map((i: { id: number }) => i.id)).toContain(res.body.id);
     });
 
-    it("checks the project, engineer and work requests, and writes nothing when one is wrong", async () => {
+    it("schedules an inspection for a work request that has no project yet, with no project", async () => {
+      const wr = await newRequest();
+      const admin = await as("admin@wasla.test");
+      const res = await admin.post("/api/v1/inspections", { ...details(), workRequestId: wr });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ projectId: null, workRequestIds: [wr], siteAddress: "Zayed", status: "Scheduled" });
+      const linked = await admin.get(`/api/v1/inspections?workRequestId=${wr}`);
+      expect(linked.body.items.map((i: { id: number }) => i.id)).toEqual([res.body.id]);
+
+      // The request now has an inspection booked, so a second one is refused.
+      const again = await admin.post("/api/v1/inspections", { ...details(), workRequestId: wr });
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe("INSPECTION_ALREADY_BOOKED");
+    });
+
+    it("never takes both a project and a work request, nor neither", async () => {
+      const wr = await newRequest();
+      const admin = await as("admin@wasla.test");
+      for (const body of [{ ...valid(), workRequestId: wr }, details(), { ...valid(), workRequestIds: [wr] }]) {
+        const res = await admin.post("/api/v1/inspections", body);
+        expect(res.status, JSON.stringify(body)).toBe(422);
+        expect(res.body.code).toBe("VALIDATION_ERROR");
+      }
+      expect(await rowCount(siteInspection)).toBe(2);
+    });
+
+    it("refuses a work request that already has a project, is not Approved, or does not exist", async () => {
+      const admin = await as("admin@wasla.test");
+      const cases: [number, number, string][] = [
+        // The fixture request's accepted quotations became projects Alpha and Beta.
+        [ids.workRequest, 409, "WORK_REQUEST_HAS_PROJECT"],
+        [await newRequest("Pending"), 409, "WORK_REQUEST_NOT_APPROVED"],
+        [9999, 404, "WORK_REQUEST_NOT_FOUND"],
+      ];
+      for (const [workRequestId, status, code] of cases) {
+        const res = await admin.post("/api/v1/inspections", { ...details(), workRequestId });
+        expect(res.status, String(workRequestId)).toBe(status);
+        expect(res.body.code).toBe(code);
+      }
+      expect(await rowCount(siteInspection)).toBe(2);
+    });
+
+    it("checks the project and engineer, and writes nothing when one is wrong", async () => {
       const admin = await as("admin@wasla.test");
       const cases: [object, number, string][] = [
         [{ projectId: 9999 }, 404, "PROJECT_NOT_FOUND"],
         [{ condEngineerId: ids.client }, 404, "ENGINEER_NOT_FOUND"],
-        [{ workRequestIds: [ids.workRequest, 9999] }, 404, "WORK_REQUEST_NOT_FOUND"],
-        [{ workRequestIds: [ids.workRequest, ids.workRequest] }, 422, "VALIDATION_ERROR"],
         [{ estimatedCost: -1 }, 422, "VALIDATION_ERROR"],
         [{ assignmentDate: "2026-02-30" }, 422, "VALIDATION_ERROR"],
       ];
@@ -167,6 +214,57 @@ describe.skipIf(!testDatabaseUrl)("admin write actions (PostgreSQL integration)"
       expect((await admin.post("/api/v1/inspections", valid())).body.code).toBe("ENGINEER_NOT_ACTIVE");
 
       expect(await rowCount(siteInspection)).toBe(2);
+    });
+  });
+
+  describe("POST /warehouses", () => {
+    const valid = () => ({ name: "  North depot ", address: "Ring Road, Obour", capacity: 2500.125, phone: "+20 2 2700 1100" });
+
+    it("lets the Super Admin add a warehouse, which then shows in the list", async () => {
+      const admin = await as("admin@wasla.test");
+      const res = await admin.post("/api/v1/warehouses", valid());
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ id: expect.any(Number), name: "North depot", address: "Ring Road, Obour", capacity: 2500.125, phone: "+20 2 2700 1100" });
+      const list = await admin.get("/api/v1/warehouses");
+      expect(list.body.items.map((w: { id: number }) => w.id)).toContain(res.body.id);
+
+      // The phone is optional.
+      const noPhone = await admin.post("/api/v1/warehouses", { ...valid(), phone: "" });
+      expect(noPhone.status).toBe(201);
+      expect(noPhone.body.phone).toBeNull();
+    });
+
+    it("refuses every other administrator type and role", async () => {
+      for (const email of ["finance@wasla.test", "material@wasla.test"]) {
+        const res = await (await as(email)).post("/api/v1/warehouses", valid());
+        expect(res.status, email).toBe(403);
+        expect(res.body.code).toBe("ADMIN_AREA_FORBIDDEN");
+      }
+      for (const email of ["supplier@wasla.test", "eng@wasla.test", "client@wasla.test"]) {
+        expect((await (await as(email)).post("/api/v1/warehouses", valid())).status, email).toBe(403);
+      }
+    });
+
+    it("checks each field and writes nothing when one is wrong", async () => {
+      const admin = await as("admin@wasla.test");
+      const before = (await admin.get("/api/v1/warehouses")).body.total;
+      const bad: object[] = [
+        { name: "  " },
+        { address: "" },
+        { capacity: 0 },
+        { capacity: -5 },
+        { capacity: 1.0001 },
+        { capacity: "100" },
+        { phone: "call me" },
+        { phone: "1".repeat(21) },
+        { name: "x".repeat(151) },
+        { extra: true },
+      ];
+      for (const change of bad) {
+        const res = await admin.post("/api/v1/warehouses", { ...valid(), ...change });
+        expect(res.status, JSON.stringify(change)).toBe(422);
+      }
+      expect((await admin.get("/api/v1/warehouses")).body.total).toBe(before);
     });
   });
 

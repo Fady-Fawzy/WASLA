@@ -225,11 +225,11 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenS
           autoCorrect="off"
           autoComplete="off"
           name={`payments-search-${kind}`}
-          aria-label={isClient ? "Search projects, clients, or payment references" : "Search suppliers, offers, projects, or payment references"}
+          aria-label={isClient ? "Search projects, clients, or payment references" : "Search suppliers, offers, or payment references"}
           placeholder={
             isClient
               ? "Search project, client, or payment ref…"
-              : "Search supplier, offer, project, or payment ref…"
+              : "Search supplier, offer, or payment ref…"
           }
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}

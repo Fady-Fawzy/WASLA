@@ -356,7 +356,8 @@ export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
   if (name === "Reports") return <Reports db={db} profile={profile} />;
   if (name === "Project Stock") return <ProjectStock db={db} open={open} profile={profile} />;
-  if (name === "Warehouses") return <Warehouses db={db} open={open} />;
+  // Only the Super Admin adds warehouses (ADM-019); the server checks it too.
+  if (name === "Warehouses") return <Warehouses db={db} open={open} command={live && profile?.type === "super" ? command : undefined} />;
   if (name === "Project Material Requests")
     return (
       <Inventory

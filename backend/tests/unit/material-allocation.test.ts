@@ -38,6 +38,9 @@ const plan = (over: Partial<PlanInput>) =>
   });
 
 const stock = (warehouseId: number, quantity: number, code = "ST-016") => ({ warehouseId, code, quantity });
+/** `key → "source:quantity"` strings, one per source and code, for compact assertions. */
+const shape = (suggestions: ReturnType<typeof plan>["suggestions"]) =>
+  suggestions.map((s) => [s.key, ...s.sources.flatMap((x) => x.lines.map((l) => `${x.sourceProjectId === null ? `w${x.warehouseId}` : `p${x.sourceProjectId}`}:${l.materialCode}:${l.quantity}`))]);
 const surplus = (projectId: number, quantity: number, code = "ST-016") => ({ projectId, code, quantity });
 
 describe("quantity helpers", () => {
@@ -116,11 +119,12 @@ describe("planMovements: warehouses", () => {
     expect(result.shortages).toEqual([]);
     expect(result.suggestions).toEqual([
       {
-        key: "WP:w1:p3:pmr7",
+        key: "RQ:pmr7",
         type: "Warehouse to Project",
         sourceProjectId: null,
         destinationProjectId: 3,
         warehouseId: 1,
+        sources: [{ type: "Warehouse to Project", sourceProjectId: null, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 12_500 }] }],
         lines: [{ materialCode: "ST-016", quantity: 12_500 }],
         reason: { kind: "request", pmrIds: [7] },
         priority: "High",
@@ -130,15 +134,16 @@ describe("planMovements: warehouses", () => {
 
   it("prefers the single warehouse that covers the line over a larger split", () => {
     const result = plan({ demand: [demand({ pmrId: 1, open: 8_000 })], atp: [stock(1, 5_000), stock(2, 8_000), stock(3, 100_000)] });
-    expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([["WP:w3:p10:pmr1", 8_000]]);
+    expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([["RQ:pmr1", 8_000]]);
+    expect(result.suggestions[0]!.warehouseId).toBe(3);
   });
 
-  it("splits a line across warehouses into one suggestion per warehouse, with the shortage left over", () => {
+  it("splits a line across warehouses inside one suggestion, with the shortage left over", () => {
     const result = plan({ demand: [demand({ pmrId: 1, open: 10_000 })], atp: [stock(1, 3_000), stock(2, 4_000)] });
-    expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([
-      ["WP:w1:p10:pmr1", 3_000],
-      ["WP:w2:p10:pmr1", 4_000],
-    ]);
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "w1:ST-016:3000", "w2:ST-016:4000"]]);
+    expect(result.suggestions[0]!.type).toBe("Combined to Project");
+    expect(result.suggestions[0]!.warehouseId).toBeNull();
+    expect(result.suggestions[0]!.lines).toEqual([{ materialCode: "ST-016", quantity: 7_000 }]);
     expect(result.shortages).toEqual([{ pmrId: 1, projectId: 10, materialCode: "ST-016", quantity: 3_000 }]);
   });
 
@@ -152,8 +157,8 @@ describe("planMovements: warehouses", () => {
       atp: [stock(1, 10_000)],
     });
     expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity, s.priority])).toEqual([
-      ["WP:w1:p11:pmr2", 8_000, "Urgent"],
-      ["WP:w1:p10:pmr1", 2_000, "Normal"],
+      ["RQ:pmr2", 8_000, "Urgent"],
+      ["RQ:pmr1", 2_000, "Normal"],
     ]);
     expect(result.shortages).toEqual([{ pmrId: 1, projectId: 10, materialCode: "ST-016", quantity: 6_000 }]);
   });
@@ -173,9 +178,9 @@ describe("planMovements: warehouses", () => {
   it("skips a warehouse with a rejected decision dated on or after the request, but not an older one", () => {
     const rejected = (date: string) => ({ warehouseToProject: [{ warehouseId: 1, projectId: 10, code: "ST-016", date }], projectToProject: [], projectToWarehouse: [] });
     const input = { demand: [demand({ pmrId: 1, open: 5_000, requestedOn: "2026-02-10" })], atp: [stock(1, 9_000), stock(2, 6_000)] };
-    expect(plan({ ...input, rejected: rejected("2026-02-10") }).suggestions.map((s) => s.key)).toEqual(["WP:w2:p10:pmr1"]);
-    expect(plan({ ...input, rejected: rejected("2026-03-01") }).suggestions.map((s) => s.key)).toEqual(["WP:w2:p10:pmr1"]);
-    expect(plan({ ...input, rejected: rejected("2026-02-09") }).suggestions.map((s) => s.key)).toEqual(["WP:w1:p10:pmr1"]);
+    expect(plan({ ...input, rejected: rejected("2026-02-10") }).suggestions.map((s) => s.warehouseId)).toEqual([2]);
+    expect(plan({ ...input, rejected: rejected("2026-03-01") }).suggestions.map((s) => s.warehouseId)).toEqual([2]);
+    expect(plan({ ...input, rejected: rejected("2026-02-09") }).suggestions.map((s) => s.warehouseId)).toEqual([1]);
   });
 
   it("reports a shortage when the only warehouse was rejected for this request", () => {
@@ -194,7 +199,7 @@ describe("planMovements: warehouses", () => {
       atp: [stock(1, 9_000)],
       rejected: { warehouseToProject: [{ warehouseId: 1, projectId: 10, code: "ST-016", date: "2026-02-20" }], projectToProject: [], projectToWarehouse: [] },
     });
-    expect(result.suggestions.map((s) => s.key)).toEqual(["WP:w1:p11:pmr1"]);
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "w1:ST-016:5000"]]);
   });
 
   it("ignores demand with nothing open", () => {
@@ -207,13 +212,14 @@ describe("planMovements: closed-project surplus", () => {
     const result = plan({ demand: [demand({ pmrId: 1, projectId: 10, open: 4_000, priority: "High" })], surplus: [surplus(3, 6_000)], atp: [stock(1, 99_000)] });
     expect(result.suggestions).toEqual([
       {
-        key: "PP:p3:p10",
+        key: "RQ:pmr1",
         type: "Project to Project",
         sourceProjectId: 3,
         destinationProjectId: 10,
         warehouseId: null,
+        sources: [{ type: "Project to Project", sourceProjectId: 3, warehouseId: null, lines: [{ materialCode: "ST-016", quantity: 4_000 }] }],
         lines: [{ materialCode: "ST-016", quantity: 4_000 }],
-        reason: { kind: "closing", projectId: 3, pmrIds: [1] },
+        reason: { kind: "request", pmrIds: [1] },
         priority: "High",
       },
       {
@@ -222,6 +228,7 @@ describe("planMovements: closed-project surplus", () => {
         sourceProjectId: 3,
         destinationProjectId: null,
         warehouseId: 1,
+        sources: [{ type: "Project to Warehouse", sourceProjectId: 3, warehouseId: 1, lines: [{ materialCode: "ST-016", quantity: 2_000 }] }],
         lines: [{ materialCode: "ST-016", quantity: 2_000 }],
         reason: { kind: "closing", projectId: 3, pmrIds: [] },
         priority: null,
@@ -231,32 +238,30 @@ describe("planMovements: closed-project surplus", () => {
 
   it("tops up from a warehouse when the surplus is not enough", () => {
     const result = plan({ demand: [demand({ pmrId: 1, open: 10_000 })], surplus: [surplus(3, 4_000)], atp: [stock(1, 20_000)] });
-    expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([
-      ["PP:p3:p10", 4_000],
-      ["WP:w1:p10:pmr1", 6_000],
-    ]);
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "p3:ST-016:4000", "w1:ST-016:6000"]]);
+    expect(result.suggestions[0]!.type).toBe("Combined to Project");
   });
 
   it("orders surplus sources by surplus descending then project ID, taking all of each in turn", () => {
     const result = plan({ demand: [demand({ pmrId: 1, open: 10_000 })], surplus: [surplus(8, 5_000), surplus(4, 5_000), surplus(6, 7_000)] });
-    const byKey = Object.fromEntries(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity]));
-    // p6 (7) first, then p4 (5, lower ID than p8) for the remaining 3; p8 is untouched and returns whole.
-    expect(byKey).toEqual({ "PP:p6:p10": 7_000, "PP:p4:p10": 3_000, "PW:p4:w1": 2_000, "PW:p8:w1": 5_000 });
+    // p6 (7) first, then p4 (5, lower ID than p8) for the remaining 3. The request could have used all
+    // of p4 and p8, so nothing of theirs returns to a warehouse.
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "p4:ST-016:3000", "p6:ST-016:7000"]]);
   });
 
   it("never sends a project's surplus back to itself", () => {
     const result = plan({ demand: [demand({ pmrId: 1, projectId: 3, open: 4_000 })], surplus: [surplus(3, 6_000)], atp: [stock(1, 9_000)] });
-    expect(result.suggestions.map((s) => s.key)).toEqual(["WP:w1:p3:pmr1", "PW:p3:w1"]);
+    expect(result.suggestions.map((s) => s.key)).toEqual(["RQ:pmr1", "PW:p3:w1"]);
+    expect(result.suggestions[0]!.sources.map((x) => x.type)).toEqual(["Warehouse to Project"]);
   });
 
-  it("serves competing requests in priority order from the same surplus", () => {
+  it("offers the same surplus to every competing request, without reserving it", () => {
     const result = plan({
       demand: [demand({ pmrId: 1, projectId: 10, priority: "Low", open: 5_000 }), demand({ pmrId: 2, projectId: 11, priority: "Urgent", open: 5_000 })],
       surplus: [surplus(3, 6_000)],
     });
-    const byKey = Object.fromEntries(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity]));
-    expect(byKey).toEqual({ "PP:p3:p11": 5_000, "PP:p3:p10": 1_000 });
-    expect(result.shortages).toEqual([{ pmrId: 1, projectId: 10, materialCode: "ST-016", quantity: 4_000 }]);
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr2", "p3:ST-016:5000"], ["RQ:pmr1", "p3:ST-016:5000"]]);
+    expect(result.shortages).toEqual([]);
   });
 
   it("skips a source with a rejected Project to Project decision and uses the next one", () => {
@@ -265,10 +270,7 @@ describe("planMovements: closed-project surplus", () => {
       surplus: [surplus(3, 9_000), surplus(5, 4_000)],
       rejected: { warehouseToProject: [], projectToProject: [{ sourceProjectId: 3, destinationProjectId: 10, code: "ST-016" }], projectToWarehouse: [] },
     });
-    expect(result.suggestions.map((s) => [s.key, s.lines[0]!.quantity])).toEqual([
-      ["PP:p5:p10", 4_000],
-      ["PW:p3:w1", 9_000],
-    ]);
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "p5:ST-016:4000"], ["PW:p3:w1", "p3:ST-016:9000"]]);
   });
 
   it("falls to a warehouse when the only surplus source was rejected for that destination", () => {
@@ -278,29 +280,59 @@ describe("planMovements: closed-project surplus", () => {
       atp: [stock(1, 4_000)],
       rejected: { warehouseToProject: [], projectToProject: [{ sourceProjectId: 3, destinationProjectId: 10, code: "ST-016" }], projectToWarehouse: [] },
     });
-    expect(result.suggestions.map((s) => s.key)).toEqual(["WP:w1:p10:pmr1", "PW:p3:w1"]);
+    expect(result.suggestions.map((s) => s.key)).toEqual(["RQ:pmr1", "PW:p3:w1"]);
   });
 
-  it("merges several requests of one destination served by one source into one suggestion", () => {
+  it("gives each request its own suggestion even when one source serves several", () => {
     const result = plan({
       demand: [demand({ pmrId: 4, priority: "Low", open: 2_000 }), demand({ pmrId: 2, priority: "High", open: 3_000 }), demand({ pmrId: 4, priority: "Low", open: 1_000, code: "CM-042" })],
       surplus: [surplus(3, 5_000), surplus(3, 1_000, "CM-042")],
     });
-    expect(result.suggestions).toEqual([
-      {
-        key: "PP:p3:p10",
-        type: "Project to Project",
-        sourceProjectId: 3,
-        destinationProjectId: 10,
-        warehouseId: null,
-        lines: [
-          { materialCode: "CM-042", quantity: 1_000 },
-          { materialCode: "ST-016", quantity: 5_000 },
-        ],
-        reason: { kind: "closing", projectId: 3, pmrIds: [2, 4] },
-        priority: "High",
-      },
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr2", "p3:ST-016:3000"], ["RQ:pmr4", "p3:CM-042:1000", "p3:ST-016:2000"]]);
+    expect(result.suggestions[1]!.lines).toEqual([
+      { materialCode: "CM-042", quantity: 1_000 },
+      { materialCode: "ST-016", quantity: 2_000 },
     ]);
+  });
+
+  it("offers PR-01's one bag to both requests; the bigger one adds the warehouse (r2 asks 3, PR-03 asks 1)", () => {
+    const result = plan({
+      demand: [demand({ pmrId: 3, projectId: 2, code: "CM-042", open: 3_000 }), demand({ pmrId: 4, projectId: 3, code: "CM-042", open: 1_000 })],
+      surplus: [surplus(1, 1_000, "CM-042")],
+      atp: [stock(1, 9_000, "CM-042")],
+    });
+    expect(shape(result.suggestions)).toEqual([
+      ["RQ:pmr3", "p1:CM-042:1000", "w1:CM-042:2000"],
+      ["RQ:pmr4", "p1:CM-042:1000"],
+    ]);
+    expect(result.suggestions[0]!.type).toBe("Combined to Project");
+    expect(result.suggestions[0]!.lines).toEqual([{ materialCode: "CM-042", quantity: 3_000 }]);
+    expect(result.suggestions[0]!.sources.map((x) => x.type)).toEqual(["Project to Project", "Warehouse to Project"]);
+    // Once the bag is committed (surplus 0), card 2 becomes warehouse-only, as the live recompute shows.
+    const after = plan({
+      demand: [demand({ pmrId: 4, projectId: 3, code: "CM-042", open: 1_000 })],
+      surplus: [surplus(1, 0, "CM-042")],
+      atp: [stock(1, 7_000, "CM-042")],
+    });
+    expect(shape(after.suggestions)).toEqual([["RQ:pmr4", "w1:CM-042:1000"]]);
+  });
+
+  it("returns only the surplus no open request could use", () => {
+    const result = plan({
+      demand: [demand({ pmrId: 1, projectId: 10, open: 2_000 })],
+      surplus: [surplus(3, 5_000)],
+    });
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr1", "p3:ST-016:2000"], ["PW:p3:w1", "p3:ST-016:3000"]]);
+  });
+
+  it("still offers surplus to another destination after a rejected Project to Project for one", () => {
+    const result = plan({
+      demand: [demand({ pmrId: 1, projectId: 10, open: 2_000 }), demand({ pmrId: 2, projectId: 11, open: 2_000 })],
+      surplus: [surplus(3, 5_000)],
+      rejected: { warehouseToProject: [], projectToProject: [{ sourceProjectId: 3, destinationProjectId: 10, code: "ST-016" }], projectToWarehouse: [] },
+    });
+    expect(shape(result.suggestions)).toEqual([["RQ:pmr2", "p3:ST-016:2000"], ["PW:p3:w1", "p3:ST-016:3000"]]);
+    expect(result.shortages).toEqual([{ pmrId: 1, projectId: 10, materialCode: "ST-016", quantity: 2_000 }]);
   });
 });
 
@@ -362,8 +394,8 @@ describe("planMovements: ordering and precision", () => {
       atp: [stock(1, 9_000), stock(1, 9_000, "AA-1")],
       surplus: [surplus(3, 500, "QQ-9")],
     });
-    expect(result.suggestions.map((s) => s.key)).toEqual(["WP:w1:p10:pmr3", "WP:w1:p11:pmr2", "WP:w1:p12:pmr1", "PW:p3:w1"]);
-    expect(result.suggestions[0]!.lines.map((l) => l.materialCode)).toEqual(["AA-1", "ST-016"]);
+    expect(result.suggestions.map((s) => s.key)).toEqual(["RQ:pmr2", "RQ:pmr3", "RQ:pmr1", "PW:p3:w1"]);
+    expect(result.suggestions[1]!.lines.map((l) => l.materialCode)).toEqual(["AA-1", "ST-016"]);
   });
 
   it("is deterministic: the order of the input does not matter", () => {

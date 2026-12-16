@@ -189,7 +189,7 @@ function EngineerApiShell({ auth }) {
       crew,
       // The assignment and task forms read the flat shape (availability and taskId at the top level).
       workers: crew,
-      engineers: engPage.items.map((e) => ({ ...e, specialization: e.engineer?.specialization ?? "Engineer" })),
+      engineers: engPage.items.map((e) => ({ ...e, specialization: e.engineer?.specialization ?? "Engineer", yearsOfExp: e.engineer?.yearsOfExp ?? 0 })),
       conversations: threads,
       recipients: contactPage.items,
       complaints: complaintPage.items,

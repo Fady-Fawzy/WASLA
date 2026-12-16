@@ -57,7 +57,7 @@ export function toAccountDto(row: AccountRow) {
     accStatus: row.Uacc_status,
     role: resolveRole(row),
     administrator: row.administrator
-      ? { title: row.administrator.Atitle, department: row.administrator.Adepartment, salary: Number(row.administrator.Asalary) }
+      ? { title: row.administrator.Atitle, salary: Number(row.administrator.Asalary) }
       : null,
     engineer: row.engineer
       ? {
@@ -108,7 +108,7 @@ export interface NewAccountBase {
 export type NewSubtype =
   | { role: "Client"; address: string }
   | { role: "Supplier"; taxRegNo: string; address: string }
-  | { role: "Administrator"; title: string; department: string; salary: number }
+  | { role: "Administrator"; title: string; salary: number }
   | { role: "Engineer"; specialization: string; yearsOfExp: number; salary: number }
   | { role: "Worker"; salary: number; skills: string | null; availability: boolean };
 
@@ -151,7 +151,6 @@ export async function createAccount(db: Database | DbTx, base: NewAccountBase, s
           await tx.insert(administrator).values({
             User_ID: userId,
             Atitle: subtype.title,
-            Adepartment: subtype.department,
             Asalary: subtype.salary.toFixed(2),
           });
           break;

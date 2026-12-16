@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
     return createAccount(
       db,
       { name: "Root Admin", email, phone: null, passwordHash: await hashPassword(PASSWORD), status: "Active" },
-      { role: "Administrator", title: "Super Admin", department: "Management", salary: 1000 },
+      { role: "Administrator", title: "Super Admin", salary: 1000 },
     );
   }
 
@@ -154,7 +154,7 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
     const created = await admin
       .post("/api/v1/accounts/staff")
       .set("Origin", ORIGIN)
-      .send({ role: "Administrator", name: "Mona", email: "mona@wasla.test", password: PASSWORD, administrator: { title: "General Admin", department: "Finance", salary: 5000 } });
+      .send({ role: "Administrator", name: "Mona", email: "mona@wasla.test", password: PASSWORD, administrator: { title: "General Admin", salary: 5000 } });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ role: "Administrator", accStatus: "Active" });
 

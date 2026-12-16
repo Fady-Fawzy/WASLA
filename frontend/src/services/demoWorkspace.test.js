@@ -37,6 +37,8 @@ test("selection validates offer request and validity and updates only its review
   assert.throws(() => executeDemoCommand("admin", expired, profiles.super, { id: "OFR-036", action: "Select offer", offer: "OF-041" }));
   const next = executeDemoCommand("admin", db, profiles.super, { id: "OFR-036", action: "Select offer", offer: "OF-042" });
   assert.equal(procurementView(next).offers.find(o => o.id === "OF-042").status, "Selected");
+  // Like the server, choosing one offer rejects the request's other open offers.
+  assert.equal(next.supplierOffers.find(o => o.id === "OF-041").status, "Rejected");
   assert.equal(next.records.find(r => r.id === "CMP-008").status, "Open");
   const resolved = executeDemoCommand("admin", next, profiles.super, { id: "CMP-008", action: "Resolve" });
   assert.equal(resolved.records.find(r => r.id === "CMP-008").status, "Resolved");

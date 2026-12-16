@@ -1,8 +1,9 @@
 import { and, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database, DbTx } from "../../config/database.js";
-import { engineer, project, siteInspection, userAccount, workRequest, workRequestSiteInspection } from "../../db/index.js";
+import { clientQuotation, engineer, project, siteInspection, userAccount, workRequest, workRequestSiteInspection } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/app-error.js";
+import { UNFINISHED_INSPECTION_STATUSES } from "../../shared/constants/domain.js";
 import { assertProjectInProgress, clientProjectIds, ledProjectIds, lockProjectShared } from "../projects/projects.repository.js";
 import { WORK_REQUEST_APPROVED } from "../work-requests/work-requests.repository.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
@@ -30,9 +31,6 @@ export const INSPECTION_STATUSES = {
 
 /** The statuses in which a booking can still be moved: it has not been done or cancelled. */
 const OPEN_INSPECTION_STATUSES = [INSPECTION_STATUSES.requested, INSPECTION_STATUSES.scheduled];
-
-/** A work request has at most one booking that is not finished; one being carried out still counts. */
-const UNFINISHED_INSPECTION_STATUSES = [...OPEN_INSPECTION_STATUSES, INSPECTION_STATUSES.inProgress];
 
 /** The statuses an update may set, and the statuses each may be reached from. */
 export const INSPECTION_UPDATE_STATUSES = [INSPECTION_STATUSES.inProgress, INSPECTION_STATUSES.completed] as const;
@@ -132,8 +130,10 @@ export async function listInspections(db: Database, filter: InspectionListFilter
   return toPage(items, total, filter);
 }
 
-export interface NewInspection {
-  projectId: number;
+/** What an inspection is for: an existing project, or one work request that has no project yet (never both). */
+export type InspectionSubject = { projectId: number; workRequestId?: undefined } | { workRequestId: number; projectId?: undefined };
+
+export type NewInspection = InspectionSubject & {
   condEngineerId: number;
   assignmentDate: string;
   date: Date;
@@ -141,32 +141,28 @@ export interface NewInspection {
   notes: string | null;
   estimatedCost: number;
   status: string;
-  workRequestIds: number[];
-}
+};
 
 /**
- * ADM-006: schedules an inspection on an existing project, conducted by an Active Engineer, and
- * links it to the given work requests. The inspection and its links are written in one transaction.
+ * ADM-006: schedules an inspection conducted by an Active Engineer, for exactly one of:
+ * - an existing project (no work-request link), or
+ * - one work request that has no project yet: it must be Approved, no project may have been made
+ *   from its quotation, and it may not already have an unfinished inspection (the same rules as a
+ *   Client's booking). The request row is locked so two schedulings at once cannot both pass.
+ * The inspection and its link are written in one transaction.
  */
 export async function createInspection(db: Database, input: NewInspection) {
   return db.transaction(async (tx) => {
     // A transaction runs on one connection, so these checks run one after another.
-    const [foundProject] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).limit(1);
-    if (!foundProject) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
+    let foundRequests: { id: number; siteAddress: string }[] = [];
+    if (input.projectId != null) {
+      const [foundProject] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).limit(1);
+      if (!foundProject) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
+    } else {
+      foundRequests = [await assertSchedulableRequest(tx, input.workRequestId)];
+    }
 
     const conductorName = await assertActiveConductor(tx, input.condEngineerId);
-
-    const foundRequests = input.workRequestIds.length
-      ? await tx
-          .select({ id: workRequest.WR_ID, siteAddress: workRequest.WRsite_address })
-          .from(workRequest)
-          .where(inArray(workRequest.WR_ID, input.workRequestIds))
-          .orderBy(workRequest.WR_ID)
-      : [];
-    const missing = input.workRequestIds.filter((id) => !foundRequests.some((wr) => wr.id === id));
-    if (missing.length) {
-      throw new NotFoundError(`No work request exists with ID ${missing.join(", ")}.`, "WORK_REQUEST_NOT_FOUND");
-    }
 
     const [created] = await tx
       .insert(siteInspection)
@@ -178,16 +174,44 @@ export async function createInspection(db: Database, input: NewInspection) {
         SIstatus: input.status,
         Cond_Engineer_ID: input.condEngineerId,
         Assignment_date: input.assignmentDate,
-        P_ID: input.projectId,
+        P_ID: input.projectId ?? null,
       })
       .returning();
-    if (input.workRequestIds.length) {
-      await tx
-        .insert(workRequestSiteInspection)
-        .values(input.workRequestIds.map((WR_ID) => ({ SI_ID: created!.SI_ID, WR_ID })));
+    if (input.workRequestId != null) {
+      await tx.insert(workRequestSiteInspection).values({ SI_ID: created!.SI_ID, WR_ID: input.workRequestId });
     }
     return toInspectionDto(created!, foundRequests, conductorName);
   });
+}
+
+/** Checks a work request can get a pre-project inspection (see createInspection); returns its link row. */
+async function assertSchedulableRequest(tx: DbTx, workRequestId: number) {
+  const [request] = await tx
+    .select({ id: workRequest.WR_ID, siteAddress: workRequest.WRsite_address, status: workRequest.WRstatus })
+    .from(workRequest)
+    .where(eq(workRequest.WR_ID, workRequestId))
+    .for("update");
+  if (!request) throw new NotFoundError(`No work request exists with ID ${workRequestId}.`, "WORK_REQUEST_NOT_FOUND");
+  if (request.status !== WORK_REQUEST_APPROVED) {
+    throw new ConflictError(`Only an Approved work request can get a site inspection; this one is ${request.status}.`, "WORK_REQUEST_NOT_APPROVED");
+  }
+  const [hasProject] = await tx
+    .select({ id: project.P_ID })
+    .from(project)
+    .innerJoin(clientQuotation, eq(clientQuotation.CQ_ID, project.Client_quotation_id))
+    .where(eq(clientQuotation.Work_request_id, workRequestId))
+    .limit(1);
+  if (hasProject) {
+    throw new ConflictError("This work request already has a project. Schedule the inspection on the project instead.", "WORK_REQUEST_HAS_PROJECT");
+  }
+  const [open] = await tx
+    .select({ id: siteInspection.SI_ID })
+    .from(siteInspection)
+    .innerJoin(workRequestSiteInspection, eq(workRequestSiteInspection.SI_ID, siteInspection.SI_ID))
+    .where(and(eq(workRequestSiteInspection.WR_ID, workRequestId), inArray(siteInspection.SIstatus, UNFINISHED_INSPECTION_STATUSES)))
+    .limit(1);
+  if (open) throw new ConflictError("This work request already has an inspection booked.", "INSPECTION_ALREADY_BOOKED");
+  return { id: request.id, siteAddress: request.siteAddress };
 }
 
 /** Refuses a conducting engineer who is missing or not Active; returns their name. */
@@ -311,13 +335,13 @@ export interface InspectionConfirmation {
   condEngineerId: number;
   assignmentDate: string;
   estimatedCost: number;
-  projectId?: number;
 }
 
 /**
  * An Administrator confirms a Client's booking: they assign an Active engineer, the assignment
- * date and the estimated cost (and optionally a project), and it becomes Scheduled. Only a
- * Requested inspection can be confirmed; the row is locked while that is checked.
+ * date and the estimated cost, and it becomes Scheduled. A booking is for a work request, so it
+ * never gets a project too. Only a Requested inspection can be confirmed; the row is locked while
+ * that is checked.
  */
 export async function confirmInspection(db: Database, siId: number, input: InspectionConfirmation) {
   return db.transaction(async (tx) => {
@@ -327,10 +351,6 @@ export async function confirmInspection(db: Database, siId: number, input: Inspe
       throw new ConflictError(`Only a Requested inspection can be confirmed; this one is ${current.status}.`, "INSPECTION_NOT_REQUESTED");
     }
     await assertActiveConductor(tx, input.condEngineerId);
-    if (input.projectId !== undefined) {
-      const [foundProject] = await tx.select({ id: project.P_ID }).from(project).where(eq(project.P_ID, input.projectId)).limit(1);
-      if (!foundProject) throw new NotFoundError("No project exists with that ID.", "PROJECT_NOT_FOUND");
-    }
     await tx
       .update(siteInspection)
       .set({
@@ -338,7 +358,6 @@ export async function confirmInspection(db: Database, siId: number, input: Inspe
         Assignment_date: input.assignmentDate,
         SIestimated_cost: input.estimatedCost.toFixed(2),
         SIstatus: INSPECTION_STATUSES.scheduled,
-        ...(input.projectId !== undefined ? { P_ID: input.projectId } : {}),
       })
       .where(eq(siteInspection.SI_ID, siId));
     return loadInspection(tx, siId);

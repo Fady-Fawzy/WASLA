@@ -55,14 +55,14 @@ Sort the open-demand lines by:
 4. `PMR_ID`, ascending
 5. `materialCode`, ascending
 
-### 3.2 Serving each line, in that order (the pools shrink as they are used)
-1. **Closed-project surplus first:** candidates `p` with `surplus(p,c) > 0`, `p ≠ destination`, and no rejected `PP(p, dest, c)` decision. Order by surplus descending, then `P_ID` ascending. Take as much as possible from each in turn.
-2. **Warehouses next:** candidates `w` with `ATP(w,c) > 0` and no rejected `WP(w, dest, c)` decision dated on or after this request's `PMRdate`.
+### 3.2 Serving the lines, in two passes (the pools shrink as they are used)
+1. **Pass 1, closed-project surplus:** for every demand line (§3.1 order), candidates `p` with `surplus(p,c) > 0`, `p ≠ destination`, and no rejected `PP(p, dest, c)` decision. Order by surplus descending, then `P_ID` ascending. Each takes `min(line still open, the project's full current surplus)`. **The surplus pool is not reduced between requests:** surplus is offered to every eligible request until a transfer commits it (an Approved transfer lowers `surplus`, and the next computation changes the other suggestions).
+2. **Pass 2, warehouses (exclusive):** the lines in the §3.1 order, each filling only its remaining open quantity (open minus the surplus offered to it), and the ATP shrinks as it is used. Candidates `w` with `ATP(w,c) > 0` and no rejected `WP(w, dest, c)` decision dated on or after this request's `PMRdate`.
    - If any candidate has `ATP ≥ remaining`, take everything from the one with the highest ATP (ties: lowest `WAR_ID`).
    - Otherwise take from candidates in ATP-descending order (ties: lowest `WAR_ID`) until the line is met or the candidates run out.
 3. **Anything still unmet** becomes a shortage: `{ pmrId, projectId, materialCode, quantity }`.
 
-### 3.3 Leftover surplus, for each `(p,c)` with `surplus > 0` after §3.2, by `P_ID` then code
+### 3.3 Leftover surplus, for each `(p,c)` by `P_ID` then code, with quantity `surplus(p,c) - min(surplus(p,c), total open quantity of the demand lines for c in other projects whose PP(p, dest, c) is not rejected)`, when that is above 0
 1. If a rejected `PW(p, c)` decision exists → `awaitingDecision { projectId: p, materialCode: c, quantity, reason: "rejected" }`.
 2. Otherwise choose the **return warehouse**: the `Involved_warehouse_id` of the latest `Completed` `Warehouse to Project` transfer into `p` that contains `c` (by `MTdate` descending, then `MT_ID` descending). Fall back to the lowest `WAR_ID` in `Warehouse`. If no warehouse exists at all → `awaitingDecision { ..., reason: "no-warehouse" }`.
 3. Otherwise → a `PW` allocation.
@@ -74,13 +74,16 @@ A rejected decision is any transfer with `MTstatus = 'Rejected'`. It is read fro
 - `PW(src, c)`: type `Project to Warehouse`
 
 ### 3.5 Grouping allocations into suggestions
-Quantities of the same code within one suggestion are summed.
+Quantities of the same code within one suggestion (and within one source of it) are summed.
 
-| Type | Key | Groups by | `reason` |
+| Kind | Key | Groups by | `reason` |
 |---|---|---|---|
-| Warehouse to Project | `WP:w{W}:p{DEST}:pmr{ID}` | warehouse + request | `{ kind: "request", pmrIds: [ID] }` |
-| Project to Project | `PP:p{SRC}:p{DEST}` | source + destination | `{ kind: "closing", projectId: SRC, pmrIds: [sorted unique] }` |
+| Request (all its sources) | `RQ:pmr{ID}` | request | `{ kind: "request", pmrIds: [ID] }` |
 | Project to Warehouse | `PW:p{SRC}:w{W}` | source + warehouse | `{ kind: "closing", projectId: SRC, pmrIds: [] }` |
+
+- A request suggestion has `sources`: `[{ type, sourceProjectId, warehouseId, lines }]`, projects first (by `P_ID`) then warehouses (by `WAR_ID`); each source's `type` is `Project to Project` or `Warehouse to Project`. `lines` are the per-code totals across the sources.
+- Suggestion `type` is the source's type when there is one source, and `"Combined to Project"` when there are several. `sourceProjectId` and `warehouseId` are set only when there is exactly one source, otherwise `null`. A `PW` suggestion also carries `sources` with its one source.
+- A transfer holds one source and one quantity per code (`TransferredMaterials` PK `(MT_ID, Material_code)`), so a combined suggestion becomes one transfer per source when decided (§4.2).
 
 - `priority` = the highest priority among the demand lines the suggestion serves; `null` for `PW`.
 - Lines are sorted by `materialCode`.
@@ -97,11 +100,15 @@ Response `200`:
 ```json
 {
   "suggestions": [{
-    "key": "WP:w1:p3:pmr7",
-    "type": "Warehouse to Project",
+    "key": "RQ:pmr7",
+    "type": "Combined to Project",
     "sourceProjectId": null,
     "destinationProjectId": 3,
-    "warehouseId": 1,
+    "warehouseId": null,
+    "sources": [
+      { "type": "Project to Project", "sourceProjectId": 2, "warehouseId": null, "lines": [{ "materialCode": "CM-042", "quantity": 1 }] },
+      { "type": "Warehouse to Project", "sourceProjectId": null, "warehouseId": 1, "lines": [{ "materialCode": "CM-042", "quantity": 11.5 }] }
+    ],
     "lines": [{ "materialCode": "CM-042", "quantity": 12.5 }],
     "reason": { "kind": "request", "pmrIds": [7] },
     "priority": "High"
@@ -116,19 +123,21 @@ Response `200`:
 
 Body (strict):
 ```json
-{ "key": "WP:w1:p3:pmr7", "decision": "Approve", "lines": [{ "materialCode": "CM-042", "quantity": 12.5 }] }
+{ "key": "RQ:pmr7", "decision": "Approve", "lines": [{ "materialCode": "CM-042", "quantity": 12.5 }],
+  "sources": [{ "sourceProjectId": 2, "warehouseId": null, "lines": [{ "materialCode": "CM-042", "quantity": 1 }] },
+              { "sourceProjectId": null, "warehouseId": 1, "lines": [{ "materialCode": "CM-042", "quantity": 11.5 }] }] }
 ```
 - `decision` is `"Approve"` or `"Reject"`.
-- `lines` are the lines the admin saw.
+- `lines` are the totals the admin saw; `sources` (required, at least one) are the sources the admin saw.
 
 Inside **one transaction**:
-1. `SELECT pg_advisory_xact_lock(hashtext('wasla:material:' || code))` for each code in `lines`, in ascending code order.
+1. `SELECT pg_advisory_xact_lock(hashtext('wasla:material:' || code))` for each code in `lines` and in every source's lines, in ascending code order.
 2. Recompute the planner inside the transaction.
-3. If the key is absent → `404 SUGGESTION_NOT_FOUND`. If the lines differ (codes or thousandths) → `409 SUGGESTION_CHANGED`.
-4. Insert `MaterialTransfer` with `MTdate = now`, `MTstatus = "Approved"` or `"Rejected"`, `MTtype = type` and `Admin_id = the signed-in admin`. Then insert `TransferringDetails` (the ends per type, as in the existing `TYPE_ENDS`) and the `TransferredMaterials` lines.
-5. On Approve with a destination project → **refresh that project's requests** (§5).
+3. If the key is absent → `404 SUGGESTION_NOT_FOUND`. If the totals or any source's lines differ (codes, thousandths, or the source itself) → `409 SUGGESTION_CHANGED`.
+4. On Approve, check the destination is still `In progress` and every source project still `Completed`. Then, **for each source**, insert `MaterialTransfer` with `MTdate = now`, `MTstatus = "Approved"` or `"Rejected"`, `MTtype` = that source's type and `Admin_id = the signed-in admin`, `TransferringDetails` (the ends per type, as in the existing `TYPE_ENDS`) and the `TransferredMaterials` lines of that source. A Reject records one `Rejected` transfer per source, so §3.4 keeps working per source.
+5. On Approve with a destination project → **refresh that project's requests** once (§5).
 
-Response `201`: the existing `MaterialTransferDto` (same shape `listMaterialTransfers` returns). Validation errors → `422`, per the existing `validateRequest`.
+Response `201`: `{ "transfers": [MaterialTransferDto, ...] }`, one per source, each in the existing shape `listMaterialTransfers` returns. Validation errors → `422`, per the existing `validateRequest`.
 
 ### 4.3 Changed existing endpoints
 | Endpoint | Change |

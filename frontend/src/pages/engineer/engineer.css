@@ -250,9 +250,8 @@
   gap: 10px;
   align-items: end;
 }
-.en-worker-select-label {
-  min-width: 0;
-}
+/* The staff pickers carry filters, so they take the full width rather than sharing a row. */
+.ws-portal-form-grid.en-staff-grid { grid-template-columns: minmax(0, 1fr); }
 
 @media (max-width: 820px) {
   .en-overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }

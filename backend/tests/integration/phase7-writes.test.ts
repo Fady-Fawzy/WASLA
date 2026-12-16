@@ -5,10 +5,17 @@ import type { Database } from "../../src/config/database.js";
 import {
   clientQuotation,
   companyMaterialRequest,
+  materialTransfer,
   message,
+  payment,
+  paymentProject,
+  project,
   projectMaterialRequest,
+  projectTask,
   projectStock,
+  siteInspection,
   supplierOffer,
+  transferringDetails,
   userAccount,
   warehouseMaterial,
   workRequest,
@@ -112,7 +119,7 @@ describe.skipIf(!testDatabaseUrl)("Phase 7 admin writes (PostgreSQL integration)
       expect((await admin.post("/api/v1/projects", body(9999, ids.engineer))).status).toBe(404);
     });
 
-    it("changes the leader, target date and status; completing sets the actual end date", async () => {
+    it("changes the leader, target date and status; completing sets the actual end date and 100%", async () => {
       const admin = await as("admin@wasla.test");
       const other = await account(db, "eng2@wasla.test", { role: "Engineer", specialization: "MEP", yearsOfExp: 3, salary: 700 });
       const path = `/api/v1/projects/${ids.projects[1]}`;
@@ -120,14 +127,63 @@ describe.skipIf(!testDatabaseUrl)("Phase 7 admin writes (PostgreSQL integration)
       const led = await admin.patch(path, { leaderEngId: other, targetDate: "2026-09-01" });
       expect(led.body).toMatchObject({ leaderEngId: other, assignmentDate: today, targetDate: "2026-09-01", status: "On hold" });
 
+      expect((await admin.patch(path, { completionPercent: 40 })).body).toMatchObject({ completionPercent: 40 });
       const done = await admin.patch(path, { status: "Completed" });
-      expect(done.body).toMatchObject({ status: "Completed", actualEndDate: today });
-      const reopened = await admin.patch(path, { status: "In progress" });
-      expect(reopened.body).toMatchObject({ status: "In progress", actualEndDate: null });
+      expect(done.body).toMatchObject({ status: "Completed", actualEndDate: today, completionPercent: 100 });
+      const lowered = await admin.patch(path, { completionPercent: 60 });
+      expect(lowered.status).toBe(422);
+      expect(lowered.body.errors).toHaveProperty("completionPercent");
+      expect((await admin.patch(path, { status: "Completed", completionPercent: 50 })).status).toBe(422);
 
-      expect((await admin.patch(path, { targetDate: "2025-01-01" })).status).toBe(422);
-      expect((await admin.patch(path, { status: "Planning" })).status).toBe(422);
+      // A completed project is final: it cannot be reopened or put on hold.
+      for (const status of ["In progress", "On hold"]) {
+        const refused = await admin.patch(path, { status });
+        expect([refused.status, refused.body.code], status).toEqual([409, "PROJECT_COMPLETED"]);
+      }
+      // Its other fields keep their rules, and repeating Completed is harmless.
+      expect((await admin.patch(path, { status: "Completed" })).body).toMatchObject({ status: "Completed", actualEndDate: today });
+      expect((await admin.patch(path, { targetDate: "2026-10-01" })).body).toMatchObject({ targetDate: "2026-10-01", status: "Completed" });
+
+      expect((await admin.patch(`/api/v1/projects/${ids.projects[0]}`, { targetDate: "2025-01-01" })).status).toBe(422);
+      expect((await admin.patch(`/api/v1/projects/${ids.projects[0]}`, { status: "Planning" })).status).toBe(422);
       expect((await admin.patch("/api/v1/projects/9999", { status: "On hold" })).status).toBe(404);
+    });
+
+    it("refuses to complete a project with open work, and completes it once that is finished", async () => {
+      const admin = await as("admin@wasla.test");
+      const projectId = ids.projects[1];
+      const path = `/api/v1/projects/${projectId}`;
+      const refusal = async () => (await admin.patch(path, { status: "Completed" }));
+
+      // Start from a project the fixtures leave with nothing open, then add each kind of work.
+      const cleared = await refusal();
+      if (cleared.status === 200) await db.update(project).set({ Pstatus: "In progress", Pactual_end_date: null }).where(eq(project.P_ID, projectId));
+      else await db.update(project).set({ Pstatus: "In progress" }).where(eq(project.P_ID, projectId));
+
+      const [pmr] = await db.insert(projectMaterialRequest).values({ PMRstatus: "Pending", PMRpriority: "Normal", PMRdate: today, PMRneeded_by_date: today, Project_ID: projectId }).returning({ id: projectMaterialRequest.PMR_ID });
+      const [inspection] = await db.insert(siteInspection).values({ SIdate: new Date(), SIdescription: "Check", SIestimated_cost: "10.00", SIstatus: "Scheduled", Cond_Engineer_ID: ids.engineer, Assignment_date: today, P_ID: projectId }).returning({ id: siteInspection.SI_ID });
+      const [task] = await db.insert(projectTask).values({ PTname: "Wire", PTstart_date: today, PTdeadline_date: today, PTtask_status: "In progress", Supervisor_eng_id: ids.engineer, Project_ID: projectId }).returning({ id: projectTask.PT_ID });
+      const [transfer] = await db.insert(materialTransfer).values({ MTdate: new Date(), MTstatus: "Approved", MTtype: "Project to Warehouse", Admin_id: ids.admin }).returning({ id: materialTransfer.MT_ID });
+      await db.insert(transferringDetails).values({ Material_transfer_ID: transfer!.id, Source_project: projectId, Destination_project: null, Involved_warehouse_id: ids.warehouse });
+      await db.insert(payment).values({ PAY_ref: "PAY-OPEN", PAYamount: "5.00", PAYdate: new Date(), PAYstatus: "Pending" });
+      await db.insert(paymentProject).values({ PAY_ref: "PAY-OPEN", Project_ID: projectId });
+
+      const blocked = await refusal();
+      expect([blocked.status, blocked.body.code]).toEqual([409, "PROJECT_HAS_OPEN_WORK"]);
+      expect(blocked.body.detail).toBe("Finish or close these first: 1 material request, 1 site inspection, 1 task in progress, 1 transfer, 1 pending payment.");
+
+      // Finish them one at a time: the message shrinks until the project can be completed.
+      await db.update(projectMaterialRequest).set({ PMRstatus: "Rejected" }).where(eq(projectMaterialRequest.PMR_ID, pmr!.id));
+      expect((await refusal()).body.detail).toBe("Finish or close these first: 1 site inspection, 1 task in progress, 1 transfer, 1 pending payment.");
+      await db.update(siteInspection).set({ SIstatus: "Completed" }).where(eq(siteInspection.SI_ID, inspection!.id));
+      await db.update(projectTask).set({ PTtask_status: "Completed" }).where(eq(projectTask.PT_ID, task!.id));
+      expect((await refusal()).body.detail).toBe("Finish or close these first: 1 transfer, 1 pending payment.");
+      await db.update(materialTransfer).set({ MTstatus: "Rejected" }).where(eq(materialTransfer.MT_ID, transfer!.id));
+      await db.update(payment).set({ PAYstatus: "Verified" }).where(eq(payment.PAY_ref, "PAY-OPEN"));
+
+      const done = await refusal();
+      expect(done.status).toBe(200);
+      expect(done.body).toMatchObject({ status: "Completed", completionPercent: 100, actualEndDate: today });
     });
   });
 
@@ -248,16 +304,19 @@ describe.skipIf(!testDatabaseUrl)("Phase 7 admin writes (PostgreSQL integration)
   });
 
   describe("payments", () => {
-    const body = { payRef: "PAY-9", amount: 250.5, date: "2026-02-01", supplierOfferId: 0, validationLink: "https://files.example/pay-9.pdf", projectId: null as number | null };
+    const body = { payRef: "PAY-9", amount: 250.5, date: "2026-02-01", supplierOfferId: 0, validationLink: "https://files.example/pay-9.pdf" };
 
     it("records a Pending payment for an Accepted offer, from the session admin", async () => {
       const admin = await as("admin@wasla.test");
       expect((await admin.post("/api/v1/payments", { ...body, supplierOfferId: ids.offer })).body.code).toBe("OFFER_NOT_ACCEPTED");
       await db.update(supplierOffer).set({ SOstatus: "Accepted" }).where(eq(supplierOffer.SO_ID, ids.offer));
 
-      const res = await admin.post("/api/v1/payments", { ...body, supplierOfferId: ids.offer, projectId: ids.projects[0] });
+      // A supplier payment never belongs to a project: PaymentProject holds client payments only.
+      expect((await admin.post("/api/v1/payments", { ...body, supplierOfferId: ids.offer, projectId: ids.projects[0] })).status).toBe(422);
+      const res = await admin.post("/api/v1/payments", { ...body, supplierOfferId: ids.offer });
       expect(res.status).toBe(201);
-      expect(res.body).toMatchObject({ payRef: "PAY-9", amount: 250.5, status: "Pending", adminId: ids.admin, projectId: ids.projects[0], verificationDate: null });
+      expect(res.body).toMatchObject({ payRef: "PAY-9", amount: 250.5, status: "Pending", adminId: ids.admin, projectId: null, verificationDate: null });
+      expect(await db.select().from(paymentProject).where(eq(paymentProject.PAY_ref, "PAY-9"))).toEqual([]);
 
       expect((await admin.post("/api/v1/payments", { ...body, supplierOfferId: ids.offer })).body.code).toBe("PAYMENT_REF_TAKEN");
       expect((await admin.post("/api/v1/payments", { ...body, payRef: "PAY-10", supplierOfferId: ids.offer, date: "2999-01-01" })).status).toBe(422);

@@ -9,27 +9,31 @@ import { profiles } from "./operations.js";
 const keysOf = (db) => withPreviewMovement(db).movement.suggestions.map((s) => s.key);
 const decide = (db, key, decision, actor = profiles.material) => {
   const suggestion = withPreviewMovement(db).movement.suggestions.find((s) => s.key === key);
-  return executeDemoCommand("admin", db, actor, { action: "decideSuggestion", key, decision, lines: suggestion.seen });
+  return executeDemoCommand("admin", db, actor, { action: "decideSuggestion", key, decision, lines: suggestion.seen, sources: suggestion.seenSources });
 };
 
-test("the preview shows a warehouse, a project-to-project and a return suggestion, and a shortage", () => {
+test("the preview shows a combined, a project-to-project and a return suggestion, and a shortage", () => {
   const view = withPreviewMovement(createDemoWorkspace("admin"));
-  assert.deepEqual(new Set(view.movement.suggestions.map((s) => s.type)), new Set(["Warehouse to Project", "Project to Project", "Project to Warehouse"]));
+  assert.deepEqual(new Set(view.movement.suggestions.map((s) => s.type)), new Set(["Combined to Project", "Project to Project", "Project to Warehouse"]));
   assert.equal(view.movement.shortages.length, 1);
   assert.equal(suggestionCount(view), view.movement.suggestions.length);
-  const wp = view.movement.suggestions.find((s) => s.type === "Warehouse to Project");
-  assert.equal(wp.from, "Central warehouse");
-  assert.match(wp.to, /^PR-10[12] · /);
-  assert.deepEqual(view.requests.find((r) => r.id === "PMR-033").items[0], { code: "ST-016", qty: 20, covered: 0, delivered: 0, shortage: 13 });
+  const pp = view.movement.suggestions.find((s) => s.type === "Project to Project");
+  assert.match(pp.from, /^PR-104 · /);
+  assert.match(pp.to, /^PR-10[12] · /);
+  const combined = view.movement.suggestions.find((s) => s.type === "Combined to Project");
+  assert.equal(combined.typeLabel, "Warehouse + Project → Project");
+  assert.deepEqual(combined.sourceRows.map((r) => r.label.split(" · ")[0]), ["Central warehouse", "PR-104"]);
+  assert.deepEqual(view.requests.find((r) => r.id === "PMR-033").items[0], { code: "ST-016", qty: 20, covered: 0, delivered: 0, shortage: 7 });
 });
 
 test("approving a preview suggestion records an Approved transfer by the acting admin, then completing it moves stock and fulfils the request", () => {
   let db = createDemoWorkspace("admin");
-  for (const key of ["PP:p104:p101", "WP:w1:p101:pmr31"]) db = decide(db, key, "Approve");
+  // The combined request records one transfer per source.
+  db = decide(db, "RQ:pmr31", "Approve");
   const approved = db.records.filter((r) => r.kind === "transfer" && r.status === "Approved");
   assert.equal(approved.length, 2);
   assert.ok(approved.every((r) => r.reviewer === profiles.material.name && r.mtId > 100));
-  assert.ok(!keysOf(db).includes("WP:w1:p101:pmr31"));
+  assert.ok(!keysOf(db).includes("RQ:pmr31"));
   // Covered but not delivered: Approved, not Fulfilled; stock has not moved.
   assert.equal(db.requests.find((r) => r.id === "PMR-031").status, "Approved");
   assert.equal(db.stocks.find((s) => s.site === "Central warehouse" && s.code === "ST-016").availableQuantity, 45);
@@ -49,11 +53,11 @@ test("rejecting records a Rejected transfer and a stale decision is refused", ()
   assert.ok(!view.movement.suggestions.some((s) => s.key === "PW:p104:w1"));
   assert.equal(view.movement.awaiting.length, 1);
   assert.throws(
-    () => executeDemoCommand("admin", db, profiles.material, { action: "decideSuggestion", key: "PW:p104:w1", decision: "Approve", lines: [] }),
+    () => executeDemoCommand("admin", db, profiles.material, { action: "decideSuggestion", key: "PW:p104:w1", decision: "Approve", lines: [], sources: [] }),
     (error) => error.code === "SUGGESTION_NOT_FOUND",
   );
   assert.throws(
-    () => executeDemoCommand("admin", db, profiles.material, { action: "decideSuggestion", key: "WP:w1:p101:pmr31", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 1 }] }),
+    () => executeDemoCommand("admin", db, profiles.material, { action: "decideSuggestion", key: "RQ:pmr31", decision: "Approve", lines: [{ materialCode: "ST-016", quantity: 1 }], sources: [] }),
     (error) => error.code === "SUGGESTION_CHANGED",
   );
 });

@@ -111,7 +111,7 @@ function session(who: Who, userId = 7): AuthState {
     userId,
     role,
     sessionId: "test-session",
-    account: { userId, name: "Test User", administrator: title ? { title, department: "Ops", salary: 1 } : null },
+    account: { userId, name: "Test User", administrator: title ? { title, salary: 1 } : null },
   } as unknown as AuthState;
 }
 

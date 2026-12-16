@@ -10,6 +10,9 @@ export type Priority = keyof typeof PRIORITY_RANK;
 
 export type MovementType = "Warehouse to Project" | "Project to Project" | "Project to Warehouse";
 
+/** A suggestion that draws on more than one source (surplus of a closed project and/or warehouses). */
+export type SuggestionType = MovementType | "Combined to Project";
+
 /** A NUMERIC string or number as integer thousandths. */
 export const toQty = (value: string | number): Qty => Math.round(Number(value) * 1000);
 
@@ -99,12 +102,25 @@ export interface SuggestionReason {
   pmrIds: number[];
 }
 
+/** One place a suggestion takes material from, and how much of each code. */
+export interface SuggestionSource {
+  type: "Project to Project" | "Warehouse to Project" | "Project to Warehouse";
+  sourceProjectId: number | null;
+  warehouseId: number | null;
+  lines: { materialCode: string; quantity: Qty }[];
+}
+
 export interface Suggestion {
   key: string;
-  type: MovementType;
+  type: SuggestionType;
+  /** Filled only when there is exactly one source. */
   sourceProjectId: number | null;
   destinationProjectId: number | null;
+  /** Filled only when there is exactly one source. */
   warehouseId: number | null;
+  /** Projects first (by ID), then warehouses (by ID). */
+  sources: SuggestionSource[];
+  /** Per-code totals across every source. */
   lines: { materialCode: string; quantity: Qty }[];
   reason: SuggestionReason;
   priority: Priority | null;
@@ -158,8 +174,9 @@ function buildPool(entries: readonly { id: number; code: string; quantity: Qty }
 const positiveEntries = (byId: Map<number, Qty> | undefined) => [...(byId ?? [])].filter(([, quantity]) => quantity > 0);
 
 /**
- * The whole §3.2 and §3.3 algorithm. Demand is served in priority order from closed-project surplus,
- * then from warehouses; what no one can serve is a shortage; surplus nobody took returns to a
+ * The whole §3.2 and §3.3 algorithm. Closed-project surplus is offered to every eligible request
+ * (not reserved); warehouses are then allocated exclusively in priority order; what no one can
+ * serve is a shortage; surplus no open request could use returns to a
  * warehouse. Deterministic: the same input always gives the same output.
  */
 export function planMovements(input: PlanInput): Plan {
@@ -177,23 +194,31 @@ export function planMovements(input: PlanInput): Plan {
   const allocations: Allocation[] = [];
   const shortages: Shortage[] = [];
 
-  for (const line of [...input.demand].filter((d) => d.open > 0).sort(compareDemand)) {
-    const base = { code: line.code, pmrId: line.pmrId, priority: line.priority };
-    let remaining = line.open;
+  const lines = [...input.demand].filter((d) => d.open > 0).sort(compareDemand);
+  const remaining = new Map(lines.map((l) => [l, l.open]));
+  const allocate = (line: DemandLine, a: Pick<Allocation, "type" | "sourceProjectId" | "warehouseId" | "quantity">) =>
+    allocations.push({ ...a, code: line.code, pmrId: line.pmrId, priority: line.priority, destinationProjectId: line.projectId });
 
-    const surplusPool = surplus.get(line.code);
-    const sources = positiveEntries(surplusPool)
+  // Pass 1: closed-project surplus is offered to every eligible request. The pool is not reduced
+  // between requests: whichever card is approved first commits the surplus, and the planner then
+  // recomputes the others live.
+  for (const line of lines) {
+    const sources = positiveEntries(surplus.get(line.code))
       .filter(([projectId]) => projectId !== line.projectId && !rejectedPP.has(`${projectId}|${line.projectId}|${line.code}`))
       .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     for (const [projectId, available] of sources) {
-      if (remaining <= 0) break;
-      const quantity = Math.min(remaining, available);
-      allocations.push({ ...base, type: "Project to Project", sourceProjectId: projectId, destinationProjectId: line.projectId, warehouseId: null, quantity });
-      surplusPool!.set(projectId, available - quantity);
-      remaining -= quantity;
+      const left = remaining.get(line)!;
+      if (left <= 0) break;
+      const quantity = Math.min(left, available);
+      allocate(line, { type: "Project to Project", sourceProjectId: projectId, warehouseId: null, quantity });
+      remaining.set(line, left - quantity);
     }
+  }
 
-    if (remaining > 0) {
+  // Pass 2: warehouses fill what is still open, in the plain demand order.
+  for (const line of lines) {
+    let left = remaining.get(line)!;
+    if (left > 0) {
       const atpPool = atp.get(line.code);
       const candidates = positiveEntries(atpPool)
         .filter(([warehouseId]) => {
@@ -201,27 +226,31 @@ export function planMovements(input: PlanInput): Plan {
           return rejectedOn === undefined || rejectedOn < line.requestedOn;
         })
         .map(([warehouseId, quantity]) => ({ warehouseId, atp: quantity }));
-      const { picks, shortage } = pickWarehouses(remaining, candidates);
+      const { picks, shortage } = pickWarehouses(left, candidates);
       for (const pick of picks) {
-        allocations.push({ ...base, type: "Warehouse to Project", sourceProjectId: null, destinationProjectId: line.projectId, warehouseId: pick.warehouseId, quantity: pick.quantity });
+        allocate(line, { type: "Warehouse to Project", sourceProjectId: null, warehouseId: pick.warehouseId, quantity: pick.quantity });
         atpPool!.set(pick.warehouseId, atpPool!.get(pick.warehouseId)! - pick.quantity);
       }
-      remaining = shortage;
+      left = shortage;
     }
-    if (remaining > 0) shortages.push({ pmrId: line.pmrId, projectId: line.projectId, materialCode: line.code, quantity: remaining });
+    if (left > 0) shortages.push({ pmrId: line.pmrId, projectId: line.projectId, materialCode: line.code, quantity: left });
   }
 
-  const { returns, awaitingDecision } = planSurplusReturn(surplus, rejectedPW, input);
+  const { returns, awaitingDecision } = planSurplusReturn(surplus, rejectedPW, rejectedPP, lines, input);
   allocations.push(...returns);
   return { suggestions: groupSuggestions(allocations), shortages, awaitingDecision };
 }
 
 /** §3.3: surplus left after serving demand returns to a warehouse, or waits for a decision. */
-function planSurplusReturn(surplus: Pool, rejectedPW: Set<string>, input: PlanInput) {
+function planSurplusReturn(surplus: Pool, rejectedPW: Set<string>, rejectedPP: Set<string>, lines: readonly DemandLine[], input: PlanInput) {
   const lastSupplier = new Map(input.lastSupplier.map((s) => [`${s.projectId}|${s.code}`, s.warehouseId]));
   const fallback = input.warehouseIds.length ? Math.min(...input.warehouseIds) : null;
+  // Surplus is offered to every eligible request, so only the part no open request could use returns.
+  const usable = (projectId: number, code: string) =>
+    lines.filter((l) => l.code === code && l.projectId !== projectId && !rejectedPP.has(`${projectId}|${l.projectId}|${code}`)).reduce((sum, l) => sum + l.open, 0);
   const leftovers = [...surplus]
-    .flatMap(([code, byProject]) => positiveEntries(byProject).map(([projectId, quantity]) => ({ projectId, code, quantity })))
+    .flatMap(([code, byProject]) => positiveEntries(byProject).map(([projectId, quantity]) => ({ projectId, code, quantity: quantity - Math.min(quantity, usable(projectId, code)) })))
+    .filter((l) => l.quantity > 0)
     .sort((a, b) => a.projectId - b.projectId || compare(a.code, b.code));
 
   const returns: Allocation[] = [];
@@ -241,16 +270,9 @@ function planSurplusReturn(surplus: Pool, rejectedPW: Set<string>, input: PlanIn
   return { returns, awaitingDecision };
 }
 
-/** §3.5 key of an allocation: one suggestion per key. */
+/** §3.5 key of an allocation: a request's sources share one suggestion, a return has its own. */
 function keyOf(a: Allocation): string {
-  switch (a.type) {
-    case "Warehouse to Project":
-      return `WP:w${a.warehouseId}:p${a.destinationProjectId}:pmr${a.pmrId}`;
-    case "Project to Project":
-      return `PP:p${a.sourceProjectId}:p${a.destinationProjectId}`;
-    case "Project to Warehouse":
-      return `PW:p${a.sourceProjectId}:w${a.warehouseId}`;
-  }
+  return a.type === "Project to Warehouse" ? `PW:p${a.sourceProjectId}:w${a.warehouseId}` : `RQ:pmr${a.pmrId}`;
 }
 
 /** The more urgent of two priorities (`null` means none). */
@@ -259,43 +281,50 @@ const higher = (a: Priority | null, b: Priority | null): Priority | null => (a =
 /** Suggestions sort by priority (none last), then key. */
 const rankOf = (priority: Priority | null) => (priority === null ? Number.MAX_SAFE_INTEGER : PRIORITY_RANK[priority]);
 
-/** §3.5: allocations of one key become one suggestion; same-code quantities add up. */
+const sortedLines = (quantities: Map<string, Qty>) =>
+  [...quantities].map(([materialCode, quantity]) => ({ materialCode, quantity })).sort((a, b) => compare(a.materialCode, b.materialCode));
+
+/** §3.5: allocations of one key become one suggestion; same-code quantities add up per source and in total. */
 function groupSuggestions(allocations: readonly Allocation[]): Suggestion[] {
-  const groups = new Map<string, { suggestion: Suggestion; quantities: Map<string, Qty>; pmrIds: Set<number> }>();
+  interface Group {
+    first: Allocation;
+    priority: Priority | null;
+    totals: Map<string, Qty>;
+    sources: Map<string, { type: SuggestionSource["type"]; sourceProjectId: number | null; warehouseId: number | null; quantities: Map<string, Qty> }>;
+  }
+  const groups = new Map<string, Group>();
   for (const a of allocations) {
     const key = keyOf(a);
-    let group = groups.get(key);
-    if (!group) {
-      const closing = a.type !== "Warehouse to Project";
-      group = {
-        suggestion: {
-          key,
-          type: a.type,
-          sourceProjectId: a.sourceProjectId,
-          destinationProjectId: a.destinationProjectId,
-          warehouseId: a.warehouseId,
-          lines: [],
-          reason: closing ? { kind: "closing", projectId: a.sourceProjectId!, pmrIds: [] } : { kind: "request", pmrIds: [] },
-          priority: null,
-        },
-        quantities: new Map(),
-        pmrIds: new Set(),
-      };
-      groups.set(key, group);
-    }
-    group.quantities.set(a.code, (group.quantities.get(a.code) ?? 0) + a.quantity);
-    if (a.pmrId !== null) group.pmrIds.add(a.pmrId);
-    group.suggestion.priority = higher(group.suggestion.priority, a.priority);
+    const group = groups.get(key) ?? { first: a, priority: null, totals: new Map(), sources: new Map() };
+    groups.set(key, group);
+    group.priority = higher(group.priority, a.priority);
+    group.totals.set(a.code, (group.totals.get(a.code) ?? 0) + a.quantity);
+    const sourceKey = `${a.sourceProjectId ?? ""}|${a.warehouseId ?? ""}`;
+    const source = group.sources.get(sourceKey) ?? { type: a.type, sourceProjectId: a.sourceProjectId, warehouseId: a.warehouseId, quantities: new Map() };
+    source.quantities.set(a.code, (source.quantities.get(a.code) ?? 0) + a.quantity);
+    group.sources.set(sourceKey, source);
   }
 
-  return [...groups.values()]
-    .map(({ suggestion, quantities, pmrIds }) => ({
-      ...suggestion,
-      lines: [...quantities].map(([materialCode, quantity]) => ({ materialCode, quantity })).sort((a, b) => compare(a.materialCode, b.materialCode)),
+  return [...groups].map(([key, group]): Suggestion => {
+    // Projects first (by ID), then warehouses (by ID).
+    const sources: SuggestionSource[] = [...group.sources.values()]
+      .sort((a, b) => Number(a.sourceProjectId === null) - Number(b.sourceProjectId === null) || (a.sourceProjectId ?? 0) - (b.sourceProjectId ?? 0) || (a.warehouseId ?? 0) - (b.warehouseId ?? 0))
+      .map(({ type, sourceProjectId, warehouseId, quantities }) => ({ type, sourceProjectId, warehouseId, lines: sortedLines(quantities) }));
+    const single = sources.length === 1 ? sources[0]! : null;
+    const returning = group.first.type === "Project to Warehouse";
+    return {
+      key,
+      type: single ? single.type : "Combined to Project",
+      sourceProjectId: single?.sourceProjectId ?? null,
+      destinationProjectId: group.first.destinationProjectId,
+      warehouseId: single?.warehouseId ?? null,
+      sources,
+      lines: sortedLines(group.totals),
       // A Project to Warehouse suggestion serves no request, so its list stays empty.
-      reason: { ...suggestion.reason, pmrIds: suggestion.type === "Project to Warehouse" ? [] : [...pmrIds].sort((a, b) => a - b) },
-    }))
-    .sort((a, b) => rankOf(a.priority) - rankOf(b.priority) || compare(a.key, b.key));
+      reason: returning ? { kind: "closing", projectId: group.first.sourceProjectId!, pmrIds: [] } : { kind: "request", pmrIds: [group.first.pmrId!] },
+      priority: group.priority,
+    };
+  }).sort((a, b) => rankOf(a.priority) - rankOf(b.priority) || compare(a.key, b.key));
 }
 
 // ---- Coverage (FIFO) --------------------------------------------------------------------------

@@ -105,7 +105,9 @@
 /* Elevated architectural detail drawer across Admin and all role portals. */
 :is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) {
   background: var(--paper);
-  contain: layout style;
+  /* No `layout` containment: it makes the drawer the containing block for position: fixed, which
+     shifts the portalled Select menus out of view. */
+  contain: style;
 }
 :is(.ad-app, .ws-app) dialog.ad-drawer[data-closing="true"],
 :is(.ad-app, .ws-app) dialog.ad-modal[data-closing="true"] {

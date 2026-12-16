@@ -1,5 +1,5 @@
 // This service manages Warehouse, Material, WarehouseMaterial, ProjectStock, PMR and MaterialTransfer operations.
-import { validateProjectMaterialRequestInput, validateProjectStockConsumption, validateMaterialTransferInput } from "../schema/waslaSchema.js";
+import { validateProjectMaterialRequestInput, validateProjectStockConsumption, validateMaterialTransferInput, validateWarehouseInput } from "../schema/waslaSchema.js";
 import { mapMaterialDto, mapMaterialTransferDto, mapMovementSuggestionsDto, mapProjectMaterialRequestDto, mapProjectStockDto, mapWarehouseDto, mapWarehouseStockDto } from "../api/mappers.js";
 import { normalizePage, runDomainOperation } from "./serviceRuntime.js";
 
@@ -22,6 +22,16 @@ export async function listWarehouses({ page, pageSize, ...options } = {}) {
       const items = store.snapshot().warehouses.map(mapWarehouseDto);
       return { items, total: items.length, page: 1, pageSize: items.length || 20 };
     },
+  });
+}
+
+/** ADM-019: the Super Admin adds a warehouse; it starts with no stock. */
+export async function createWarehouse(input, options = {}) {
+  const clean = validateWarehouseInput(input);
+  return runDomainOperation({
+    ...options,
+    apiCall: async (http) => mapWarehouseDto(await http.request("/api/v1/warehouses", { method: "POST", body: clean, signal: options.signal })),
+    devCall: (store) => mapWarehouseDto(store.createWarehouse(clean).warehouses.at(-1)),
   });
 }
 
@@ -158,20 +168,37 @@ export async function listMovementSuggestions(options = {}) {
 
 /**
  * POST /material-movements/suggestions/decision: records the suggestion as an Approved or Rejected
- * transfer. `lines` are the lines the admin saw; the server answers 409 SUGGESTION_CHANGED when they
- * no longer match and 404 SUGGESTION_NOT_FOUND when the suggestion is gone. In the dev preview the
+ * transfer per source. `lines` and `sources` are what the admin saw; the server answers 409
+ * SUGGESTION_CHANGED when they no longer match and 404 SUGGESTION_NOT_FOUND when the suggestion is gone.
+ * Resolves to `{ transfers }`, one mapped transfer per source. In the dev preview the
  * deciding admin is `options.adminId`; the server takes it from the session.
  */
-export async function decideMovementSuggestion({ key, decision, lines }, options = {}) {
+export async function decideMovementSuggestion({ key, decision, lines, sources }, options = {}) {
   if (!key || !["Approve", "Reject"].includes(decision)) throw Error("Choose a suggestion and Approve or Reject.");
-  const body = { key, decision, lines: lines.map((l) => ({ materialCode: l.materialCode, quantity: Number(l.quantity) })) };
+  const cleanLines = (rows) => rows.map((l) => ({ materialCode: l.materialCode, quantity: Number(l.quantity) }));
+  const body = {
+    key,
+    decision,
+    lines: cleanLines(lines),
+    sources: (sources ?? []).map((s) => ({ sourceProjectId: s.sourceProjectId ?? null, warehouseId: s.warehouseId ?? null, lines: cleanLines(s.lines) })),
+  };
   return runDomainOperation({
     ...options,
-    apiCall: async (http) => mapMaterialTransferDto(await http.request("/api/v1/material-movements/suggestions/decision", { method: "POST", body, signal: options.signal })),
+    apiCall: async (http) => {
+      const res = await http.request("/api/v1/material-movements/suggestions/decision", { method: "POST", body, signal: options.signal });
+      return { transfers: (res?.transfers ?? []).map((t) => mapMaterialTransferDto(t)) };
+    },
     devCall: (store) => {
-      const { snapshot, mtId } = store.decideMovementSuggestion(body, options.adminId ?? 1);
-      const mt = snapshot.materialTransfers.find((t) => t.MT_ID === mtId);
-      return mapMaterialTransferDto(mt, snapshot.transferringDetails.find((d) => d.Material_transfer_ID === mtId), snapshot.transferredMaterials);
+      const { snapshot, mtIds } = store.decideMovementSuggestion(body, options.adminId ?? 1);
+      return {
+        transfers: mtIds.map((mtId) =>
+          mapMaterialTransferDto(
+            snapshot.materialTransfers.find((t) => t.MT_ID === mtId),
+            snapshot.transferringDetails.find((d) => d.Material_transfer_ID === mtId),
+            snapshot.transferredMaterials,
+          ),
+        ),
+      };
     },
   });
 }

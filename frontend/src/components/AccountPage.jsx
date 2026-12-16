@@ -205,7 +205,7 @@ export default function AccountPage({ section, model, data = {} }) {
   const base = "/" + rolePaths[role];
   const facts = [
     ["Account reference", account.displayRef], ["Member since", account.createdAt && dateText(account.createdAt)],
-    ["Department", account.department], ["Job title", account.title],
+    ["Job title", account.title],
     ["Monthly salary", account.salary != null && money(account.salary)],
     ["Supplier rating", role === "Supplier" && (account.rating == null ? "Not yet rated" : account.rating + " / 5")],
     ["Availability", role === "Worker" && ((account.accStatus ?? "Active") !== "Active" ? "Inactive" : account.availability ? "Available" : "Assigned")],

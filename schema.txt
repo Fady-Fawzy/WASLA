@@ -39,7 +39,6 @@ CREATE TABLE dbo.Administrator
 (
     User_ID INT NOT NULL,
     Atitle NVARCHAR(100) NOT NULL,
-    Adepartment NVARCHAR(100) NOT NULL,
     Asalary DECIMAL(18,2) NOT NULL,
 
     CONSTRAINT PK_Administrator PRIMARY KEY (User_ID),

@@ -50,13 +50,15 @@ const paymentFields = {
     .transform((v) => v || null),
 };
 
-/** An Administrator records a supplier payment: an Accepted offer, optionally linked to a project. */
+/**
+ * An Administrator records a supplier payment for an awarded offer. It is never linked to a project:
+ * PaymentProject holds only client payments, so a `projectId` here is refused (strict body, 422).
+ */
 const supplierPaymentBody = z.strictObject({
   ...paymentFields,
   adminId: actorId,
   kind: z.literal("supplier").optional(),
   supplierOfferId: positiveId,
-  projectId: positiveId.nullish().transform((v) => v ?? null),
 });
 
 /** A Client records a client payment for one of their projects; there is no supplier offer. */

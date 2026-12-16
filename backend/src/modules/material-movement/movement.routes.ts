@@ -6,14 +6,23 @@ import { validateRequest } from "../../middleware/validate.js";
 import { positiveQuantity, requiredText } from "../../shared/http/fields.js";
 import { computeSuggestions, decideSuggestion, toPlanDto } from "./movement.service.js";
 
+const lineBody = z.strictObject({ materialCode: requiredText("Material code", 50), quantity: positiveQuantity });
+const uniqueCodes = (lines: { materialCode: string }[]) => new Set(lines.map((l) => l.materialCode)).size === lines.length;
+
 const decisionBody = z.strictObject({
   key: requiredText("Key", 100),
   decision: z.enum(["Approve", "Reject"], { error: "Choose Approve or Reject." }),
-  lines: z
-    .array(z.strictObject({ materialCode: requiredText("Material code", 50), quantity: positiveQuantity }))
-    .min(1, "Send the lines you saw.")
-    .max(100)
-    .refine((lines) => new Set(lines.map((l) => l.materialCode)).size === lines.length, "Each material can appear only once."),
+  lines: z.array(lineBody).min(1, "Send the lines you saw.").max(100).refine(uniqueCodes, "Each material can appear only once."),
+  sources: z
+    .array(
+      z.strictObject({
+        sourceProjectId: z.number().int().positive().nullable(),
+        warehouseId: z.number().int().positive().nullable(),
+        lines: z.array(lineBody).min(1, "Send the lines you saw.").max(100).refine(uniqueCodes, "Each material can appear only once."),
+      }),
+    )
+    .min(1, "Send the sources you saw.")
+    .max(50),
 });
 
 /**

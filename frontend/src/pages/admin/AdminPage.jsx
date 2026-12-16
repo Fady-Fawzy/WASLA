@@ -266,6 +266,7 @@ function liveAdminApi(userId) {
     decidePayment: (payRef, status) => paymentService.verifyPayment(payRef, userId, status, options),
     recordPayment: (input) => paymentService.createPayment({ ...input, adminId: userId }, options),
     decideSupplierOffer: (soId, status) => procurementService.decideSupplierOffer(soId, status, options),
+    createWarehouse: (input) => inventoryService.createWarehouse(input, options),
     createTransfer: (input) => inventoryService.createMaterialTransfer({ ...input, adminId: userId }, options),
     setTransferStatus: (mtId, status) => inventoryService.updateMaterialTransferStatus(mtId, status, options),
     setRequestStatus: (pmrId, status) => inventoryService.updateProjectMaterialRequestStatus(pmrId, status, options),

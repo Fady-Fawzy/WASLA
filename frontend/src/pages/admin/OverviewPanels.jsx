@@ -3,6 +3,7 @@ import { isValidElement, useDeferredValue, useEffect, useId, useMemo, useRef, us
 import { Link, useSearchParams } from "react-router";
 import { adminPath } from "./navigation";
 import { comparisonByMaterial } from "./supplierOffersModel";
+import { isOpenOffer, offerKeyOf } from "../../services/schema/offerStatus";
 import {
   ArrowLeftRight,
   Boxes,
@@ -343,14 +344,71 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
   );
 }
 
+/**
+ * The offers on one company material request. The admin chooses ONE whole offer (all of its
+ * materials) with the radios at the top; accepting it rejects the request's other offers. The
+ * per-material comparison below is for reading only and highlights the chosen offer's lines.
+ * `selected` is a whole-offer key (`offerKeyOf`), never a single material line.
+ */
 export function OfferComparison({ selected, onSelect, request = procurement, offers = defaultOffers }) {
   if (!offers.length) return <p className="ad-empty">No supplier offers are available.</p>;
-  return comparisonByMaterial(request, offers).map((group) => (
-    <MaterialComparison key={group.code} {...group} selected={selected} onSelect={onSelect} />
-  ));
+  return (
+    <>
+      <OfferChoice request={request} offers={offers} selected={selected} onSelect={onSelect} />
+      <h3 className="ad-compare-heading">Compare by material</h3>
+      {comparisonByMaterial(request, offers).map((group) => (
+        <MaterialComparison key={group.code} {...group} selected={selected} />
+      ))}
+    </>
+  );
 }
 
-function MaterialComparison({ name, code, target, unit, offers, selected, onSelect }) {
+/** One card per whole offer: its supplier, what it covers and its total, with one radio each. */
+function OfferChoice({ request, offers, selected, onSelect }) {
+  const wanted = request.items?.length ?? (request.code ? 1 : 0);
+  const whole = new Map();
+  for (const row of offers) {
+    const key = offerKeyOf(row);
+    if (!whole.has(key)) whole.set(key, { key, supplier: row.supplier, valid: row.valid, status: row.status, lines: [] });
+    whole.get(key).lines.push(row);
+  }
+  const today = day();
+  return (
+    <fieldset className="ad-offer-picker">
+      <legend>{onSelect ? "Choose one offer for this request" : "Offers on this request"}</legend>
+      {[...whole.values()].map((offer) => {
+        const total = offer.lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+        const open = isOpenOffer(offer, today);
+        const chosen = selected === offer.key;
+        return (
+          <label key={offer.key} className="ad-offer-option" data-chosen={chosen || undefined} data-closed={!open || undefined}>
+            {onSelect && (
+              <input
+                type="radio"
+                name="supplier-offer"
+                value={offer.key}
+                checked={chosen}
+                disabled={!open}
+                onChange={() => onSelect(offer.key)}
+              />
+            )}
+            <span className="ad-offer-option-main">
+              <strong>{offer.supplier}</strong>
+              <small>
+                {offer.key} · {offer.lines.length}
+                {wanted ? ` of ${wanted}` : ""} {offer.lines.length === 1 ? "material" : "materials"} · valid until {dateText(offer.valid)}
+              </small>
+            </span>
+            <span className="ad-offer-option-total">{money(total)}</span>
+            {chosen && !onSelect ? <Badge>Selected</Badge> : !open && <Badge>{offer.valid && offer.valid < today ? "Expired" : offer.status}</Badge>}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function MaterialComparison({ name, code, target, unit, offers, selected }) {
   const [differences, setDifferences] = useState(false);
   const fields = [
     ["Material", () => name + " / " + code],
@@ -392,22 +450,9 @@ function MaterialComparison({ name, code, target, unit, offers, selected, onSele
       </div>}
       <div className="ad-comparison-cards" aria-label="Supplier offer cards">
         {offers.map((o) => (
-          <article key={o.id}>
+          <article key={o.id} data-chosen={selected === offerKeyOf(o) || undefined}>
             <h3>{o.supplier}</h3><small>{o.id}</small>
-            {selected === o.id && <Badge>Selected</Badge>}
-            {onSelect && (
-              <label className="ad-offer-choice">
-                <input
-                  type="radio"
-                  name="supplier-offer-card"
-                  checked={selected === o.id}
-                  disabled={o.valid < day()}
-                  onChange={() => onSelect(o.id)}
-                  aria-label={"Choose " + o.supplier}
-                />
-                Choose offer
-              </label>
-            )}
+            {selected === offerKeyOf(o) && <Badge>Chosen</Badge>}
             <dl>{visible.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value(o)}</dd></div>)}</dl>
           </article>
         ))}
@@ -418,24 +463,10 @@ function MaterialComparison({ name, code, target, unit, offers, selected, onSele
             <tr>
               <th scope="col">Offer terms</th>
               {offers.map((o) => (
-                <th key={o.id} scope="col" data-chosen={selected === o.id}>
+                <th key={o.id} scope="col" data-chosen={selected === offerKeyOf(o)}>
                   <small>{o.id}</small>
                   <strong>{o.supplier}</strong>
-                  {onSelect ? (
-                    <label className="ad-offer-choice">
-                      <input
-                        type="radio"
-                        name="supplier-offer"
-                        checked={selected === o.id}
-                        disabled={o.valid < day()}
-                        onChange={() => onSelect(o.id)}
-                        aria-label={"Choose " + o.supplier}
-                      />{" "}
-                      {selected === o.id ? "Chosen" : "Choose"}
-                    </label>
-                  ) : (
-                    selected === o.id && <span className="ad-badge green">Selected</span>
-                  )}
+                  {selected === offerKeyOf(o) && <span className="ad-badge green">Chosen</span>}
                 </th>
               ))}
             </tr>

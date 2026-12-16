@@ -1,6 +1,7 @@
 // These helpers enforce SQL-aligned stock balances, account lifecycle transitions and admin review decisions.
 import { formatDate } from "../../utils/dateFormat.js";
 import { clients, day, kinds, materials, staff, suppliers, warehouse } from "./demoData.js";
+import { isOpenOffer, offerKeyOf } from "../../services/schema/offerStatus.js";
 
 /**
  * Admin types, stored in Administrator.Atitle. The Super Admin sees everything and is the only one
@@ -47,8 +48,13 @@ export const canSeeRecord = (profile, record) =>
   can(profile, kinds[record.kind][1]) &&
   (record.kind !== "complaint" || receivesComplaints(profile)) &&
   (record.kind !== "payment" || (profile.paymentKinds ?? ADMIN_TYPES.super.paymentKinds).includes(record.paymentKind ?? "supplier"));
+// A transfer an admin approved is not done: they still complete it (the preview dispatches and then
+// receives it), and only then does the stock move.
+const TRANSFER_IN_PROGRESS = ["Approved", "Dispatched"];
 // Waiting for this admin's decision. A supplier payment waits for its supplier, not for an admin.
-export const pending = (item) => ["Pending", "Open"].includes(item.status) && item.decider !== "supplier";
+export const pending = (item) =>
+  (["Pending", "Open"].includes(item.status) || (item.kind === "transfer" && TRANSFER_IN_PROGRESS.includes(item.status))) &&
+  item.decider !== "supplier";
 export const reviewOrder = (a, b) =>
   Number(b.priority === "High") - Number(a.priority === "High") || a.date.localeCompare(b.date);
 
@@ -285,14 +291,18 @@ export function applyAction(db, profile, id, action, option) {
   }
 
   if (action === "Select offer") {
-    const selected = supplierOffers.find((o) => o.id === option);
+    // `option` names a whole offer: every material line of it is accepted, and like the server the
+    // request's other open offers are rejected.
+    const selected = supplierOffers.find((o) => offerKeyOf(o) === option);
     const request = db.companyRequests.find((r) => r.id === item.who && r.reviewId === item.id);
     if (!selected || !request || selected.requestId !== request.id || selected.valid < day())
       throw Error("Choose a valid supplier offer for this request.");
-    next.offer = selected.id;
-    supplierOffers = supplierOffers.map((o) =>
-      o.requestId === request.id ? { ...o, status: o.id === selected.id ? "Accepted" : o.status } : o,
-    );
+    next.offer = option;
+    supplierOffers = supplierOffers.map((o) => {
+      if (o.requestId !== request.id) return o;
+      if (offerKeyOf(o) === option) return { ...o, status: "Accepted" };
+      return isOpenOffer(o, day()) ? { ...o, status: "Rejected" } : o;
+    });
   }
 
   if (item.kind === "transfer" && action === "Complete transfer") {

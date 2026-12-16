@@ -1325,7 +1325,8 @@ export function Dialog({ title, close, children, drawer = false, compact = false
     if (!el) return undefined;
     const onEdit = (event) => {
       const field = event.target;
-      if (!(field instanceof HTMLElement) || !field.form || field.type === "search") return;
+      // Searches and list filters (inside [data-not-draft]) only narrow what's shown: nothing to lose.
+      if (!(field instanceof HTMLElement) || !field.form || field.type === "search" || field.closest("[data-not-draft]")) return;
       if (!field.form.querySelector('[type="submit"]')) return;
       draftRef.current = true;
       lastFieldRef.current = field;
@@ -1336,7 +1337,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
         const entry = { values: new Map(), reviewed: false };
         for (const field of form.elements) {
           if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue;
-          if (["hidden", "submit", "button", "file", "search"].includes(field.type)) continue;
+          if (["hidden", "submit", "button", "file", "search"].includes(field.type) || field.closest("[data-not-draft]")) continue;
           entry.values.set(field, fieldValue(field));
         }
         sentFormsRef.current.set(form, entry);

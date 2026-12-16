@@ -24,6 +24,7 @@ import {
   validateSiteInspectionInput,
   validateSupplierOfferInput,
   validateSupplierSignUp,
+  validateWarehouseInput,
 } from "./waslaSchema.js";
 import { createSchemaSeed } from "../demo/schemaSeed.js";
 import { auditSchemaStoreIntegrity, createSchemaDemoStore, resolveAccountRole } from "../demo/schemaDemoStore.js";
@@ -125,7 +126,7 @@ test("Main Engineer vs Task Supervisor scopes and On-hold read-only rule remain 
   assert.throws(() => store.createTask({ projectId: 103, name: "Extra work", startDate: "2026-11-27", deadlineDate: "2026-11-30", supervisorEngId: 3 }), /On hold/);
 });
 
-test("SiteInspection enforces non-null P_ID, cost >= 0, and WorkRequestSiteInspection links", () => {
+test("SiteInspection is for a project or a work request (never both, never neither)", () => {
   assert.throws(() => validateSiteInspectionInput({
     projectId: null,
     condEngineerId: 3,
@@ -133,18 +134,16 @@ test("SiteInspection enforces non-null P_ID, cost >= 0, and WorkRequestSiteInspe
     date: "2026-11-28T10:00:00Z",
     description: "Check",
     estimatedCost: 500,
-  }), /Project \(P_ID\)/);
-  const valid = validateSiteInspectionInput({
-    projectId: 101,
-    condEngineerId: 3,
-    assignmentDate: "2026-11-27",
-    date: "2026-11-28T10:00:00Z",
-    description: "Column check",
-    estimatedCost: 1500,
-    workRequestIds: [10],
-  });
-  assert.equal(valid.projectId, 101);
-  assert.deepEqual(valid.workRequestIds, [10]);
+  }), /project \(P_ID\) or a work request/);
+  const base = { condEngineerId: 3, assignmentDate: "2026-11-27", date: "2026-11-28T10:00:00Z", description: "Column check", estimatedCost: 1500 };
+  const forProject = validateSiteInspectionInput({ ...base, projectId: 101 });
+  assert.equal(forProject.projectId, 101);
+  assert.equal("workRequestId" in forProject, false);
+  const forRequest = validateSiteInspectionInput({ ...base, workRequestId: 10 });
+  assert.equal(forRequest.workRequestId, 10);
+  assert.equal("projectId" in forRequest, false);
+  // A project and a work request together is refused.
+  assert.throws(() => validateSiteInspectionInput({ ...base, projectId: 101, workRequestId: 10 }), /not both/);
 });
 
 test("Inventory, Procurement and Payment validators enforce exact schema boundaries", () => {
@@ -182,7 +181,8 @@ test("Inventory, Procurement and Payment validators enforce exact schema boundar
 
   // A supplier payment (recorded by an admin) requires SupplierOffer and Administrator
   assert.throws(() => validatePaymentInput({ payRef: "PAY-1", amount: 1000, date: "2026-11-27", adminId: 2 }), /Supplier offer/);
-  assert.equal(validatePaymentInput({ payRef: "PAY-9", amount: 5000, date: "2026-11-27", supplierOfferId: 42, adminId: 2, projectId: 101 }).supplierOfferId, 42);
+  assert.deepEqual(validatePaymentInput({ payRef: "PAY-9", amount: 5000, date: "2026-11-27", supplierOfferId: 42, adminId: 2 }), { payRef: "PAY-9", amount: 5000, date: "2026-11-27", validationLink: null, supplierOfferId: 42, adminId: 2 });
+  assert.throws(() => validatePaymentInput({ payRef: "PAY-9", amount: 5000, date: "2026-11-27", supplierOfferId: 42, adminId: 2, projectId: 101 }), /not linked to a project/);
   assert.throws(() => validatePaymentInput({ kind: "client", payRef: "PAY-9", amount: 5, date: "2026-11-27", adminId: 2, projectId: 101 }), /recorded by the client/);
   assert.throws(() => validatePaymentInput({ payRef: "PAY-9", amount: 5, date: "2999-01-01", supplierOfferId: 42, adminId: 2 }), /future/);
   // A client payment (recorded by the client) has no offer and no admin, and always names its project
@@ -220,14 +220,14 @@ test("Messages derive presentation threads and enforce required Msubject; Compla
 });
 
 test("the Super Admin creates General or Material admin accounts only", () => {
-  const base = { name: " Laila ", email: "Laila@Wasla.test", password: "Secret12345", phone: "", salary: "9000", title: "Material Admin", department: "Procurement" };
+  const base = { name: " Laila ", email: "Laila@Wasla.test", password: "Secret12345", phone: "", salary: "9000", title: "Material Admin" };
   assert.deepEqual(validateStaffInput({ ...base, role: "Administrator" }), {
     role: "Administrator",
     name: "Laila",
     email: "Laila@Wasla.test",
     password: "Secret12345",
     phone: null,
-    administrator: { title: "Material Admin", department: "Procurement", salary: 9000 },
+    administrator: { title: "Material Admin", salary: 9000 },
   });
   assert.equal(validateStaffInput({ ...base, title: "General Admin" }).administrator.title, "General Admin");
   for (const title of ["Super Admin", "Accountant", ""]) {
@@ -237,7 +237,6 @@ test("the Super Admin creates General or Material admin accounts only", () => {
     assert.throws(() => validateStaffInput({ ...base, role }), /Only administrator accounts/);
   }
   assert.throws(() => validateStaffInput({ ...base, salary: "" }), /salary/);
-  assert.throws(() => validateStaffInput({ ...base, department: " " }), /Department/);
   assert.throws(() => validateStaffInput({ ...base, password: "short" }), /Initial password/);
 });
 
@@ -252,4 +251,25 @@ test("validateInspectionConfirmation builds the confirm body and keeps the proje
   assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "05/12/2026", estimatedCost: 1 }), /Assignment date/);
   assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "2026-12-05", estimatedCost: -1 }), /Estimated cost/);
   assert.throws(() => validateInspectionConfirmation({ condEngineerId: 4, assignmentDate: "2026-12-05", estimatedCost: 1, projectId: "x" }), /Project/);
+});
+
+test("a new warehouse needs a name, an address and a capacity above 0; the phone is optional", () => {
+  assert.deepEqual(validateWarehouseInput({ name: " North depot ", address: "Obour", capacity: "2500.125", phone: "" }), {
+    name: "North depot",
+    address: "Obour",
+    capacity: 2500.125,
+    phone: null,
+  });
+  assert.throws(() => validateWarehouseInput({ name: "", address: "Obour", capacity: 10 }), /Warehouse name is required/);
+  assert.throws(() => validateWarehouseInput({ name: "N", address: " ", capacity: 10 }), /Address is required/);
+  assert.throws(() => validateWarehouseInput({ name: "N", address: "A", capacity: "0" }), /Capacity must be greater than 0/);
+  assert.throws(() => validateWarehouseInput({ name: "N", address: "A", capacity: "1.0001" }), /3 decimal places/);
+  assert.throws(() => validateWarehouseInput({ name: "N", address: "A", capacity: 5, phone: "call me" }), /Phone can use digits/);
+
+  // The demo store adds it last, with no stock.
+  const store = createSchemaDemoStore({ environment: DEV_ENV });
+  const before = store.snapshot().warehouses.length;
+  const snap = store.createWarehouse({ name: "North depot", address: "Obour", capacity: 300 });
+  assert.equal(snap.warehouses.length, before + 1);
+  assert.deepEqual(snap.warehouses.at(-1), { WAR_ID: Math.max(...snap.warehouses.map((w) => w.WAR_ID)), WARname: "North depot", WARaddress: "Obour", WARcapacity: 300, WARphone: null });
 });

@@ -4,10 +4,12 @@
 // material transfers (ADM-010), recording supplier payments (ADM-014), adding administrator accounts (ADM-018) and sending a complaint to the Super Admin (COMM-004). They all submit through the page's `command`, which
 // resolves once the server has saved the record and rejects with the reason it didn't.
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Lock, Plus, X } from "lucide-react";
 import { Dialog, Select, dismissDialog, reportBlankFields } from "../../components/DashboardUI";
+import { StaffPicker, adminEngineer, adminWorker } from "../../components/StaffPicker";
 import { day } from "./demoData";
 import { isAwardedOffer } from "../../services/schema/offerStatus";
+import { validateWarehouseInput } from "../../services/schema/waslaSchema";
 import { formatDateTime, localIsoDate } from "../../utils/dateFormat";
 import {
   TRANSFER_ENDS,
@@ -42,42 +44,72 @@ function useSubmit(close) {
   return { busy, error, run };
 }
 
+/** Inspections that still hold a work request: one is booked or under way, so it cannot get another. */
+const UNFINISHED_INSPECTION = new Set(["Requested", "Scheduled", "In progress"]);
+
+/**
+ * ADM-006: an inspection is for exactly one of two things. Either an existing project, or one work
+ * request that has no project yet (Approved, with no project made from its quotation and no booked
+ * inspection). The admin picks which first, and only that field is shown and sent.
+ */
 export function ScheduleInspectionDialog({ db, command, close }) {
   const { busy, error, run } = useSubmit(close);
+  const [subject, setSubject] = useState("project");
+  const [formError, setFormError] = useState("");
   const projects = db.projects.filter((p) => p.numericId != null);
   const engineers = (db.users ?? []).filter((u) => u.role === "Engineer" && u.accStatus === "Active");
-  const missing = !projects.length ? "a project" : !engineers.length ? "an Active engineer" : "";
-  const workRequests = db.workRequests ?? [];
+  const booked = new Set((db.inspections ?? []).filter((si) => UNFINISHED_INSPECTION.has(si.status)).flatMap((si) => si.workRequests ?? []));
+  const openRequests = (db.workRequests ?? []).filter((wr) => wr.status === "Approved" && !wr.project && !booked.has(wr.ref));
+  const forRequest = subject === "workRequest";
+  const missing = forRequest
+    ? !openRequests.length ? "an Approved work request with no project or booked inspection" : ""
+    : !projects.length ? "a project" : "";
+  const blocked = missing || (!engineers.length ? "an Active engineer" : "");
 
   function handleSubmit(event) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const input = inspectionInputFrom(Object.fromEntries(fields), fields.getAll("workRequestIds"));
+    setFormError("");
+    let input;
+    try {
+      input = inspectionInputFrom(Object.fromEntries(new FormData(event.currentTarget)));
+    } catch (problem) {
+      setFormError(problem.message);
+      return;
+    }
     run(() => command({ action: "scheduleInspection", input }));
   }
 
   return (
     <Dialog drawer title="Schedule site inspection" close={close}>
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
-        {missing && <p className="ad-empty">Scheduling needs {missing} first.</p>}
-        <label>
-          Project
-          <Select
-            name="projectId"
-            label="Project"
-            required
-            options={projects.map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }))}
-          />
-        </label>
-        <label>
-          Conducting engineer
-          <Select
-            name="condEngineerId"
-            label="Conducting engineer"
-            required
-            options={engineers.map((u) => ({ value: u.userId, label: u.specialty ? `${u.name} · ${u.specialty}` : u.name }))}
-          />
-        </label>
+        <div className="ad-tabs" role="group" aria-label="Inspection for">
+          <button type="button" aria-pressed={!forRequest} onClick={() => setSubject("project")}>Existing project</button>
+          <button type="button" aria-pressed={forRequest} onClick={() => setSubject("workRequest")}>Work request, no project yet</button>
+        </div>
+        <input type="hidden" name="subject" value={subject} />
+        {blocked && <p className="ad-empty">Scheduling needs {blocked} first.</p>}
+        {forRequest ? (
+          <label key="workRequest">
+            Work request
+            <Select
+              name="workRequestId"
+              label="Work request"
+              required
+              options={openRequests.map((wr) => ({ value: wr.id, label: `${wr.ref} · ${wr.title} · ${wr.client}` }))}
+            />
+          </label>
+        ) : (
+          <label key="project">
+            Project
+            <Select
+              name="projectId"
+              label="Project"
+              required
+              options={projects.map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }))}
+            />
+          </label>
+        )}
+        <StaffPicker kind="engineer" name="condEngineerId" label="Conducting engineer" required people={engineers.map(adminEngineer)} />
         <div className="ad-form-grid">
           <label>
             Inspection date and time
@@ -100,28 +132,10 @@ export function ScheduleInspectionDialog({ db, command, close }) {
           Notes (optional)
           <textarea name="notes" rows={2} maxLength={2000} />
         </label>
-        <fieldset data-summary-skip>
-          <legend>Linked work requests (optional)</legend>
-          {workRequests.length ? (
-            <div className="ad-form-checks">
-              {workRequests.map((wr) => (
-                <label key={wr.id} className="ad-form-check">
-                  <input type="checkbox" name="workRequestIds" value={wr.id} />
-                  <span>
-                    {wr.ref} · {wr.title}
-                    <small>{[wr.client, wr.status].filter(Boolean).join(" · ")}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          ) : (
-            <p className="ad-empty">No work requests to link.</p>
-          )}
-        </fieldset>
-        {error && <p className="cl-error" role="alert">{error}</p>}
+        {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="ad-primary" disabled={busy || Boolean(blocked)}>
             {busy ? "Scheduling…" : "Schedule inspection"}
           </button>
         </div>
@@ -132,14 +146,13 @@ export function ScheduleInspectionDialog({ db, command, close }) {
 
 /**
  * Confirms a Client's Requested booking: the admin picks an Active engineer, the assignment date
- * (today by default, in the admin's own time zone), the estimated cost and optionally a project, and
- * the inspection becomes Scheduled. The server checks the engineer and the booking's status again.
+ * (today by default, in the admin's own time zone) and the estimated cost, and the inspection becomes
+ * Scheduled. A booking is for a work request, so it takes no project. The server checks the engineer and the booking's status again.
  */
 export function AssignInspectionEngineerDialog({ db, inspection, command, close }) {
   const { busy, error, run } = useSubmit(close);
   const [formError, setFormError] = useState("");
   const engineers = (db.users ?? []).filter((u) => u.role === "Engineer" && u.accStatus === "Active");
-  const projects = db.projects.filter((p) => p.numericId != null);
   const requests = inspection.linkedRequests ?? [];
 
   function handleSubmit(event) {
@@ -177,15 +190,7 @@ export function AssignInspectionEngineerDialog({ db, inspection, command, close 
           </div>
         </dl>
         {!engineers.length && <p className="ad-empty">Assigning needs an Active engineer first.</p>}
-        <label>
-          Conducting engineer
-          <Select
-            name="condEngineerId"
-            label="Conducting engineer"
-            required
-            options={engineers.map((u) => ({ value: u.userId, label: u.specialty ? `${u.name} · ${u.specialty}` : u.name }))}
-          />
-        </label>
+        <StaffPicker kind="engineer" name="condEngineerId" label="Conducting engineer" required people={engineers.map(adminEngineer)} />
         <div className="ad-form-grid">
           <label>
             Assignment date
@@ -196,15 +201,6 @@ export function AssignInspectionEngineerDialog({ db, inspection, command, close 
             <input name="estimatedCost" type="number" required min="0" step="0.01" inputMode="decimal" />
           </label>
         </div>
-        <label>
-          Project (optional)
-          <Select
-            name="projectId"
-            label="Project"
-            defaultValue=""
-            options={[{ value: "", label: "No project yet" }, ...projects.map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }))]}
-          />
-        </label>
         {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
@@ -408,10 +404,18 @@ export function QuotationDialog({ db, command, close, quotation = null }) {
  */
 export function AssignWorkerDialog({ db, command, close }) {
   const { busy, error, run } = useSubmit(close);
-  const workers = (db.users ?? []).filter((u) => u.role === "Worker" && u.accStatus === "Active");
+  const workers = (db.users ?? []).filter((u) => u.role === "Worker" && u.accStatus === "Active").map(adminWorker);
   const activeProjects = new Set(db.projects.filter((p) => p.status === "In progress").map((p) => p.id));
   const tasks = (db.tasks ?? []).filter((t) => t.numericId != null && !t.done && activeProjects.has(t.project));
-  const missing = !workers.length ? "an Active worker" : "";
+  const [taskChoice, setTaskChoice] = useState(tasks[0] ? String(tasks[0].numericId) : "release");
+  // Assigning lists only available workers; releasing lists only workers who hold a task.
+  const releasing = taskChoice === "release";
+  const listed = workers.filter((w) => w.status === (releasing ? "Assigned" : "Available"));
+  const missing = !workers.length
+    ? "an Active worker"
+    : !listed.length
+      ? releasing ? "a worker who is on a task" : "an available worker (every Active worker is on a task or unavailable)"
+      : "";
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -424,33 +428,34 @@ export function AssignWorkerDialog({ db, command, close }) {
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
         {missing && <p className="ad-empty">Assigning needs {missing} first.</p>}
         <label>
-          Worker
-          <Select
-            name="workerUserId"
-            label="Worker"
-            required
-            options={workers.map((u) => ({
-              value: u.userId,
-              label: `${u.name} · ${u.taskId ? `on ${u.taskId}` : u.available === false ? "unavailable" : "available"}`,
-            }))}
-          />
-        </label>
-        <label>
           Task
           <Select
             name="taskId"
             label="Task"
             required
+            value={taskChoice}
+            onChange={setTaskChoice}
             options={[
-              { value: "release", label: "Release from current task" },
-              ...tasks.map((t) => ({ value: t.numericId, label: `${t.id} · ${t.name} · ${t.project}` })),
+              ...tasks.map((t) => ({ value: String(t.numericId), label: `${t.id} · ${t.name} · ${t.project}` })),
+              { value: "release", label: "Release a worker from their task" },
             ]}
           />
         </label>
-        <label>
-          Assignment date
-          <input name="assignmentDate" type="date" required defaultValue={day()} />
-        </label>
+        {/* Keyed so the filters and choice start fresh when the list switches between the two. */}
+        <StaffPicker
+          key={releasing ? "release" : "assign"}
+          kind="worker"
+          name="workerUserId"
+          label={releasing ? "Worker to release" : "Available worker"}
+          required
+          people={listed}
+        />
+        {!releasing && (
+          <label>
+            Assignment date
+            <input name="assignmentDate" type="date" required defaultValue={day()} />
+          </label>
+        )}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
@@ -472,10 +477,9 @@ const NEW_ADMIN_TYPES = [
   { value: "Material Admin", label: "Material Admin · materials, procurement and supplier payments" },
 ];
 
-export function AdminAccountDialog({ db, command, close }) {
+export function AdminAccountDialog({ command, close }) {
   const { busy, error, run } = useSubmit(close);
   const [title, setTitle] = useState(NEW_ADMIN_TYPES[0].value);
-  const departments = [...new Set((db.users ?? []).map((u) => u.department).filter(Boolean))].sort();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -515,13 +519,6 @@ export function AdminAccountDialog({ db, command, close }) {
           </label>
         </div>
         <label>
-          Department
-          <input name="department" required maxLength={100} list="admin-departments" />
-          <datalist id="admin-departments">
-            {departments.map((d) => <option key={d} value={d} />)}
-          </datalist>
-        </label>
-        <label>
           Monthly salary (EGP)
           <input name="salary" type="number" required min="0" step="0.01" inputMode="decimal" />
         </label>
@@ -537,9 +534,78 @@ export function AdminAccountDialog({ db, command, close }) {
   );
 }
 
+/** ADM-019: the Super Admin adds a warehouse. It starts empty; stock arrives through transfers. */
+export function AddWarehouseDialog({ command, close }) {
+  const { busy, error, run } = useSubmit(close);
+  const [formError, setFormError] = useState("");
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    setFormError("");
+    let input;
+    try {
+      input = validateWarehouseInput(Object.fromEntries(new FormData(event.currentTarget)));
+    } catch (problem) {
+      setFormError(problem.message);
+      return;
+    }
+    run(() => command({ action: "createWarehouse", input }));
+  }
+
+  return (
+    <Dialog drawer title="Add warehouse" close={close}>
+      <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
+        <p className="ad-note">The warehouse starts with no stock. Material reaches it through transfers.</p>
+        <label>
+          Warehouse name
+          <input name="name" required maxLength={150} autoComplete="off" />
+        </label>
+        <label>
+          Address
+          <input name="address" required maxLength={500} autoComplete="off" />
+        </label>
+        <div className="ad-form-grid">
+          <label>
+            Storage capacity
+            <input name="capacity" type="number" required min="0.001" step="0.001" inputMode="decimal" />
+          </label>
+          <label>
+            Phone (optional)
+            <input name="phone" type="tel" maxLength={20} autoComplete="off" />
+          </label>
+        </div>
+        {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
+        <div className="ad-actions">
+          <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
+          <button type="submit" className="ad-primary" disabled={busy}>
+            {busy ? "Saving…" : "Add warehouse"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 const activeEngineers = (db) => (db.users ?? []).filter((u) => u.role === "Engineer" && u.accStatus === "Active");
-const engineerOptions = (db) =>
-  activeEngineers(db).map((u) => ({ value: u.userId, label: u.specialty ? `${u.name} · ${u.specialty}` : u.name }));
+
+/**
+ * A value filled in from another record that can't be edited in this form. `display` is what the
+ * person reads (e.g. a formatted amount); `value` is what the form submits under `name`.
+ */
+function LockedField({ label, source, name, value, display = value }) {
+  return (
+    // A div, not a label, so clicking the caption doesn't focus the field; tabIndex -1 keeps it out of
+    // the Tab order. Screen readers still read it through aria-label.
+    <div className="ad-locked">
+      <span className="ad-locked-head" aria-hidden="true">
+        {label}
+        <span className="ad-locked-tag"><Lock size={11} strokeWidth={2.25} />{source}</span>
+      </span>
+      <input readOnly tabIndex={-1} value={display || "—"} aria-label={`${label}, ${source.toLowerCase()}, can't be changed here`} />
+      <input type="hidden" name={name} value={value} />
+    </div>
+  );
+}
 
 /**
  * Starts a project from an Accepted quotation that has none yet. It starts In progress at 0%,
@@ -579,14 +645,15 @@ export function CreateProjectDialog({ db, command, close, quotation = null }) {
           Project name
           <input name="name" required maxLength={200} defaultValue={q?.name ?? ""} />
         </label>
-        <label>
-          Location
-          <input name="location" required maxLength={500} defaultValue={q?.location === "—" ? "" : q?.location ?? ""} />
-        </label>
-        <label>
-          Approved budget (EGP)
-          <input name="approvedBudget" type="number" required min="0" step="0.01" inputMode="decimal" defaultValue={q?.budget ?? ""} />
-        </label>
+        {/* Location and budget come from the accepted quotation and can't be changed here. */}
+        <LockedField label="Location" source="From quotation" name="location" value={q?.location === "—" ? "" : q?.location ?? ""} />
+        <LockedField
+          label="Approved budget (EGP)"
+          source="From quotation"
+          name="approvedBudget"
+          value={q?.budget ?? ""}
+          display={q?.budget != null && q.budget !== "" ? Number(q.budget).toLocaleString("en-US", { maximumFractionDigits: 2 }) : ""}
+        />
         <div className="ad-form-grid">
           <label>
             Start date
@@ -597,16 +664,11 @@ export function CreateProjectDialog({ db, command, close, quotation = null }) {
             <input name="targetDate" type="date" required min={startDate || undefined} defaultValue={day(90)} />
           </label>
         </div>
-        <div className="ad-form-grid">
-          <label>
-            Leading engineer
-            <Select name="leaderEngId" label="Leading engineer" required options={engineerOptions(db)} />
-          </label>
-          <label>
-            Leader assignment date
-            <input name="assignmentDate" type="date" required defaultValue={day()} />
-          </label>
-        </div>
+        <StaffPicker kind="engineer" name="leaderEngId" label="Leading engineer" required people={activeEngineers(db).map(adminEngineer)} />
+        <label>
+          Leader assignment date
+          <input name="assignmentDate" type="date" required defaultValue={day()} />
+        </label>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
@@ -627,6 +689,8 @@ export function UpdateProjectDialog({ db, command, close }) {
   const projects = db.projects.filter((p) => p.numericId != null);
   const [chosen, setChosen] = useState(String(projects[0]?.numericId ?? ""));
   const project = projects.find((p) => String(p.numericId) === chosen);
+  // A completed project keeps its leader and target date editable, so it stays pickable; only its status is fixed.
+  const locked = project?.status === "Completed";
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -648,21 +712,16 @@ export function UpdateProjectDialog({ db, command, close }) {
             options={projects.map((p) => ({ value: String(p.numericId), label: `${p.id} · ${p.name} · ${p.status}` }))}
           />
         </label>
-        <label>
-          Leading engineer
-          <Select
-            name="leaderEngId"
-            label="Leading engineer"
-            defaultValue={String(project?.leaderEngId ?? "")}
-            options={[
-              // The current leader stays listed even if no longer Active, so keeping them is a no-op.
-              ...(project && !activeEngineers(db).some((u) => u.userId === project.leaderEngId)
-                ? [{ value: String(project.leaderEngId), label: `${project.engineer} (current)` }]
-                : []),
-              ...engineerOptions(db).map((o) => ({ ...o, value: String(o.value) })),
-            ]}
-          />
-        </label>
+        {/* The current leader stays pinned on top (even if no longer Active), so filtering never changes
+            the leader by accident and keeping them is a no-op. */}
+        <StaffPicker
+          kind="engineer"
+          name="leaderEngId"
+          label="Leading engineer"
+          defaultValue={project?.leaderEngId ?? ""}
+          pinned={project?.leaderEngId != null ? [{ value: project.leaderEngId, label: `${project.engineer} (current leader)` }] : []}
+          people={activeEngineers(db).map(adminEngineer)}
+        />
         <div className="ad-form-grid">
           <label>
             Target date
@@ -670,10 +729,18 @@ export function UpdateProjectDialog({ db, command, close }) {
           </label>
           <label>
             Status
-            <Select name="status" label="Status" defaultValue={project?.status} options={PROJECT_STATUSES} />
+            {locked ? (
+              <input name="status" value="Completed" readOnly aria-describedby="project-status-locked" />
+            ) : (
+              <Select name="status" label="Status" defaultValue={project?.status} options={PROJECT_STATUSES} />
+            )}
           </label>
         </div>
-        <p className="ad-note">Completing a project records today as its actual end date.</p>
+        {locked ? (
+          <p className="ad-note" id="project-status-locked">Completed projects can't change status.</p>
+        ) : (
+          <p className="ad-note">Completing a project records today as its actual end date. It needs no open requests, inspections, tasks, transfers or payments.</p>
+        )}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
@@ -822,7 +889,6 @@ export function PaymentDialog({ db, command, close }) {
   const { busy, error, run } = useSubmit(close);
   // Offer rows are per material line; one choice per accepted offer.
   const offers = [...new Map(db.supplierOffers.filter((o) => isAwardedOffer(o.status) && o.offerId != null).map((o) => [o.offerId, o])).values()];
-  const projectOptions = db.projects.filter((p) => p.numericId != null).map((p) => ({ value: p.numericId, label: `${p.id} · ${p.name}` }));
   const missing = !offers.length ? "an awarded supplier offer" : "";
 
   function handleSubmit(event) {
@@ -855,16 +921,10 @@ export function PaymentDialog({ db, command, close }) {
             <input name="amount" type="number" required min="0" step="0.01" inputMode="decimal" />
           </label>
         </div>
-        <div className="ad-form-grid">
-          <label>
-            Payment date
-            <input name="date" type="date" required max={day()} defaultValue={day()} />
-          </label>
-          <label>
-            Linked project (optional)
-            <Select name="projectId" label="Linked project" options={[{ value: "", label: "Not linked" }, ...projectOptions]} />
-          </label>
-        </div>
+        <label>
+          Payment date
+          <input name="date" type="date" required max={day()} defaultValue={day()} />
+        </label>
         <label>
           Validation link (optional)
           <input name="validationLink" type="url" maxLength={2048} placeholder="https://" />
