@@ -51,7 +51,7 @@ function CatalogEditor({ material, saved, close, apply }) {
         <div className="ws-portal-actions-row">
           {saved && !removing && <button type="button" className="ad-secondary" disabled={busy} onClick={() => setRemoving(true)}>Remove entry</button>}
           <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className={removing ? "ad-danger" : "ad-primary"} disabled={busy}>
+          <button type="submit" className={removing ? "ad-danger" : "wasla-primary"} disabled={busy}>
             {busy ? "Saving…" : removing ? "Confirm removal" : "Save entry"}
           </button>
         </div>

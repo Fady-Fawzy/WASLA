@@ -216,7 +216,7 @@
   background: var(--accent);
 }
 
-/* Buttons take the admin's size and hover (admin.css .ad-primary / .ad-secondary): no portal override. */
+/* Buttons take the admin's size and hover (admin.css .wasla-primary / .ad-secondary): no portal override. */
 .cl-app .cl-text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
 .cl-text-link:hover { text-decoration: underline; }
 
@@ -282,7 +282,7 @@
 .cl-pending { grid-area: pending; }
 .cl-recent { grid-area: recent; }
 /* Panels keep the admin's head (17px 21px, 20px title) from the shared primitives. */
-.cl-app .ad-panel { min-width: 0; }
+.cl-app .wasla-panel { min-width: 0; }
 .cl-panel-body { display: grid; gap: 12px; padding: 16px; }
 .cl-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; padding: 0 16px 16px; }
 .cl-project {
@@ -299,7 +299,7 @@
   background: var(--surface);
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.cl-project > .ad-link:last-child {
+.cl-project > .wasla-link:last-child {
   margin-top: auto;
   padding-top: 4px;
 }
@@ -349,8 +349,8 @@
   background: var(--accent);
 }
 .cl-notice-dot[data-unread="false"] { background: var(--muted); }
-.cl-app .ad-link { text-align: start; }
-.cl-app .ad-link svg { flex: none; }
+.cl-app .wasla-link { text-align: start; }
+.cl-app .wasla-link svg { flex: none; }
 
 .cl-page-title {
   display: flex;
@@ -405,7 +405,7 @@
 .cl-app .ad-drawer:has(> .cl-mobile-nav) { width: min(322px, calc(100vw - 20px)); margin: 0;
 margin-inline-end: auto; background: var(--charcoal); }
 .cl-mobile-nav { height: 100%; }
-.cl-app .cl-mobile-nav .ad-icon { display: grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--ink); border-color: var(--line); background: transparent; }
+.cl-app .cl-mobile-nav .wasla-icon { display: grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--ink); border-color: var(--line); background: transparent; }
 .cl-app .ad-detail-body { overflow-wrap: anywhere; }
 .cl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cl-app dialog.ad-drawer .cl-actions { justify-content: flex-end; padding-top: 4px; }
@@ -500,7 +500,7 @@ margin-inline-end: auto; background: var(--charcoal); }
     margin: 10px 0 8px;
   }
   .cl-app .cl-welcome p { font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
-  .cl-welcome-copy .ad-primary {
+  .cl-welcome-copy .wasla-primary {
     width: 100%;
     min-height: 46px;
     border-radius: 10px;
@@ -557,13 +557,13 @@ margin-inline-end: auto; background: var(--charcoal); }
   .cl-filters:has(.cl-filter-toggle) .cl-search-field { flex: 1 1 110px; }
 
   .cl-overview-grid, .cl-messages-layout, .cl-account-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: none; gap: 14px; }
-  .cl-overview-grid > .ad-panel { grid-area: auto; }
+  .cl-overview-grid > .wasla-panel { grid-area: auto; }
   .cl-page-title { align-items: stretch; flex-direction: column; gap: 12px; }
   .cl-app .cl-page-title h1 { font-size: clamp(24px, 6.4vw, 30px); line-height: 1.15; letter-spacing: -0.025em; }
   .cl-app .cl-page-title p { font-size: 13px; margin-top: 5px; }
   .cl-page-title button { width: 100%; border-radius: 10px; }
   .cl-search-field { max-width: none; flex-basis: 100%; border-radius: 9px; }
-  .cl-app :is(.ad-primary, .ad-secondary, .cl-tabs button, .cl-text-link) { min-height: 44px; }
+  .cl-app :is(.wasla-primary, .ad-secondary, .cl-tabs button, .cl-text-link) { min-height: 44px; }
   .cl-app :is(.cl-tabs button, .cl-text-link) { min-width: 44px; }
   .cl-app .cl-filters :is(select, .ws-select-trigger) { min-height: 44px; font-size: 13px; }
   .cl-app .cl-search-field input { min-height: 44px; font-size: 14px; }

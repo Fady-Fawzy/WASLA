@@ -214,7 +214,7 @@ export default function EngineerSiteStock({ stocks, assignedProjects, materials,
         {hasFilters && (
           <button
             type="button"
-            className="ad-link"
+            className="wasla-link"
             onClick={() => {
               setQuery("");
               setHealthFilter("All stock levels");

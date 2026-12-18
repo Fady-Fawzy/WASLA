@@ -92,7 +92,7 @@ export function ReviewQueue({ records, open, compact = false }) {
   const order = reduced ? undefined : visible.map((item) => item.row.id).join("|");
 
   return (
-    <section className="ad-panel ad-queue" id="decisions" tabIndex={-1}>
+    <section className="wasla-panel ad-queue" id="decisions" tabIndex={-1}>
       <header className="ad-panel-head">
         <div className="ad-head-label">
           <span className="ad-section-icon">
@@ -222,7 +222,7 @@ export function ReviewQueue({ records, open, compact = false }) {
             <AllClear cleared={queueCleared} className="">You’re up to date. No requests need your decision.</AllClear>
           )}
           {activeFilters > 0 && (
-            <button type="button" className="ad-link" onClick={() => {
+            <button type="button" className="wasla-link" onClick={() => {
               const next = new URLSearchParams(params);
               for (const key of ["priority", "type", "status", "page"]) next.delete(key);
               setParams(next, { preventScrollReset: true });

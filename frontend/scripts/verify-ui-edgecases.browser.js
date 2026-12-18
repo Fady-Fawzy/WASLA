@@ -72,7 +72,7 @@ async (page) => {
       }
     }
     await visit('/admin/payments', 320);
-    await p.locator('main .ad-link').first().click();
+    await p.locator('main .wasla-link').first().click();
     await p.getByRole('button', { name: 'View payment verification summary', exact: true }).click();
     const summary = p.locator('.ad-payment-summary,.ad-receipt-svg');
     for (const [width, direction] of [320, 375, 768, 1440].flatMap(width => [[width, 'ltr'], [width, 'rtl']])) {

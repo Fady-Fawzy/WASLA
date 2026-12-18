@@ -48,7 +48,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           )}
           <div className="ws-portal-actions-row">
             {data.recipients.length > 0 && (
-              <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
+              <button type="button" className="wasla-primary" onClick={() => open("newMessageForm", undefined, true)}>
                 <Plus size={18} aria-hidden="true" /> Message supervisor
               </button>
             )}
@@ -178,7 +178,7 @@ export function Tasks({ account, data, open }) {
           <p>The task you’re working on now. Your supervisor marks it complete once it’s checked.</p>
         </div>
         {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
+          <button type="button" className="wasla-primary" onClick={() => open("newMessageForm", undefined, true)}>
             <Plus size={18} aria-hidden="true" /> Message supervisor
           </button>
         )}
@@ -286,7 +286,7 @@ export function Updates({ account, data, apply }) {
               <textarea name="details" rows={4} required maxLength={2000} value={details} onChange={(event) => setDetails(event.target.value)} />
             </label>
             {error && <p className="cl-error" role="alert">{error}</p>}
-            <button type="submit" className="ad-primary ws-portal-fit" disabled={submitting}>
+            <button type="submit" className="wasla-primary ws-portal-fit" disabled={submitting}>
               {submitting ? "Sending…" : "Send report"}
             </button>
           </form>
@@ -321,7 +321,7 @@ export function Messages({ data, apply, open }) {
             <MessageSquareWarning size={18} aria-hidden="true" /> Send a complaint
           </button>
           {data.recipients.length > 0 && (
-            <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
+            <button type="button" className="wasla-primary" onClick={() => open("newMessageForm", undefined, true)}>
               <Plus size={18} aria-hidden="true" /> New message
             </button>
           )}
@@ -335,7 +335,7 @@ export function Messages({ data, apply, open }) {
           onSelect={setSelectedId}
           emptyText={data.recipients.length ? "Start a conversation using the button above." : "No contacts are available yet."}
         />
-        <section className="ad-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
+        <section className="wasla-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
           {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
           ) : (

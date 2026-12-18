@@ -249,14 +249,14 @@ export default function SiteInspections({ db, open, profile, live, command }) {
               <ExpandAllButton allExpanded={allExpanded} onClick={toggleAll} />
             )}
             {live && (
-              <button type="button" className="ad-primary" onClick={() => setScheduling(true)}>
+              <button type="button" className="wasla-primary" onClick={() => setScheduling(true)}>
                 Schedule inspection
               </button>
             )}
           </div>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           {summary.requestedCount > 0 && <>{summary.requestedCount} client {summary.requestedCount === 1 ? "booking is" : "bookings are"} awaiting an engineer. </>}
           Inspections are grouped by project so each site appears once. Open any project to inspect scheduled visits, conductors, linked work requests, and cost estimates.
         </p>
@@ -292,7 +292,7 @@ export default function SiteInspections({ db, open, profile, live, command }) {
               <span>Showing filtered inspections</span>
             )}
             {hasFilters && (
-              <button type="button" className="ad-link" onClick={clearFilters}>
+              <button type="button" className="wasla-link" onClick={clearFilters}>
                 Clear filters
               </button>
             )}

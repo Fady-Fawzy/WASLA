@@ -240,7 +240,7 @@ export default function PaymentsGrouped({ db, rows, kind, open, profile, chosenS
           <ExpandAllButton allExpanded={allExpanded} onClick={toggleAll} />
         )}
         {hasFilters && (
-          <button type="button" className="ad-link" onClick={clearFilters}>
+          <button type="button" className="wasla-link" onClick={clearFilters}>
             Clear
           </button>
         )}

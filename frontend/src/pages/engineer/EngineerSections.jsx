@@ -107,7 +107,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity = true
             Plan site tasks, assign workers, log the materials you use and request more, all for the projects you lead.
           </p>
           <div className="ws-portal-actions-row">
-            <button type="button" className="ad-primary" disabled={!hasActiveProject} onClick={() => open("taskForm")}>
+            <button type="button" className="wasla-primary" disabled={!hasActiveProject} onClick={() => open("taskForm")}>
               <Plus size={18} aria-hidden="true" /> Create task
             </button>
             <button type="button" className="ad-secondary" disabled={!hasActiveProject} onClick={() => open("materialRequestForm")}>
@@ -244,7 +244,7 @@ export function Projects({ data, open }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <div className="ad-tabs en-tabs" role="group" aria-label="Filter projects by status">
+          <div className="wasla-tabs en-tabs" role="group" aria-label="Filter projects by status">
             {["All", "Active", "On hold", "Completed"].map((label) => (
               <TabButton
                 key={label}
@@ -369,7 +369,7 @@ export function TasksAndCrew({ data, open }) {
           <p>Tasks on your projects and the tasks you supervise. Each worker works on one task at a time.</p>
         </div>
         {hasActiveMainProject && (
-          <button type="button" className="ad-primary" onClick={() => open("taskForm")}>
+          <button type="button" className="wasla-primary" onClick={() => open("taskForm")}>
             <Plus size={18} aria-hidden="true" /> Create task
           </button>
         )}
@@ -379,7 +379,7 @@ export function TasksAndCrew({ data, open }) {
         title={tab === "Tasks" ? "Site tasks" : "Active crew directory"}
         icon={ListChecks}
         extra={
-          <div className="ad-tabs en-tabs" role="group" aria-label="Tasks and crew sections">
+          <div className="wasla-tabs en-tabs" role="group" aria-label="Tasks and crew sections">
             {["Tasks", "Site Crew"].map((label) => (
               <TabButton
                 key={label}
@@ -496,7 +496,7 @@ export function Materials({ data, open }) {
         {hasActiveProject && (
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" onClick={() => open("consumptionForm")}>Log consumption</button>
-            <button type="button" className="ad-primary" onClick={() => open("materialRequestForm")}>
+            <button type="button" className="wasla-primary" onClick={() => open("materialRequestForm")}>
               <Plus size={18} aria-hidden="true" /> Submit material request
             </button>
           </div>
@@ -510,7 +510,7 @@ export function Materials({ data, open }) {
           <Select label="Filter by assigned project" value={projectFilter} onChange={setProjectFilter} options={["All projects", ...projectRefs]} />
         }
       >
-        <div className="ad-tabs en-tabs" role="group" aria-label="Material sections">
+        <div className="wasla-tabs en-tabs" role="group" aria-label="Material sections">
           {["Site stock", "Material requests"].map((label) => (
             <TabButton
               key={label}
@@ -601,7 +601,7 @@ export function Messages({ data, open, apply }) {
             <MessageSquareWarning size={18} aria-hidden="true" /> Send a complaint
           </button>
           {data.recipients.length > 0 && (
-            <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+            <button type="button" className="wasla-primary" onClick={() => open("newMessageForm")}>
               <Plus size={18} aria-hidden="true" /> New message
             </button>
           )}
@@ -615,7 +615,7 @@ export function Messages({ data, open, apply }) {
           onSelect={setSelectedId}
           emptyText="No direct messages yet."
         />
-        <section className="ad-panel ws-chat-panel" aria-label={thread ? thread.title : "Conversation"}>
+        <section className="wasla-panel ws-chat-panel" aria-label={thread ? thread.title : "Conversation"}>
           {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
           ) : (

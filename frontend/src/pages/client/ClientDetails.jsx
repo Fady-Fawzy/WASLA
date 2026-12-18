@@ -51,7 +51,7 @@ function Confirmation({ title, close, submit, busy = false, confirmLabel = "Conf
         {children}
         <div className="cl-actions">
           <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Go back</button>
-          <button type="button" className={danger ? "ad-danger" : "ad-primary"} disabled={busy} onClick={submit}>{busy ? "Saving…" : confirmLabel}</button>
+          <button type="button" className={danger ? "ad-danger" : "wasla-primary"} disabled={busy} onClick={submit}>{busy ? "Saving…" : confirmLabel}</button>
         </div>
       </div>
     </Dialog>
@@ -259,7 +259,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="cl-actions">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting || cannotBook || cannotPay}>
+          <button type="submit" className="wasla-primary" disabled={submitting || cannotBook || cannotPay}>
             {submitting ? "Saving…" : editing ? "Save changes" : config.submit}
           </button>
         </div>
@@ -270,7 +270,7 @@ function RecordForm({ kind, record, data, apply, close, subject, preset }) {
           <ReviewSummary items={summary} />
           <div className="cl-actions">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
-            <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
+            <button type="button" className="wasla-primary" disabled={submitting} onClick={() => submit(pending)}>
               {submitting ? "Saving…" : config.confirmLabel ?? "Confirm"}
             </button>
           </div>
@@ -302,7 +302,7 @@ function ProjectDetail({ record, account, data, open }) {
 
   return (
     <>
-      <div className="ad-tabs cl-tabs" role="group" aria-label="Project sections">
+      <div className="wasla-tabs cl-tabs" role="group" aria-label="Project sections">
         {tabs.map((label) => (
           <TabButton
             key={label}
@@ -399,7 +399,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
             Status: record.status,
             "Verified on": record.verificationDate ? dateOf(record.verificationDate) : "Awaiting WASLA verification",
             "Receipt link": record.validationLink
-              ? <a className="ad-link" href={record.validationLink} target="_blank" rel="noopener noreferrer">Open receipt<span className="ad-sr"> (opens in a new tab)</span></a>
+              ? <a className="wasla-link" href={record.validationLink} target="_blank" rel="noopener noreferrer">Open receipt<span className="ad-sr"> (opens in a new tab)</span></a>
               : "Not attached",
           }}
         />
@@ -427,7 +427,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
         {data.recipients.length > 0 && <OpenLink onClick={() => open("newMessageForm", undefined, record.displayRef + " · " + record.title)}>Message about this request</OpenLink>}
         {editable && (
           <div className="cl-actions">
-            <button type="button" className="ad-primary" onClick={() => open("requestForm", record.id)}>Edit request</button>
+            <button type="button" className="wasla-primary" onClick={() => open("requestForm", record.id)}>Edit request</button>
             <button
               type="button"
               className="ad-secondary"
@@ -467,7 +467,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
         {record.notes && <DetailText title="Inspection notes">{record.notes}</DetailText>}
         {isOpenVisit(record) && (
           <div className="cl-actions">
-            <button type="button" className="ad-primary" onClick={() => open("rescheduleForm", record.id)}>Reschedule</button>
+            <button type="button" className="wasla-primary" onClick={() => open("rescheduleForm", record.id)}>Reschedule</button>
           </div>
         )}
         <p className="cl-muted">
@@ -504,7 +504,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
           <div className="cl-actions">
             <button
               type="button"
-              className="ad-primary"
+              className="wasla-primary"
               onClick={() => confirm(quoteDecision(record, "Accepted", data.quotations))}
             >
               Accept quotation
@@ -602,7 +602,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
                           {canAccept && (
                             <button
                               type="button"
-                              className="ad-primary"
+                              className="wasla-primary"
                               onClick={() => setPending(quoteDecision(quote, "Accepted", data.quotations))}
                             >
                               Accept

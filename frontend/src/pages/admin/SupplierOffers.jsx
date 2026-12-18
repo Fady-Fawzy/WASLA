@@ -393,7 +393,7 @@ export default function SupplierOffers({ db, open }) {
           </div>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Multi-material offers are consolidated into one row per offer. Open any {unitLabel} to inspect bids, line items, and side-by-side comparisons.
         </p>
 
@@ -438,7 +438,7 @@ export default function SupplierOffers({ db, open }) {
               <span>Showing filtered offers</span>
             )}
             {hasActiveFilters && (
-              <button type="button" className="ad-link" onClick={clearFilters}>
+              <button type="button" className="wasla-link" onClick={clearFilters}>
                 Clear filters
               </button>
             )}

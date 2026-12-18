@@ -193,7 +193,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close, catalog = []
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting}>{editing ? "Review changes" : "Review offer"}</button>
+          <button type="submit" className="wasla-primary" disabled={submitting}>{editing ? "Review changes" : "Review offer"}</button>
         </div>
       </form>
       {pending && (
@@ -204,7 +204,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close, catalog = []
               const offer = pending.values.items.find(line => line.materialCode === material.materialCode);
               return <div key={material.materialCode}><dt>{material.materialName ?? material.materialCode}</dt>
                 <dd>{offer ? `${offer.qty} ${material.unit || "units"} × ${money(offer.unitPrice)} = ${money(offer.qty * offer.unitPrice)}` : "Not quoted"}</dd>
-                <dd><button type="button" className="ad-link" disabled={submitting} onClick={() => {
+                <dd><button type="button" className="wasla-link" disabled={submitting} onClick={() => {
                   setPending(null);
                   requestAnimationFrame(() => quantityInputs.current.get(material.materialCode)?.focus());
                 }}>Edit {material.materialCode}</button></dd>
@@ -215,7 +215,7 @@ function OfferForm({ requests, prefillCmrId, editing, apply, close, catalog = []
             [editing ? "Valid until" : "Valid until if submitted today"]: dateOf(pending.validUntil) }} />
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
-            <button type="button" className="ad-primary" onClick={() => submitOffer(pending)} disabled={submitting}>
+            <button type="button" className="wasla-primary" onClick={() => submitOffer(pending)} disabled={submitting}>
               {submitting ? "Saving…" : editing ? "Save changes" : "Confirm"}
             </button>
           </div>
@@ -234,7 +234,7 @@ function Confirmation({ title, close, submit, busy = false, confirmLabel = "Conf
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Go back</button>
-          <button type="button" className={danger ? "ad-danger" : "ad-primary"} disabled={busy} onClick={submit}>{busy ? "Saving…" : confirmLabel}</button>
+          <button type="button" className={danger ? "ad-danger" : "wasla-primary"} disabled={busy} onClick={submit}>{busy ? "Saving…" : confirmLabel}</button>
         </div>
       </div>
     </Dialog>
@@ -312,7 +312,7 @@ function OrderStepDialog({ order, apply, close }) {
           {error && <p className="cl-error" role="alert">{error}</p>}
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" disabled={busy} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-            <button type="submit" className="ad-primary" disabled={busy}>{busy ? "Saving…" : step.label}</button>
+            <button type="submit" className="wasla-primary" disabled={busy}>{busy ? "Saving…" : step.label}</button>
           </div>
         </form>
       ) : (
@@ -415,7 +415,7 @@ function SimpleFormDialog({ kind, data, initialId, apply, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting}>
+          <button type="submit" className="wasla-primary" disabled={submitting}>
             {submitting ? "Sending…" : kind === "complaintForm" ? "Send complaint" : "Send message"}
           </button>
         </div>
@@ -541,14 +541,14 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                 {record.activeOfferId ? (
                   <div className="ws-portal-actions-row">
                     {record.canSubmitOffer && (
-                      <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerEdit", record.activeOfferId)}>
+                      <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("offerEdit", record.activeOfferId)}>
                         Edit your offer
                       </button>
                     )}
                     <OpenLink onClick={() => open("offers", record.activeOfferId)}>View your offer</OpenLink>
                   </div>
                 ) : record.canSubmitOffer ? (
-                  <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerForm", record.id)}>
+                  <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("offerForm", record.id)}>
                     Submit offer
                   </button>
                 ) : null}
@@ -574,7 +574,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     <OrderProgress status={record.status} />
                     <div className="ws-portal-actions-row">
                       {record.nextStep ? (
-                        <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("orderStep", record.id)}>
+                        <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("orderStep", record.id)}>
                           {record.nextStep.label}
                         </button>
                       ) : (
@@ -619,7 +619,7 @@ export default function SupplierDetails({ overlay, data, apply, open, close }) {
                     )}
                     <div className="ws-portal-actions-row">
                       {record.canEdit && (
-                        <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("offerEdit", record.id)}>Edit offer</button>
+                        <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("offerEdit", record.id)}>Edit offer</button>
                       )}
                       {record.canWithdraw && (
                         <button type="button" className="ad-secondary ws-portal-fit" onClick={() => open("offerWithdraw", record.id)}>Withdraw offer</button>

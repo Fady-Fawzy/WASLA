@@ -56,7 +56,7 @@
   :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"] .ad-cell-label {
     display: none;
   }
-  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"]:not(:first-child) .ad-cell-value > .ad-link {
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td[data-role="action"]:not(:first-child) .ad-cell-value > .wasla-link {
     justify-content: center;
     width: 100%;
     min-height: 44px;
@@ -69,7 +69,7 @@
     align-items: center;
   }
   /* The record link in the card's title covers the whole card; other controls stay on top of it. */
-  :is(.ad-app, .ws-app) .ad-table-wrap tbody td:first-child .ad-cell-value > .ad-link:first-child::before {
+  :is(.ad-app, .ws-app) .ad-table-wrap tbody td:first-child .ad-cell-value > .wasla-link:first-child::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -490,39 +490,39 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) :is(dialog, dialog.ad-drawer:has(>
   position: relative;
   cursor: pointer;
 }
-:is(.ad-app, .ws-app) :is(.ad-site-board > li h3 .ad-link, .cl-project > .ad-link:last-child, .en-project > .ad-link:last-child)::after {
+:is(.ad-app, .ws-app) :is(.ad-site-board > li h3 .wasla-link, .cl-project > .wasla-link:last-child, .en-project > .wasla-link:last-child)::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
   border-radius: inherit;
 }
-:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) :is(a, button, summary):not(.ad-link) {
+:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) :is(a, button, summary):not(.wasla-link) {
   position: relative;
   z-index: 2;
 }
-:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project):has(.ad-link:focus-visible) {
+:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project):has(.wasla-link:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) .ad-link:focus-visible {
+:is(.ad-app, .ws-app) :is(.ad-site-board > li, .cl-project, .en-project) .wasla-link:focus-visible {
   outline: none;
 }
 
 /* Phones: a row of tabs scrolls sideways instead of breaking onto a second line, where the last tab
    looked like it belonged to a different group. */
 @media (max-width: 760px) {
-  :is(.ad-app, .ws-app) div.ad-tabs {
+  :is(.ad-app, .ws-app) div.wasla-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
-  :is(.ad-app, .ws-app) div.ad-tabs::-webkit-scrollbar {
+  :is(.ad-app, .ws-app) div.wasla-tabs::-webkit-scrollbar {
     display: none;
   }
-  :is(.ad-app, .ws-app) div.ad-tabs > button {
+  :is(.ad-app, .ws-app) div.wasla-tabs > button {
     flex: none;
     white-space: nowrap;
     scroll-snap-align: start;
@@ -541,7 +541,7 @@ html[data-theme="dark"] :is(.ad-app, .ws-app) :is(dialog, dialog.ad-drawer:has(>
 }
 
 /* A button in a table cell keeps its words whole ("Deactivate", not "Deactiv / ate") on narrow cards. */
-:is(.ad-app, .ws-app) .ad-table-wrap td :is(button, a):is(.ad-primary, .ad-secondary, .ad-danger) {
+:is(.ad-app, .ws-app) .ad-table-wrap td :is(button, a):is(.wasla-primary, .ad-secondary, .ad-danger) {
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;

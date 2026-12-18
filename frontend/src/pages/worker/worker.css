@@ -108,7 +108,7 @@
 
 @media (max-width: 820px) {
   .wk-overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
-  .wk-overview-grid > .ad-panel { grid-area: auto; }
+  .wk-overview-grid > .wasla-panel { grid-area: auto; }
 }
 
 @media (max-width: 740px) {

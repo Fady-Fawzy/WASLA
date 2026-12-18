@@ -17,7 +17,7 @@ function QuickThemeToggle() {
   return (
     <button
       type="button"
-      className="ad-icon ws-theme-toggle"
+      className="wasla-icon ws-theme-toggle"
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
       aria-pressed={isDark}
@@ -120,7 +120,7 @@ function WorkspaceSearch({ getRows, source, open, limit }) {
   }
   return (
     <>
-      <button type="button" ref={phoneSearchButton} className="ad-icon ws-phone-search"
+      <button type="button" ref={phoneSearchButton} className="wasla-icon ws-phone-search"
         aria-label="Search workspace" aria-expanded={phoneSearchOpen} aria-controls={searchId}
         onClick={() => phoneSearchOpen ? closePhoneSearch() : setPhoneSearchOpen(true)}>
         {phoneSearchOpen ? <X size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />}
@@ -257,9 +257,9 @@ export default function DashboardHeader({ workspace, home, title, getRows, searc
   onNavigation, messagesTo, activityLabel, onActivity, hasActivity, profile, profileLabel, profileRef, children }) {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light");
   return (
-    <header className="ad-top">
+    <header className="wasla-top">
       <img className="ws-phone-logo" src={theme === "dark" ? logoDark : logo} alt="WASLA" width="46" height="38" />
-      <button type="button" className="ad-icon ad-menu" aria-label="Open navigation" onClick={onNavigation}>
+      <button type="button" className="wasla-icon ad-menu" aria-label="Open navigation" onClick={onNavigation}>
         <Menu size={20} aria-hidden="true" />
       </button>
       <nav className="ad-crumb" aria-label="Breadcrumb">
@@ -268,8 +268,8 @@ export default function DashboardHeader({ workspace, home, title, getRows, searc
       <WorkspaceSearch getRows={getRows} source={searchSource} open={open} limit={searchLimit} />
       <div className="ad-top-actions">
         <QuickThemeToggle />
-        {messagesTo && <Link className="ad-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
-        <button type="button" className="ad-icon ad-bell" aria-label={hasActivity ? `${activityLabel} (new items)` : activityLabel} aria-haspopup="dialog" onClick={onActivity}>
+        {messagesTo && <Link className="wasla-icon" aria-label="Open messages" to={messagesTo}><Mail size={18} aria-hidden="true" /></Link>}
+        <button type="button" className="wasla-icon ad-bell" aria-label={hasActivity ? `${activityLabel} (new items)` : activityLabel} aria-haspopup="dialog" onClick={onActivity}>
           <Bell size={18} aria-hidden="true" />{hasActivity && <i aria-hidden="true" />}
         </button>
         <details ref={profileRef} className="ad-profile"

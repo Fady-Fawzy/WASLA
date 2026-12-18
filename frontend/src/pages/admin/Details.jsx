@@ -91,7 +91,7 @@ function Receipt({ row }) {
   const client = row.paymentKind === "client";
   return (
     <div className="ad-proof">
-      <button type="button" className="ad-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
+      <button type="button" className="wasla-link" aria-expanded={visible} onClick={() => setVisible(!visible)}>
         <FileCheck2 size={16} aria-hidden="true" /> {visible ? "Hide" : "View"} payment verification summary
       </button>
       {visible && (
@@ -334,20 +334,20 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
           }
         />
         {r.kind === "complaint" && r.mine && (
-          <p className="ad-note">
+          <p className="wasla-note">
             {r.status === "Resolved"
               ? "The Super Admin has marked this complaint resolved."
               : "The Super Admin will review this complaint and mark it resolved."}
           </p>
         )}
         {r.kind === "payment" && r.decider === "supplier" && r.status === "Pending" && (
-          <p className="ad-note">Waiting for {r.who} to verify that this payment arrived.</p>
+          <p className="wasla-note">Waiting for {r.who} to verify that this payment arrived.</p>
         )}
         {r.kind === "payment" && <Receipt row={r} />}
         {r.kind === "offer" && (
           <>
             <h3>Compare supplier offers</h3>
-            <p className="ad-note">
+            <p className="wasla-note">
               Choose one offer for the whole request. Accepting it accepts all of its materials and rejects the other offers.
             </p>
             <OfferComparison
@@ -625,7 +625,7 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
               <button
                 key={action}
                 type="button"
-                className={action === "Reject" ? "ad-secondary" : "ad-primary"}
+                className={action === "Reject" ? "ad-secondary" : "wasla-primary"}
                 disabled={!offer && (action === "Select offer" || (action === "Reject" && rejectsOneOffer))}
                 onClick={() => (action === "Create project" && onCreateProject ? onCreateProject(target.item) : setConfirm(action))}
               >
@@ -643,7 +643,7 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
               <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setConfirm(null))}>
                 Cancel
               </button>
-              <button type="button" className={/^(Reject|Deactivate|Cancel|Delete)/.test(confirm) ? "ad-danger" : "ad-primary"} onClick={execute}>
+              <button type="button" className={/^(Reject|Deactivate|Cancel|Delete)/.test(confirm) ? "ad-danger" : "wasla-primary"} onClick={execute}>
                 {confirm}
               </button>
             </div>

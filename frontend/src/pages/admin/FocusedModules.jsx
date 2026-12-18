@@ -59,7 +59,7 @@ export function CompanyRequests({ db, open, live = false, command }) {
   });
   const filters = useFilters(rows, ["id", "materialsText", "warehouse", "requestedBy"]);
   const issueButton = live && (
-    <button type="button" className="ad-primary" onClick={() => setIssuing(true)}>
+    <button type="button" className="wasla-primary" onClick={() => setIssuing(true)}>
       Issue request
     </button>
   );
@@ -110,7 +110,7 @@ function AllComplaints({ db, open }) {
         ])}
         empty={<EmptyRecords filtered={filters.filtered} onClear={filters.clear}>No complaints have been sent.</EmptyRecords>}
       />
-      <p className="ad-note">Open a complaint to inspect supporting details and update its resolution status.</p>
+      <p className="wasla-note">Open a complaint to inspect supporting details and update its resolution status.</p>
     </Panel>
   );
 }
@@ -120,7 +120,7 @@ function OwnComplaints({ db, open, command }) {
   const rows = db.records.filter((r) => r.kind === "complaint" && r.mine);
   const filters = useFilters(rows, ["id", "title"]);
   const sendButton = command && (
-    <button type="button" className="ad-primary" onClick={() => setFiling(true)}>
+    <button type="button" className="wasla-primary" onClick={() => setFiling(true)}>
       <MessageSquareWarning size={18} aria-hidden="true" /> Send a complaint
     </button>
   );
@@ -137,7 +137,7 @@ function OwnComplaints({ db, open, command }) {
           ])}
           empty={<EmptyRecords filtered={filters.filtered} onClear={filters.clear}>You have not sent any complaints.</EmptyRecords>}
         />
-        <p className="ad-note">Complaints go to the Super Admin, who reviews them and marks them resolved.</p>
+        <p className="wasla-note">Complaints go to the Super Admin, who reviews them and marks them resolved.</p>
       </Panel>
       {filing && <ComplaintDialog command={command} close={() => setFiling(false)} />}
     </>
@@ -205,7 +205,7 @@ export function MessageInbox({ db, profile, command, open }) {
         </ul>
         {!filters.rows.length && <p className="ad-empty">No matching conversations.</p>}
       </Panel>
-      <section ref={threadPanelRef} style={{ scrollMarginTop: "72px" }} className="ad-panel ws-chat-panel" aria-label={selected ? (selected.subject ?? selected.name) : "Conversation"}>
+      <section ref={threadPanelRef} style={{ scrollMarginTop: "72px" }} className="wasla-panel ws-chat-panel" aria-label={selected ? (selected.subject ?? selected.name) : "Conversation"}>
         {selected ? (
           <Conversation
             key={selected.id}

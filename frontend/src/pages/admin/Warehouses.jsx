@@ -269,14 +269,14 @@ export default function Warehouses({ db, open, command }) {
               <ExpandAllButton allExpanded={allExpanded} onClick={toggleAllVisible} />
             )}
             {command && (
-              <button type="button" className="ad-primary" onClick={() => setAdding(true)}>
+              <button type="button" className="wasla-primary" onClick={() => setAdding(true)}>
                 <Plus size={15} aria-hidden="true" /> Add warehouse
               </button>
             )}
           </div>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Each warehouse appears once with its storage details. Open any warehouse to inspect its available material balances.
         </p>
 
@@ -309,7 +309,7 @@ export default function Warehouses({ db, open, command }) {
         {hasActiveFilters && (
           <div className="ad-pstock-toolbar-meta">
             <span>Showing filtered warehouses</span>
-            <button type="button" className="ad-link" onClick={clearFilters}>
+            <button type="button" className="wasla-link" onClick={clearFilters}>
               Clear filters
             </button>
           </div>

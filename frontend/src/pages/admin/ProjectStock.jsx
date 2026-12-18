@@ -305,7 +305,7 @@ export default function ProjectStock({ db, open, profile }) {
           </div>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Each project appears once. Select any project to inspect its allocated materials, consumption progress, and remaining site balance.
         </p>
 
@@ -356,7 +356,7 @@ export default function ProjectStock({ db, open, profile }) {
               </label>
             )}
             {hasActiveFilters && (
-              <button type="button" className="ad-link" onClick={clearFilters}>
+              <button type="button" className="wasla-link" onClick={clearFilters}>
                 Clear filters
               </button>
             )}

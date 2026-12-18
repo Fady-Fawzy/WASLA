@@ -31,7 +31,7 @@ async (page) => {
       const dialog = browserPage.locator('dialog[open]').last();
       await dialog.waitFor();
 
-      const tabsFit = await dialog.locator('.ad-tabs').evaluateAll(groups => groups.every(group => {
+      const tabsFit = await dialog.locator('.wasla-tabs').evaluateAll(groups => groups.every(group => {
         const bounds = group.getBoundingClientRect();
         return [...group.querySelectorAll('button')].every(button => {
           const rect = button.getBoundingClientRect();
@@ -57,7 +57,7 @@ async (page) => {
         for (const width of [320, 375, 768, 1440]) {
           await browserPage.setViewportSize({ width, height: 812 });
           const geometry = await dialog.evaluate(element => {
-            const close = element.querySelector('.ad-dialog-head .ad-icon').getBoundingClientRect();
+            const close = element.querySelector('.ad-dialog-head .wasla-icon').getBoundingClientRect();
             const bounds = element.getBoundingClientRect();
             const header = element.querySelector('.ad-dialog-head');
             return {

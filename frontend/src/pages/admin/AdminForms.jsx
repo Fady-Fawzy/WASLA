@@ -82,7 +82,7 @@ export function ScheduleInspectionDialog({ db, command, close }) {
   return (
     <Dialog drawer title="Schedule site inspection" close={close}>
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
-        <div className="ad-tabs" role="group" aria-label="Inspection for">
+        <div className="wasla-tabs" role="group" aria-label="Inspection for">
           <button type="button" aria-pressed={!forRequest} onClick={() => setSubject("project")}>Existing project</button>
           <button type="button" aria-pressed={forRequest} onClick={() => setSubject("workRequest")}>Work request, no project yet</button>
         </div>
@@ -135,7 +135,7 @@ export function ScheduleInspectionDialog({ db, command, close }) {
         {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(blocked)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(blocked)}>
             {busy ? "Scheduling…" : "Schedule inspection"}
           </button>
         </div>
@@ -204,7 +204,7 @@ export function AssignInspectionEngineerDialog({ db, inspection, command, close 
         {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || !engineers.length}>
+          <button type="submit" className="wasla-primary" disabled={busy || !engineers.length}>
             {busy ? "Assigning…" : "Assign and schedule"}
           </button>
         </div>
@@ -292,7 +292,7 @@ export function IssueMaterialRequestDialog({ db, command, close }) {
                   {lines.length > 1 && (
                     <button
                       type="button"
-                      className="ad-link"
+                      className="wasla-link"
                       aria-label={`Remove material ${index + 1}`}
                       onClick={() => setLines((current) => current.filter((l) => l.key !== line.key))}
                     >
@@ -304,7 +304,7 @@ export function IssueMaterialRequestDialog({ db, command, close }) {
             </div>
           ))}
           {unusedCode && (
-            <button type="button" className="ad-link" onClick={() => setLines((current) => [...current, newLine(unusedCode)])}>
+            <button type="button" className="wasla-link" onClick={() => setLines((current) => [...current, newLine(unusedCode)])}>
               <Plus size={16} aria-hidden="true" /> Add material
             </button>
           )}
@@ -312,7 +312,7 @@ export function IssueMaterialRequestDialog({ db, command, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Issuing…" : "Issue request"}
           </button>
         </div>
@@ -389,7 +389,7 @@ export function QuotationDialog({ db, command, close, quotation = null }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : quotation ? "Save changes" : "Issue quotation"}
           </button>
         </div>
@@ -459,7 +459,7 @@ export function AssignWorkerDialog({ db, command, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Save assignment"}
           </button>
         </div>
@@ -490,7 +490,7 @@ export function AdminAccountDialog({ command, close }) {
   return (
     <Dialog drawer title="Add administrator" close={close}>
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
-        <p className="ad-note">
+        <p className="wasla-note">
           The account is Active right away; give the new administrator their initial password. Engineers and workers apply
           through sign-up and are activated from Job Applications.
         </p>
@@ -525,7 +525,7 @@ export function AdminAccountDialog({ command, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy}>
+          <button type="submit" className="wasla-primary" disabled={busy}>
             {busy ? "Saving…" : "Add administrator"}
           </button>
         </div>
@@ -555,7 +555,7 @@ export function AddWarehouseDialog({ command, close }) {
   return (
     <Dialog drawer title="Add warehouse" close={close}>
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
-        <p className="ad-note">The warehouse starts with no stock. Material reaches it through transfers.</p>
+        <p className="wasla-note">The warehouse starts with no stock. Material reaches it through transfers.</p>
         <label>
           Warehouse name
           <input name="name" required maxLength={150} autoComplete="off" />
@@ -577,7 +577,7 @@ export function AddWarehouseDialog({ command, close }) {
         {(formError || error) && <p className="cl-error" role="alert">{formError || error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy}>
+          <button type="submit" className="wasla-primary" disabled={busy}>
             {busy ? "Saving…" : "Add warehouse"}
           </button>
         </div>
@@ -672,7 +672,7 @@ export function CreateProjectDialog({ db, command, close, quotation = null }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Creating…" : "Create project"}
           </button>
         </div>
@@ -737,14 +737,14 @@ export function UpdateProjectDialog({ db, command, close }) {
           </label>
         </div>
         {locked ? (
-          <p className="ad-note" id="project-status-locked">Completed projects can't change status.</p>
+          <p className="wasla-note" id="project-status-locked">Completed projects can't change status.</p>
         ) : (
-          <p className="ad-note">Completing a project records today as its actual end date. It needs no open requests, inspections, tasks, transfers or payments.</p>
+          <p className="wasla-note">Completing a project records today as its actual end date. It needs no open requests, inspections, tasks, transfers or payments.</p>
         )}
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || !project}>
+          <button type="submit" className="wasla-primary" disabled={busy || !project}>
             {busy ? "Saving…" : "Save changes"}
           </button>
         </div>
@@ -850,7 +850,7 @@ export function TransferDialog({ db, command, close }) {
                   {lines.length > 1 && (
                     <button
                       type="button"
-                      className="ad-link"
+                      className="wasla-link"
                       aria-label={`Remove material ${index + 1}`}
                       onClick={() => setLines((current) => current.filter((l) => l.key !== line.key))}
                     >
@@ -862,16 +862,16 @@ export function TransferDialog({ db, command, close }) {
             </div>
           ))}
           {unusedCode && (
-            <button type="button" className="ad-link" onClick={() => setLines((current) => [...current, newTransferLine(unusedCode)])}>
+            <button type="button" className="wasla-link" onClick={() => setLines((current) => [...current, newTransferLine(unusedCode)])}>
               <Plus size={16} aria-hidden="true" /> Add material
             </button>
           )}
         </fieldset>
-        <p className="ad-note">The transfer starts Pending. Stock moves only when it is completed.</p>
+        <p className="wasla-note">The transfer starts Pending. Stock moves only when it is completed.</p>
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Creating…" : "Create transfer"}
           </button>
         </div>
@@ -900,7 +900,7 @@ export function PaymentDialog({ db, command, close }) {
   return (
     <Dialog drawer title="Record supplier payment" close={close}>
       <form className="ad-detail-body ad-form" onSubmit={handleSubmit}>
-        <p className="ad-note">The supplier who made the offer verifies this payment. Clients record their own payments.</p>
+        <p className="wasla-note">The supplier who made the offer verifies this payment. Clients record their own payments.</p>
         {missing && <p className="ad-empty">Recording this payment needs {missing} first.</p>}
         <label>
           Supplier offer
@@ -932,7 +932,7 @@ export function PaymentDialog({ db, command, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy || Boolean(missing)}>
+          <button type="submit" className="wasla-primary" disabled={busy || Boolean(missing)}>
             {busy ? "Saving…" : "Record payment"}
           </button>
         </div>
@@ -971,7 +971,7 @@ export function ComplaintDialog({ command, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ad-actions">
           <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={busy}>
+          <button type="submit" className="wasla-primary" disabled={busy}>
             {busy ? "Sending…" : "Send complaint"}
           </button>
         </div>

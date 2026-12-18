@@ -35,7 +35,7 @@
 .acct-footer { justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding: 14px clamp(16px,3vw,32px); background: var(--surface-subtle); border-radius: 0 0 13px 13px; }
 .acct-footer > span { margin-inline-end: auto; color: var(--muted); font-size: 13px; }
 .acct-footer [role="alert"] { color: var(--accent); }
-.acct-page :is(.ad-primary,.ad-secondary) { align-items: center; min-height: 44px; text-decoration: none; }
+.acct-page :is(.wasla-primary,.ad-secondary) { align-items: center; min-height: 44px; text-decoration: none; }
 .acct-settings section { padding: 22px clamp(16px,3vw,32px); }
 .acct-settings section + section { border-top: 1px solid var(--line); }
 .acct-settings h2 { padding: 0; }
@@ -132,7 +132,7 @@
   .acct-page h1 { font-size: clamp(24px, 6.4vw, 30px); letter-spacing: -0.025em; margin-bottom: 12px; }
   .acct-fields { grid-template-columns: minmax(0,1fr); }
   .acct-page .acct-field :is(input,textarea) { font-size: 14px; border-radius: 9px; }
-  .acct-footer :is(.ad-primary, .ad-secondary) { flex: 1 1 130px; border-radius: 10px; }
+  .acct-footer :is(.wasla-primary, .ad-secondary) { flex: 1 1 130px; border-radius: 10px; }
   .acct-footer > span:not(:empty) { width: 100%; }
   .acct-status:not(:empty) { display: block; margin: 10px 0 0; }
 }

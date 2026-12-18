@@ -102,7 +102,7 @@
   background: var(--surface);
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.en-project > .ad-link:last-child,
+.en-project > .wasla-link:last-child,
 .en-project > .ws-portal-actions-row:last-child {
   margin-top: auto;
   padding-top: 4px;
@@ -255,7 +255,7 @@
 
 @media (max-width: 820px) {
   .en-overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
-  .en-overview-grid > .ad-panel { grid-area: auto; }
+  .en-overview-grid > .wasla-panel { grid-area: auto; }
 }
 
 @media (max-width: 740px) {

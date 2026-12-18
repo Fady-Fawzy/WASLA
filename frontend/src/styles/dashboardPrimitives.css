@@ -39,7 +39,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   }
 }
 
-.ws-app .ad-primary,
+.ws-app .wasla-primary,
 .ws-app .ad-secondary {
   display: inline-flex;
   align-items: center;
@@ -51,14 +51,14 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   font-size: 13px;
   font-weight: 600;
 }
-.ws-app .ad-primary {
+.ws-app .wasla-primary {
   text-decoration: none;
   background: var(--accent-fill, var(--accent));
   color: var(--on-accent, #fffdf8);
   box-shadow: 0 1px 2px rgb(37 45 48 / 14%);
 }
-.ws-app .ad-primary:hover:not(:disabled) { background: var(--accent-hover); }
-.ws-app .ad-primary:active:not(:disabled) { background: var(--accent-active); }
+.ws-app .wasla-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.ws-app .wasla-primary:active:not(:disabled) { background: var(--accent-active); }
 .ws-app .ad-secondary {
   text-decoration: none;
   background: var(--surface);
@@ -68,7 +68,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   background: var(--paper);
   border-color: var(--ink);
 }
-.ws-app .ad-icon {
+.ws-app .wasla-icon {
   display: grid;
   place-items: center;
   width: 38px;
@@ -77,12 +77,12 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   border: 1px solid transparent;
   background: transparent;
 }
-.ws-app .ad-icon:hover:not(:disabled) {
+.ws-app .wasla-icon:hover:not(:disabled) {
   background: var(--paper);
   border-color: var(--control-border);
 }
 
-.ws-app .ad-panel {
+.ws-app .wasla-panel {
   min-width: 0;
   scroll-margin-top: 16px;
   background: var(--surface);
@@ -91,7 +91,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   overflow: hidden;
   box-shadow: var(--shadow-panel);
 }
-.ws-app .ad-panel:focus:not(:focus-visible),
+.ws-app .wasla-panel:focus:not(:focus-visible),
 .ws-app .ws-portal-main:focus:not(:focus-visible),
 .ws-app .cl-main:focus:not(:focus-visible) { outline: none; }
 .ws-app .ad-panel-head {
@@ -104,7 +104,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   padding: 17px 21px;
 }
 .ws-app .ad-panel-head h2 { display: flex; align-items: center; gap: 9px; font-size: 20px; }
-.ws-app .ad-note { padding: 4px 21px 18px; font-size: 13px; color: var(--muted); }
+.ws-app .wasla-note { padding: 4px 21px 18px; font-size: 13px; color: var(--muted); }
 .ws-app .ad-empty {
   margin: 4px 21px 18px;
   padding: 20px 18px;
@@ -115,7 +115,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   font-size: 13px;
   color: var(--muted);
 }
-.ws-app .ad-detail-body > .ad-note { padding: 0; }
+.ws-app .ad-detail-body > .wasla-note { padding: 0; }
 .ws-app .ad-detail-body > .ad-empty { margin: 0; }
 
 .ws-app .ad-badge {
@@ -139,7 +139,7 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
 .ws-app .ad-badge.red { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
 .ws-app .ad-badge.info { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
 
-.ws-app .ad-link {
+.ws-app .wasla-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -150,22 +150,22 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   color: var(--accent);
   text-align: start;
 }
-.ws-app .ad-link svg { flex: none; }
-.ws-app .ad-link:dir(rtl) svg { transform: scaleX(-1); }
-.ws-app .ad-link:hover { text-decoration: underline; }
+.ws-app .wasla-link svg { flex: none; }
+.ws-app .wasla-link:dir(rtl) svg { transform: scaleX(-1); }
+.ws-app .wasla-link:hover { text-decoration: underline; }
 
-.ws-app .ad-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 21px 15px; }
-.ws-app .ad-detail-body > .ad-tabs,
-.ws-app .ad-panel-head .ad-tabs { padding: 0; }
-.ws-app .ad-tabs button {
+.ws-app .wasla-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 21px 15px; }
+.ws-app .ad-detail-body > .wasla-tabs,
+.ws-app .ad-panel-head .wasla-tabs { padding: 0; }
+.ws-app .wasla-tabs button {
   min-height: 37px;
   padding: 8px 12px;
   font-size: 12px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
 }
-.ws-app .ad-tabs button:hover { color: var(--ink); }
-.ws-app .ad-tabs button[aria-pressed="true"] {
+.ws-app .wasla-tabs button:hover { color: var(--ink); }
+.ws-app .wasla-tabs button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
   font-weight: 600;
@@ -258,10 +258,10 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value { display: grid; gap: 2px; }
   .ws-app .ad-cell-label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
   .ws-app .ad-table-wrap .ad-badge { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
-  .ws-app .ad-table-wrap .ad-cell-value > .ad-link { min-height: 44px; font-size: inherit; padding: 0; line-height: 1.3; }
-  .ws-app .ad-table-wrap tbody td:not(:first-child) .ad-cell-value > .ad-link { align-items: flex-start; padding-top: 19px; padding-bottom: 6px; margin-top: -19px; margin-bottom: -6px; }
-  .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value > .ad-link { align-items: flex-start; padding-top: 10px; margin-top: -10px; }
-  .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value > .ad-link:not(:last-child) { padding-bottom: 8px; margin-bottom: -6px; }
+  .ws-app .ad-table-wrap .ad-cell-value > .wasla-link { min-height: 44px; font-size: inherit; padding: 0; line-height: 1.3; }
+  .ws-app .ad-table-wrap tbody td:not(:first-child) .ad-cell-value > .wasla-link { align-items: flex-start; padding-top: 19px; padding-bottom: 6px; margin-top: -19px; margin-bottom: -6px; }
+  .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value > .wasla-link { align-items: flex-start; padding-top: 10px; margin-top: -10px; }
+  .ws-app .ad-table-wrap tbody td:first-child .ad-cell-value > .wasla-link:not(:last-child) { padding-bottom: 8px; margin-bottom: -6px; }
   .ws-app .ad-detail-body .ad-table-wrap tbody { padding: 0; }
 }
 
@@ -319,8 +319,8 @@ html.ws-dialog-open { overflow: hidden; scrollbar-gutter: stable; }
   box-shadow: inset 0 0 0 1px var(--nav-focus);
 }
 @media (forced-colors: active) {
-  .ws-app .ad-primary { border: 1px solid ButtonText; }
-  .ws-app .ad-tabs button[aria-pressed="true"] { border-bottom-color: Highlight; }
+  .ws-app .wasla-primary { border: 1px solid ButtonText; }
+  .ws-app .wasla-tabs button[aria-pressed="true"] { border-bottom-color: Highlight; }
   .ws-app dialog.ad-drawer:focus-visible::after { border-color: Highlight; }
 }
 .ws-app dialog::backdrop {
@@ -465,7 +465,7 @@ html[data-theme="dark"] .ws-app .ad-modal {
     font-size: 17px;
     letter-spacing: -0.02em;
   }
-  .ws-app .ad-panel {
+  .ws-app .wasla-panel {
     border-radius: 14px;
   }
   .ws-app .ad-panel-head {
@@ -476,40 +476,40 @@ html[data-theme="dark"] .ws-app .ad-modal {
   .ws-app .ad-panel-head h2 {
     font-size: 16px;
   }
-  .ws-app :is(.ad-note, .ad-empty) {
+  .ws-app :is(.wasla-note, .ad-empty) {
     font-size: 13.5px;
   }
   .ws-app .ad-badge {
     font-size: 11.5px;
   }
-  .ws-app :is(.ad-primary, .ad-secondary) {
+  .ws-app :is(.wasla-primary, .ad-secondary) {
     font-size: 14px;
   }
   .ws-app .ad-panel-head > .ws-select {
     width: 100%;
   }
-  .ws-app .ad-tabs {
+  .ws-app .wasla-tabs {
     flex-wrap: wrap;
     gap: 4px 6px;
     padding: 0 14px 12px;
     max-width: 100%;
   }
-  .ws-app .ad-detail-body > .ad-tabs,
-  .ws-app .ad-panel-head .ad-tabs {
+  .ws-app .ad-detail-body > .wasla-tabs,
+  .ws-app .ad-panel-head .wasla-tabs {
     padding: 0;
   }
-  .ws-app .ad-link,
-  .ws-app .ad-tabs button {
+  .ws-app .wasla-link,
+  .ws-app .wasla-tabs button {
     min-height: 44px;
     min-width: 44px;
     font-size: 13px;
   }
-  .ws-app .ad-tabs button {
+  .ws-app .wasla-tabs button {
     flex: none;
     white-space: nowrap;
     padding: 8px 10px;
   }
-  .ws-app .ad-icon {
+  .ws-app .wasla-icon {
     width: 44px;
     height: 44px;
   }

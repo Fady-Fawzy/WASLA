@@ -120,7 +120,7 @@ export default function WorkspaceGate({
   return (
     <main className="ws-app ws-gate" data-kind={kind}>
       <section
-        className="ad-panel ws-gate-card"
+        className="wasla-panel ws-gate-card"
         aria-live="polite"
         aria-busy={kind === "loading" || undefined}
         aria-labelledby="ws-gate-heading"
@@ -137,7 +137,7 @@ export default function WorkspaceGate({
         <p>{description ?? config.description}</p>
         {detail && <p role="status" className="ws-gate-detail">{detail}</p>}
         <div className="ws-gate-actions">
-          {primaryTo && <Link className="ad-primary" to={primaryTo}>{primaryLabel}</Link>}
+          {primaryTo && <Link className="wasla-primary" to={primaryTo}>{primaryLabel}</Link>}
           {secondaryAction}
           {tertiaryAction}
         </div>

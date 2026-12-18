@@ -418,7 +418,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0) || (kind === "materialRequestForm" && materials.length === 0)}>
+          <button type="submit" className="wasla-primary" disabled={submitting || (kind === "consumptionForm" && activeStocks.length === 0) || (kind === "materialRequestForm" && materials.length === 0)}>
             {submitting ? "Saving…" : config.submit}
           </button>
         </div>
@@ -429,7 +429,7 @@ function RecordForm({ kind, prefill, record, data, apply, close }) {
           <ReviewSummary items={summary} />
           <div className="ws-portal-actions-row">
             <button type="button" className="ad-secondary" disabled={submitting} onClick={() => setPending(null)}>Go back</button>
-            <button type="button" className="ad-primary" disabled={submitting} onClick={() => submit(pending)}>
+            <button type="button" className="wasla-primary" disabled={submitting} onClick={() => submit(pending)}>
               {submitting ? "Saving…" : "Confirm"}
             </button>
           </div>
@@ -455,7 +455,7 @@ function ProjectDetail({ project, account, data, open }) {
           Read-only · {project.status === "On hold" ? "This project is On hold until reactivated by an administrator." : "Completed projects cannot be modified."}
         </p>
       )}
-      <div className="ad-tabs en-tabs" role="group" aria-label="Project sections">
+      <div className="wasla-tabs en-tabs" role="group" aria-label="Project sections">
         {tabs.map((label) => (
           <TabButton
             key={label}
@@ -489,7 +489,7 @@ function ProjectDetail({ project, account, data, open }) {
             }}
           />
           {canManage && (
-            <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("projectCompletionForm", project.id)}>
+            <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("projectCompletionForm", project.id)}>
               Update completion %
             </button>
           )}
@@ -499,7 +499,7 @@ function ProjectDetail({ project, account, data, open }) {
       {tab === "Tasks & crew" && (
         <>
           {canManage && (
-            <button type="button" className="ad-primary ws-portal-fit" onClick={() => open("taskForm", project.id)}>
+            <button type="button" className="wasla-primary ws-portal-fit" onClick={() => open("taskForm", project.id)}>
               Create task
             </button>
           )}
@@ -522,7 +522,7 @@ function ProjectDetail({ project, account, data, open }) {
           {canManage && (
             <div className="ws-portal-actions-row">
               <button type="button" className="ad-secondary" onClick={() => open("consumptionForm", `${project.id}:`)}>Log consumption</button>
-              <button type="button" className="ad-primary" onClick={() => open("materialRequestForm", project.id)}>Request materials</button>
+              <button type="button" className="wasla-primary" onClick={() => open("materialRequestForm", project.id)}>Request materials</button>
             </div>
           )}
           <DataTable
@@ -630,7 +630,7 @@ function TaskDetail({ task, account, data, apply, open, setFeedback, setError })
               Description
               <textarea name="description" rows={3} maxLength={600} defaultValue={task.description ?? ""} />
             </label>
-            <button type="submit" className="ad-primary ws-portal-fit" disabled={Boolean(busyAction)}>
+            <button type="submit" className="wasla-primary ws-portal-fit" disabled={Boolean(busyAction)}>
               {busyAction === "save" ? "Saving…" : "Save task update"}
             </button>
           </form>
@@ -691,7 +691,7 @@ function TaskDetail({ task, account, data, apply, open, setFeedback, setError })
                   }}
                 >
                   <StaffPicker kind="worker" name="workerUserId" label="Available worker" required people={availableWorkers.map(portalWorker)} />
-                  <button type="submit" className="ad-primary" disabled={Boolean(busyAction)}>
+                  <button type="submit" className="wasla-primary" disabled={Boolean(busyAction)}>
                     {busyAction === "assign" ? "Assigning…" : "Assign worker"}
                   </button>
                 </form>
@@ -815,14 +815,14 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                 {/* The inspecting engineer often does not lead the project, so look it up among every project they can see. */}
                 {engineerPolicy.canCompleteInspection(record, account.userId, data.assignedProjects.find((p) => p.id === record.projectId) ?? data.taskContextProjects?.[record.projectId]) && (
                   <div className="ws-portal-actions-row">
-                    <button type="button" className="ad-primary" onClick={() => open("inspectionReportForm", record.id)}>
+                    <button type="button" className="wasla-primary" onClick={() => open("inspectionReportForm", record.id)}>
                       Complete inspection
                     </button>
                   </div>
                 )}
                 {/* A project leader sees inspections on their project, but only the inspecting engineer completes one. */}
                 {record.condEngineerId !== account.userId && ["Scheduled", "In progress"].includes(record.status) && (
-                  <p className="ad-note">
+                  <p className="wasla-note">
                     Only {record.conductorName ?? record.condEngineerName ?? "the inspecting engineer"}, the inspecting engineer, can complete this inspection.
                   </p>
                 )}
@@ -860,7 +860,7 @@ export default function EngineerDetails({ overlay, data, account, apply, open, c
                     ];
                   })}
                 />
-                <p className="ad-note">
+                <p className="wasla-note">
                   The administration lines up stock for each material. A line reads In transit once its stock is on the way and Delivered once it reaches your site.
                 </p>
               </>

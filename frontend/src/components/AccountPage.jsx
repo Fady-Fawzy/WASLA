@@ -143,14 +143,14 @@ function ProfileEditor({ model }) {
     <div className="acct-footer" data-dirty={dirty}>
       <span role={feedback?.error ? "alert" : "status"}>{feedback?.text || (dirty ? (Object.keys(changes).length === 1 ? "1 unsaved change" : Object.keys(changes).length + " unsaved changes") : "")}</span>
       <button className="ad-secondary" type="button" disabled={!dirty || busy} onClick={() => { setChanges({}); setFeedback(null); }}>Discard changes</button>
-      <button className="ad-primary" type="submit" disabled={!dirty || busy}><Check size={16} aria-hidden="true" />{busy ? "Please wait…" : "Save changes"}</button>
+      <button className="wasla-primary" type="submit" disabled={!dirty || busy}><Check size={16} aria-hidden="true" />{busy ? "Please wait…" : "Save changes"}</button>
     </div>
   </form>
     {(blocker.state === "blocked" || pendingAction) && <Dialog title="Save your profile changes?" close={() => { if (!busy) keepEditing(); }}>
       <div className="ad-detail-body">
         <p>Your edits will be lost if you leave without saving.</p>
         <div className="acct-dialog-actions">
-          <button type="button" className="ad-primary" disabled={busy} onClick={() => {
+          <button type="button" className="wasla-primary" disabled={busy} onClick={() => {
             if (form.current.checkValidity()) save(true);
             else { keepEditing(); requestAnimationFrame(() => form.current?.reportValidity()); }
           }}>Save and leave</button>

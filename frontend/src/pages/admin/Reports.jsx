@@ -136,7 +136,7 @@ export default function Reports({ db, profile = null }) {
   const charts = useMemo(() => buildSeries(db, profile, activeTopic), [db, profile, activeTopic]);
   return (
     <Panel title="Management reports" icon={BarChart3} id="reports">
-      <div className="ad-tabs" role="group" aria-label="Report topics">
+      <div className="wasla-tabs" role="group" aria-label="Report topics">
         {topics.map((label) => (
           <TabButton
             key={label}
@@ -149,7 +149,7 @@ export default function Reports({ db, profile = null }) {
         ))}
       </div>
       {db.truncated?.length > 0 && (
-        <p className="ad-note" role="status">
+        <p className="wasla-note" role="status">
           These reports count only the first 100{" "}
           {db.truncated.map((key) => LIST_NAMES[key] ?? key).join(", ")}; there are more on the server.
         </p>

@@ -58,7 +58,7 @@ html.ws-theme-collapse::view-transition-old(root) {
   outline-offset: -3px;
 }
 
-/* Breathing room so lifted project cards never clip their top border/shadow inside .ad-panel */
+/* Breathing room so lifted project cards never clip their top border/shadow inside .wasla-panel */
 :is(.ad-app, .ws-app) :is(.ad-site-board, .cl-project-grid, .en-project-grid) {
   padding-top: 4px;
 }
@@ -160,7 +160,7 @@ html.ws-theme-collapse::view-transition-old(root) {
   pointer-events: none;
 }
 
-:is(.ad-app, .ws-app) .ad-tabs button.ws-tab-btn[aria-pressed="true"] {
+:is(.ad-app, .ws-app) .wasla-tabs button.ws-tab-btn[aria-pressed="true"] {
   border-bottom-color: transparent;
 }
 
@@ -202,11 +202,11 @@ html.ws-theme-collapse::view-transition-old(root) {
   color: var(--accent);
 }
 
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button.ws-tab-btn[aria-pressed="true"] {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs button.ws-tab-btn[aria-pressed="true"] {
   background: transparent;
 }
 
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button.ws-tab-btn .ws-tab-pill {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs button.ws-tab-btn .ws-tab-pill {
   background: var(--accent-soft);
   box-shadow: none;
 }
@@ -621,13 +621,13 @@ html.ws-theme-collapse::view-transition-old(root) {
 }
 
 /* --- Header Quick Theme Toggle Button --- */
-:is(.ad-app, .ws-app) header.ad-top .ws-theme-toggle {
+:is(.ad-app, .ws-app) header.wasla-top .ws-theme-toggle {
   position: relative;
   overflow: hidden;
   color: var(--ink);
 }
 
-:is(.ad-app, .ws-app) header.ad-top .ws-theme-toggle-icon {
+:is(.ad-app, .ws-app) header.wasla-top .ws-theme-toggle-icon {
   display: grid;
   place-items: center;
   color: var(--ink);
@@ -671,8 +671,8 @@ html.ws-theme-collapse::view-transition-old(root) {
 }
 
 @container (min-width: 741px) {
-  :is(.ad-app, .ws-app) .ad-table-wrap td .ad-link,
-  :is(.ad-app, .ws-app) .ad-table-wrap td .ad-cell-value:has(> .ad-link) {
+  :is(.ad-app, .ws-app) .ad-table-wrap td .wasla-link,
+  :is(.ad-app, .ws-app) .ad-table-wrap td .ad-cell-value:has(> .wasla-link) {
     white-space: nowrap;
   }
 }
@@ -688,19 +688,19 @@ html[data-theme="dark"] .ad-brand img {
 @media (prefers-reduced-motion: no-preference) {
   /* Single clean page & section entrance stagger across all 5 portals.
    * Sections are keyed by route, so this also acts as the in-app page transition. */
-  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > * {
+  :is(.ad-app, .ws-app) :is(.wasla-stack, .cl-content, .ws-portal-content) > * {
     animation: wasla-rise var(--dur-page) var(--ease-out) backwards;
   }
-  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(2) {
+  :is(.ad-app, .ws-app) :is(.wasla-stack, .cl-content, .ws-portal-content) > *:nth-child(2) {
     animation-delay: var(--stagger);
   }
-  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(3) {
+  :is(.ad-app, .ws-app) :is(.wasla-stack, .cl-content, .ws-portal-content) > *:nth-child(3) {
     animation-delay: calc(var(--stagger) * 2);
   }
-  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(4) {
+  :is(.ad-app, .ws-app) :is(.wasla-stack, .cl-content, .ws-portal-content) > *:nth-child(4) {
     animation-delay: calc(var(--stagger) * 3);
   }
-  :is(.ad-app, .ws-app) :is(.ad-stack, .cl-content, .ws-portal-content) > *:nth-child(n + 5) {
+  :is(.ad-app, .ws-app) :is(.wasla-stack, .cl-content, .ws-portal-content) > *:nth-child(n + 5) {
     animation-delay: calc(var(--stagger) * 4);
   }
 
@@ -726,7 +726,7 @@ html[data-theme="dark"] .ad-brand img {
 
   /* Buttons and chips: colour answers hover, a short press answers the click.
    * Nothing lifts on hover; movement is kept for things that change. */
-  :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn, .ws-quick-reply-chip, .cl-compare-card) {
+  :is(.ad-app, .ws-app) :is(.wasla-primary, .ad-secondary, .wasla-icon, .ad-review-btn, .ws-quick-reply-chip, .cl-compare-card) {
     transition:
       background-color var(--dur-fast) ease,
       border-color var(--dur-fast) ease,
@@ -738,20 +738,20 @@ html[data-theme="dark"] .ad-brand img {
     transform: scale(var(--press-scale));
     transition-duration: var(--dur-press);
   }
-  :is(.ad-app, .ws-app) :is(.ad-primary, .ad-secondary, .ad-icon, .ad-review-btn):active:not(:disabled) {
+  :is(.ad-app, .ws-app) :is(.wasla-primary, .ad-secondary, .wasla-icon, .ad-review-btn):active:not(:disabled) {
     transform: scale(var(--press-scale));
     transition-duration: var(--dur-press);
   }
 
   /* OpenLink & Review button arrow micro-glide */
-  :is(.ad-app, .ws-app) .ad-link svg,
+  :is(.ad-app, .ws-app) .wasla-link svg,
   :is(.ad-app, .ws-app) .ad-review-btn svg {
     transition: transform var(--dur-base) var(--ease-out);
   }
-  :is(.ad-app, .ws-app) .ad-link:hover svg {
+  :is(.ad-app, .ws-app) .wasla-link:hover svg {
     transform: translate(2px, -2px);
   }
-  :is(.ad-app, .ws-app) .ad-link:dir(rtl):hover svg {
+  :is(.ad-app, .ws-app) .wasla-link:dir(rtl):hover svg {
     transform: scaleX(-1) translate(2px, -2px);
   }
   :is(.ad-app, .ws-app) .ad-review-btn:hover svg {
@@ -849,7 +849,7 @@ html[data-theme="dark"] .ad-brand img {
   .ws-portal {
     transition: grid-template-columns var(--dur-slow) var(--ease-out);
   }
-  :is(.ad-app, .ws-app) :is(.ad-group > svg:last-child, .cl-collapse svg, .ws-portal-collapse svg) {
+  :is(.ad-app, .ws-app) :is(.wasla-group > svg:last-child, .cl-collapse svg, .ws-portal-collapse svg) {
     transition: transform var(--dur-base) var(--ease-out);
   }
   :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group, .ad-nav-main, .ad-children) a {
@@ -946,7 +946,7 @@ html[data-theme="dark"] .ad-brand img {
   :is(.ad-app, .ws-app) :is(
     .ws-quick-reply-chip,
     .cl-compare-card,
-    .ad-primary,
+    .wasla-primary,
     .ad-secondary,
     .ad-review-btn,
     .ad-metrics > a,
@@ -959,7 +959,7 @@ html[data-theme="dark"] .ad-brand img {
     transform: none;
   }
   :is(.ad-app, .ws-app) :is(.ad-metrics, .cl-kpis, .ws-portal-kpis) > a:hover :is(.ad-metric-icon, .cl-kpi-icon, .ws-portal-kpi-icon),
-  :is(.ad-app, .ws-app) :is(.ad-link, .ad-review-btn, .ad-metrics > a, button.ws-brief-priority, .cl-next-visit):hover svg,
+  :is(.ad-app, .ws-app) :is(.wasla-link, .ad-review-btn, .ad-metrics > a, button.ws-brief-priority, .cl-next-visit):hover svg,
   :is(.ad-app, .ws-app) :is(.cl-action-list, .en-action-list, .ad-schedule ul) button:hover svg:last-child,
   :is(.ad-app, .ws-app) :is(.cl-nav-group, .ws-portal-nav-group) a:hover svg {
     transform: none;
@@ -1109,7 +1109,7 @@ html[data-theme="dark"] .ad-brand img {
 
 /* --- Landing: after jumping to a section, its edge lights once so the eye finds where it arrived --- */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ad-app, .ws-app) :is(section, .ad-panel):is([data-landed], :target) {
+  :is(.ad-app, .ws-app) :is(section, .wasla-panel):is([data-landed], :target) {
     animation: ws-landing 1400ms var(--ease-out) 320ms backwards;
   }
 

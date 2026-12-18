@@ -72,12 +72,12 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
           <>
             <span className="ad-count">{filtered.length} of {users.length}</span>
             {live && profile?.createsAdmins && (
-              <button type="button" className="ad-primary" onClick={() => setAdding(true)}>Add administrator</button>
+              <button type="button" className="wasla-primary" onClick={() => setAdding(true)}>Add administrator</button>
             )}
           </>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Workspace access follows each user’s role, and for administrators their admin type. Only the Super Admin changes an
           administrator’s status. Deactivating a user preserves historical records and clears active worker task assignments.
         </p>
@@ -98,7 +98,7 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
           {hasFilters && (
             <button
               type="button"
-              className="ad-link"
+              className="wasla-link"
               onClick={() => {
                 setQuery("");
                 setRoleFilter("All roles");
@@ -131,7 +131,7 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
               ) : (
                 <button
                   type="button"
-                  className={u.accStatus === "Active" ? "ad-secondary" : "ad-primary"}
+                  className={u.accStatus === "Active" ? "ad-secondary" : "wasla-primary"}
                   onClick={() => setPendingChange({ user: u, nextStatus })}
                 >
                   {u.accStatus === "Active" ? "Deactivate" : "Activate"}
@@ -164,7 +164,7 @@ function UserAccountsDirectory({ db, users, profile, live, command }) {
               <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setPendingChange(null))}>
                 Cancel
               </button>
-              <button type="button" className={pendingChange.nextStatus === "Inactive" ? "ad-danger" : "ad-primary"} onClick={confirmStatusChange}>
+              <button type="button" className={pendingChange.nextStatus === "Inactive" ? "ad-danger" : "wasla-primary"} onClick={confirmStatusChange}>
                 {pendingChange.nextStatus === "Inactive" ? "Deactivate account" : "Activate account"}
               </button>
             </div>
@@ -185,7 +185,7 @@ function Quotations({ db, open, live, command }) {
       <Panel
         title="Quotations"
         extra={live && (
-          <button type="button" className="ad-primary" onClick={() => setEditing("new")}>
+          <button type="button" className="wasla-primary" onClick={() => setEditing("new")}>
             Issue quotation
           </button>
         )}
@@ -236,7 +236,7 @@ function ProjectsModule({ db, open, live, command }) {
   const action = live && (
     <>
       <button type="button" className="ad-secondary" onClick={() => setForm("update")}>Update project</button>
-      <button type="button" className="ad-primary" onClick={() => setForm("create")}>Create project</button>
+      <button type="button" className="wasla-primary" onClick={() => setForm("create")}>Create project</button>
     </>
   );
   return (
@@ -252,7 +252,7 @@ function PaymentsModule({ db, open, profile, live, command }) {
   const [recording, setRecording] = useState(false);
   // Admins record supplier payments only, so only the types that pay suppliers get the button.
   const action = live && (profile?.paymentKinds ?? []).includes("supplier") && (
-    <button type="button" className="ad-primary" onClick={() => setRecording(true)}>Record payment</button>
+    <button type="button" className="wasla-primary" onClick={() => setRecording(true)}>Record payment</button>
   );
   return (
     <>
@@ -271,9 +271,9 @@ function TransfersModule({ db, open, profile, live, command }) {
       {live && (
         <Panel
           title="Material transfers"
-          extra={<button type="button" className="ad-primary" onClick={() => setCreating(true)}>New transfer</button>}
+          extra={<button type="button" className="wasla-primary" onClick={() => setCreating(true)}>New transfer</button>}
         >
-          <p className="ad-note">
+          <p className="wasla-note">
             Approved movements and manual transfers are listed below. Pending transfers wait for approval, and stock moves once an
             approved transfer is completed.
           </p>
@@ -314,7 +314,7 @@ function RequestDecision({ request, command }) {
   return (
     <span className="ad-actions ad-applicant-actions">
       {choices.map(([label, status]) => (
-        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "ad-primary"} disabled={busy} onClick={() => setConfirming([label, status])}>
+        <button key={status} type="button" className={status === "Rejected" ? "ad-secondary" : "wasla-primary"} disabled={busy} onClick={() => setConfirming([label, status])}>
           {label}
         </button>
       ))}
@@ -327,7 +327,7 @@ function RequestDecision({ request, command }) {
               <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setConfirming(null))}>
                 Cancel
               </button>
-              <button type="button" className={confirming[1] === "Rejected" ? "ad-danger" : "ad-primary"} onClick={() => decide(confirming[1])}>
+              <button type="button" className={confirming[1] === "Rejected" ? "ad-danger" : "wasla-primary"} onClick={() => decide(confirming[1])}>
                 {confirming[0]}
               </button>
             </div>

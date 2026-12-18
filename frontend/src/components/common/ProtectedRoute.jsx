@@ -49,7 +49,7 @@ export function ProtectedRoute({ expectedRole, allowDevUnauthenticated = false, 
         detail={auth.error || undefined}
         primaryTo={null}
         secondaryAction={
-          <button type="button" className="ad-primary" onClick={() => auth.retrySession()}>
+          <button type="button" className="wasla-primary" onClick={() => auth.retrySession()}>
             Try again
           </button>
         }
@@ -188,7 +188,7 @@ export function NestedNotFoundPanel({ homeTo, homeLabel = "Return to overview" }
           <p className="ad-empty">
             The requested section could not be found in this workspace. Check the address or return to the overview.
           </p>
-          <Link className="ad-primary ws-nested-action" to={homeTo}>{homeLabel}</Link>
+          <Link className="wasla-primary ws-nested-action" to={homeTo}>{homeLabel}</Link>
         </div>
       </Panel>
     </div>

@@ -6,7 +6,7 @@ import { Badge, DataTable, Dialog, dismissDialog, Panel } from "../../components
 import { quantityText } from "./movementModel";
 
 const DECISIONS = {
-  Approve: { past: "approved", button: "Approve movement", style: "ad-primary", note: "Approving records the movement. The material moves when you complete it afterwards." },
+  Approve: { past: "approved", button: "Approve movement", style: "wasla-primary", note: "Approving records the movement. The material moves when you complete it afterwards." },
   Reject: { past: "rejected", button: "Reject movement", style: "ad-danger", note: "Rejecting records the decision, and the system will not suggest this movement again." },
 };
 
@@ -69,7 +69,7 @@ function SuggestionCard({ suggestion, busy, saving, onDecide }) {
         <button type="button" className="ad-secondary" disabled={busy} onClick={() => onDecide(suggestion, "Reject")}>
           {saving === "Reject" ? "Saving…" : "Reject"}
         </button>
-        <button type="button" className="ad-primary" disabled={busy} onClick={() => onDecide(suggestion, "Approve")}>
+        <button type="button" className="wasla-primary" disabled={busy} onClick={() => onDecide(suggestion, "Approve")}>
           {saving === "Approve" ? "Saving…" : "Approve"}
         </button>
       </div>
@@ -118,7 +118,7 @@ export default function SuggestedMovements({ movement, command }) {
         id="suggested-movements"
         extra={suggestions.length > 0 && <span className="ad-count" data-tone="pending">{suggestions.length} to review</span>}
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Prepared by the system from open material requests and from stock left on closed projects. You only approve or reject.
         </p>
         {error && <p className="cl-error ad-mv-error" role="alert">{error}</p>}
@@ -140,7 +140,7 @@ export default function SuggestedMovements({ movement, command }) {
         {shortages.length > 0 && (
           <section className="ad-mv-section" aria-label="Shortages">
             <h3>Shortages</h3>
-            <p className="ad-note">Open requests the available stock cannot cover. Nothing is suggested for these quantities.</p>
+            <p className="wasla-note">Open requests the available stock cannot cover. Nothing is suggested for these quantities.</p>
             <DataTable
               headers={["Request", "Project", "Material", "Short by"]}
               rowKeys={shortages.map((s) => s.key)}
@@ -159,7 +159,7 @@ export default function SuggestedMovements({ movement, command }) {
         {awaiting.length > 0 && (
           <section className="ad-mv-section" aria-label="Surplus awaiting decision">
             <h3>Surplus awaiting decision</h3>
-            <p className="ad-note">Stock still on a closed project that no request needs and that is not being returned.</p>
+            <p className="wasla-note">Stock still on a closed project that no request needs and that is not being returned.</p>
             <DataTable
               headers={["Project", "Material", "Quantity", "Why it is waiting"]}
               rowKeys={awaiting.map((a) => a.key)}
@@ -183,7 +183,7 @@ export default function SuggestedMovements({ movement, command }) {
               {confirming.suggestion.typeLabel}: {confirming.suggestion.lines.map((l) => `${quantityText(l.quantity, l.unit)} of ${l.code}`).join(", ")} from{" "}
               {confirming.suggestion.from} to {confirming.suggestion.to}.
             </p>
-            <p className="ad-note">{DECISIONS[confirming.decision].note}</p>
+            <p className="wasla-note">{DECISIONS[confirming.decision].note}</p>
             <div className="ad-actions">
               <button type="button" className="ad-secondary" onClick={(event) => dismissDialog(event, () => setConfirming(null))}>
                 Cancel

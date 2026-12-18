@@ -272,14 +272,14 @@ export default function TasksAssignments({ db, open, profile, live, command }) {
               <ExpandAllButton allExpanded={allExpanded} onClick={toggleAll} />
             )}
             {live && (
-              <button type="button" className="ad-primary" onClick={() => setAssigning(true)}>
+              <button type="button" className="wasla-primary" onClick={() => setAssigning(true)}>
                 Assign worker
               </button>
             )}
           </div>
         }
       >
-        <p className="ad-note">
+        <p className="wasla-note">
           Tasks are grouped by project so each site appears once. Open any project to inspect supervisors, assigned workers, and deadlines.
         </p>
 
@@ -314,7 +314,7 @@ export default function TasksAssignments({ db, open, profile, live, command }) {
               <span>Showing filtered tasks</span>
             )}
             {hasFilters && (
-              <button type="button" className="ad-link" onClick={clearFilters}>
+              <button type="button" className="wasla-link" onClick={clearFilters}>
                 Clear filters
               </button>
             )}

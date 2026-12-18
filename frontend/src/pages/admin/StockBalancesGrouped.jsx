@@ -281,7 +281,7 @@ export default function StockBalancesGrouped({ db, open, dialogOpen = false }) {
         {hasActiveFilters && (
           <button
             type="button"
-            className="ad-link"
+            className="wasla-link"
             onClick={() => {
               setQuery("");
               setScope("All locations");
@@ -310,7 +310,7 @@ export default function StockBalancesGrouped({ db, open, dialogOpen = false }) {
                   Warehouses
                   <span className="ad-count">{filteredWarehouses.length}</span>
                 </h3>
-                <Link className="ad-link ad-ovstock-more" to={adminPath("Warehouses")}>
+                <Link className="wasla-link ad-ovstock-more" to={adminPath("Warehouses")}>
                   Open Warehouses
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
@@ -345,7 +345,7 @@ export default function StockBalancesGrouped({ db, open, dialogOpen = false }) {
                   Projects
                   <span className="ad-count">{filteredProjects.length}</span>
                 </h3>
-                <Link className="ad-link ad-ovstock-more" to={adminPath("Project Stock")}>
+                <Link className="wasla-link ad-ovstock-more" to={adminPath("Project Stock")}>
                   Open Project Stock
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>

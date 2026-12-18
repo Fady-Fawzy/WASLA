@@ -222,7 +222,7 @@ export function Projects({ db, open, action = null }) {
       </div>}
       {!rows.length ? (
         <div className="ad-empty">{db.projects.length ? "No projects match your filters." : "No projects yet."}
-          {db.projects.length > 0 && <button type="button" className="ad-link" onClick={() => change({ q: null, projectStatus: null, sort: null })}>Clear filters</button>}
+          {db.projects.length > 0 && <button type="button" className="wasla-link" onClick={() => change({ q: null, projectStatus: null, sort: null })}>Clear filters</button>}
         </div>
       ) : view === "Cards" ? (
         <ProjectBoard rows={rows} open={open} sort={sort} />
@@ -290,7 +290,7 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
   const dialogOpen = useAnyDialogOpen();
   return (
     <Panel title="Inventory & materials" icon={Boxes} id="inventory">
-      <div className="ad-tabs" role="group" aria-label="Inventory sections">
+      <div className="wasla-tabs" role="group" aria-label="Inventory sections">
         {inventoryTabs.map((t) => (
           <TabButton
             key={t}
@@ -307,7 +307,7 @@ export function Inventory({ db, open, initialTab = "Stock balances", requestActi
       )}
       {tab === "Material requests" && (
         <>
-          {requestNote && <p className="ad-note">{requestNote}</p>}
+          {requestNote && <p className="wasla-note">{requestNote}</p>}
           <DataTable
             headers={["Request", "Project", "Priority", "Material lines", "Coverage", "Needed by", "Status", ...(requestAction ? ["Decision"] : [])]}
             rowKeys={db.requests.map((r) => r.id)}
@@ -438,7 +438,7 @@ function MaterialComparison({ name, code, target, unit, offers, selected }) {
   return (
     <div className="ad-compare">
       <h4>{name} · {code}</h4>
-      <p className="ad-note">{target == null ? "No target price" : `Target ${money(target)} / ${unit}`}</p>
+      <p className="wasla-note">{target == null ? "No target price" : `Target ${money(target)} / ${unit}`}</p>
       {offers.length > 1 && <div className="ad-compare-tools">
         <span>
           <b>{money(max - min)}</b> unit price spread
@@ -506,7 +506,7 @@ export function Procurement({ db, open }) {
       id="procurement"
       extra={r && <OpenLink onClick={() => open("record", r.id)}>Review offers</OpenLink>}
     >
-      <p className="ad-note">
+      <p className="wasla-note">
         {req.id} · {r?.offer ?? r?.status ?? req.status ?? "Open"}
       </p>
       <OfferComparison selected={r?.offer} request={req} offers={db.supplierOffers.filter((o) => o.requestId === req.id)} />
@@ -543,7 +543,7 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
   const shownStatus = chosenStatus[activeTab] ?? (detailed && defaultPaymentFilter(rows) === "Pending" ? "Pending" : "All statuses");
   const setStatus = (status) => setChosenStatus((current) => ({ ...current, [activeTab]: status }));
   const kindTabs = tabs.length > 1 && (
-    <div className="ad-tabs" role="group" aria-label="Payment kinds">
+    <div className="wasla-tabs" role="group" aria-label="Payment kinds">
       {tabs.map((t) => (
         <TabButton key={t} active={activeTab === t} layoutId={`admin-finance-tabs-${tabGroupId}`} onClick={() => setTab(t)}>
           {t}
@@ -555,7 +555,7 @@ export function Finance({ db, open, profile = null, action = null, detailed = fa
     <Panel title={detailed ? activeTab : "Finance overview"} icon={CircleDollarSign} id="finance" extra={!clientTab && action}>
       {!detailed && kindTabs}
       {!detailed && (
-        <p className="ad-note">
+        <p className="wasla-note">
           {rows.filter((p) => p.status === "Pending").length} awaiting {clientTab ? "your" : "supplier"} verification ·{" "}
           {rows.filter((p) => p.status === "Verified").length} verified
         </p>

@@ -61,7 +61,7 @@ function NewMessageForm({ recipients, initialRecipientId, subject, apply, close 
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting}>
+          <button type="submit" className="wasla-primary" disabled={submitting}>
             {submitting ? "Sending…" : "Send message"}
           </button>
         </div>
@@ -108,7 +108,7 @@ function ComplaintForm({ apply, close }) {
         {error && <p className="cl-error" role="alert">{error}</p>}
         <div className="ws-portal-actions-row">
           <button type="button" className="ad-secondary" disabled={submitting} onClick={(event) => dismissDialog(event, close)}>Cancel</button>
-          <button type="submit" className="ad-primary" disabled={submitting}>
+          <button type="submit" className="wasla-primary" disabled={submitting}>
             {submitting ? "Sending…" : "Send complaint"}
           </button>
         </div>
@@ -189,7 +189,7 @@ export default function WorkerDetails({ overlay, data, account, apply, open, clo
               ) : (
                 <div className="ws-portal-actions-row">
                   {data.recipients.length > 0 && (
-                    <button type="button" className="ad-primary" onClick={() => open("newMessageForm", undefined, true)}>
+                    <button type="button" className="wasla-primary" onClick={() => open("newMessageForm", undefined, true)}>
                       Message supervisor
                     </button>
                   )}

@@ -246,7 +246,7 @@
   background: var(--charcoal);
 }
 .ws-portal-mobile-nav { height: 100%; }
-.ws-portal .ws-portal-mobile-nav .ad-icon {
+.ws-portal .ws-portal-mobile-nav .wasla-icon {
   min-width: 44px;
   min-height: 44px;
   color: var(--ink);
@@ -443,7 +443,7 @@
   .ws-portal-title > div { max-width: none; }
   .ws-portal-title p { font-size: 13px; margin-top: 5px; }
   .ws-portal-title button { width: 100%; border-radius: 10px; }
-  .ws-portal :is(.ad-primary, .ad-secondary, .ad-tabs button) { min-height: 44px; }
+  .ws-portal :is(.wasla-primary, .ad-secondary, .wasla-tabs button) { min-height: 44px; }
   .ws-portal .ws-portal-filters :is(select, .ws-select-trigger) { min-height: 44px; font-size: 13px; }
   .ws-portal .ws-portal-search-field input { min-height: 44px; font-size: 14px; }
   .ws-portal .ws-portal-form :is(input:not([type="checkbox"]), textarea) { font-size: 14px; }
@@ -469,7 +469,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .ws-portal-briefing .ws-portal-actions-row :is(.ad-primary, .ad-secondary) {
+  .ws-portal-briefing .ws-portal-actions-row :is(.wasla-primary, .ad-secondary) {
     width: 100%;
     min-height: 46px;
     border-radius: 10px;

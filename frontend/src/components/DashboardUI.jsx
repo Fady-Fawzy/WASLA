@@ -139,7 +139,7 @@ export function TabButton({ active, layoutId, variant = "underline", onClick, ch
 
 export function Panel({ id, title, icon: Icon, extra, children, className = "" }) {
   return (
-    <section id={id} tabIndex={id ? -1 : undefined} className={"ad-panel " + className}>
+    <section id={id} tabIndex={id ? -1 : undefined} className={"wasla-panel " + className}>
       <header className="ad-panel-head">
         <h2>
           {Icon && <Icon size={19} aria-hidden="true" />}
@@ -665,7 +665,7 @@ export function EmptyRecords({ filtered, onClear, children }) {
   return (
     <>
       No records match your search or filters.{" "}
-      <button type="button" className="ad-link ws-clear-filters" onClick={onClear}>Clear search and filters</button>
+      <button type="button" className="wasla-link ws-clear-filters" onClick={onClear}>Clear search and filters</button>
     </>
   );
 }
@@ -837,7 +837,7 @@ export function DataTable({ headers, rows, rowKeys, empty = "No matching records
 }
 export function OpenLink({ children, onClick }) {
   return (
-    <button type="button" className="ad-link" onClick={onClick}>
+    <button type="button" className="wasla-link" onClick={onClick}>
       {/* The chevron sits in the same line box as the text, glued to the last word by a no-break space,
           so a title that wraps keeps it at its end instead of beside the whole block. It opens a drawer
           in the page, not a new tab: a chevron, not the external-link arrow. */}
@@ -1556,7 +1556,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
 
     if (!el.open) el.showModal();
     if (document.activeElement === el) {
-      const initialTarget = el.querySelector(".ad-nav-close, .ad-dialog-head .ad-icon");
+      const initialTarget = el.querySelector(".ad-nav-close, .ad-dialog-head .wasla-icon");
       if (initialTarget instanceof HTMLElement) initialTarget.focus({ preventScroll: true });
     }
     document.documentElement.classList.add("ws-dialog-open");
@@ -1613,7 +1613,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
           if (previousFocus?.isConnected && topEntry.el.contains(previousFocus)) {
             previousFocus.focus({ preventScroll: true });
           } else {
-            const closeBtn = topEntry.el.querySelector(".ad-nav-close, .ad-dialog-head .ad-icon");
+            const closeBtn = topEntry.el.querySelector(".ad-nav-close, .ad-dialog-head .wasla-icon");
             (closeBtn instanceof HTMLElement ? closeBtn : topEntry.el).focus({ preventScroll: true });
           }
           return;
@@ -1657,7 +1657,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
       {!customHeader && (
         <header className="ad-dialog-head">
           <h2>{title}</h2>
-          <button type="button" className="ad-icon" aria-label="Close dialog" onClick={() => requestClose(0)}>
+          <button type="button" className="wasla-icon" aria-label="Close dialog" onClick={() => requestClose(0)}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
@@ -1670,7 +1670,7 @@ export function Dialog({ title, close, children, drawer = false, compact = false
           </button>
           <button
             type="button"
-            className="ad-primary"
+            className="wasla-primary"
             onClick={() => {
               draftRef.current = false;
               sentFormsRef.current.clear();

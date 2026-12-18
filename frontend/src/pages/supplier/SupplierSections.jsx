@@ -47,7 +47,7 @@ export function Overview({ account, data, open, pathFor, showHomeActivity }) {
           <div className="ws-portal-actions-row">
             <button
               type="button"
-              className="ad-primary"
+              className="wasla-primary"
               disabled={!nextRequest || Boolean(nextRequest.activeOfferId)}
               onClick={() => open("offerForm", nextRequest?.id)}
             >
@@ -207,7 +207,7 @@ export function Offers({ data, open }) {
           <p>Your offer history. Until WASLA decides, you can edit an offer or withdraw it while its request is open. An accepted offer becomes a purchase order.</p>
         </div>
         {biddable.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("offerForm", biddable[0].id)}>
+          <button type="button" className="wasla-primary" onClick={() => open("offerForm", biddable[0].id)}>
             <Plus size={18} aria-hidden="true" /> Submit offer
           </button>
         )}
@@ -260,7 +260,7 @@ export function Orders({ data, open }) {
               paid.length ? `${paid.filter((p) => p.status === "Verified").length} of ${paid.length} verified` : "None yet",
               <Badge>{o.status}</Badge>,
               o.nextStep ? (
-                <button type="button" className="ad-primary" onClick={() => open("orderStep", o.id)}>{o.nextStep.label}</button>
+                <button type="button" className="wasla-primary" onClick={() => open("orderStep", o.id)}>{o.nextStep.label}</button>
               ) : (
                 "Complete"
               ),
@@ -295,7 +295,7 @@ export function Payments({ data, open, apply }) {
       "—"
     ) : (
       <span className="ws-row-actions">
-        <button type="button" className="ad-primary" disabled={Boolean(busy)} onClick={() => decide(p.payRef, "Verified")}>
+        <button type="button" className="wasla-primary" disabled={Boolean(busy)} onClick={() => decide(p.payRef, "Verified")}>
           Verify
         </button>
         <button type="button" className="ad-secondary" disabled={Boolean(busy)} onClick={() => decide(p.payRef, "Rejected")}>
@@ -347,7 +347,7 @@ export function Messages({ data, apply, open }) {
           <p>Your conversations with WASLA procurement and finance. Add a short subject to each message.</p>
         </div>
         {data.recipients.length > 0 && (
-          <button type="button" className="ad-primary" onClick={() => open("newMessageForm")}>
+          <button type="button" className="wasla-primary" onClick={() => open("newMessageForm")}>
             <Plus size={18} aria-hidden="true" /> New message
           </button>
         )}
@@ -360,7 +360,7 @@ export function Messages({ data, apply, open }) {
           onSelect={setSelectedId}
           emptyText="No direct messages yet."
         />
-        <section className="ad-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
+        <section className="wasla-panel ws-chat-panel" aria-label={thread ? `${thread.contact} · ${thread.title}` : "Conversation"}>
           {thread ? (
             <Conversation thread={thread} key={thread.id} apply={apply} />
           ) : (
@@ -384,7 +384,7 @@ export function Complaints({ data, open }) {
           <h1>Complaints</h1>
           <p>Send a complaint to the Super Admin and follow it until it’s resolved.</p>
         </div>
-        <button type="button" className="ad-primary" onClick={() => open("complaintForm")}>
+        <button type="button" className="wasla-primary" onClick={() => open("complaintForm")}>
           <Plus size={18} aria-hidden="true" /> Send a complaint
         </button>
       </header>

@@ -309,7 +309,7 @@ export default function Conversation({ thread, apply, extra, feedbackCopy = "Mes
               }
             }}
           />
-          <button className="ad-primary ws-compose-send" type="submit" disabled={sending}>
+          <button className="wasla-primary ws-compose-send" type="submit" disabled={sending}>
             <SendHorizontal size={16} aria-hidden="true" />
             <span>{sending ? "Sending…" : "Send"}</span>
           </button>

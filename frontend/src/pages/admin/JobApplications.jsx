@@ -78,7 +78,7 @@ export default function JobApplications() {
           value={salaries[applicant.userId] ?? ""}
           onChange={(event) => setSalaries((current) => ({ ...current, [applicant.userId]: event.target.value }))}
         />
-        <button type="button" className="ad-primary" disabled={disabled} onClick={() => activate(applicant)}>Activate</button>
+        <button type="button" className="wasla-primary" disabled={disabled} onClick={() => activate(applicant)}>Activate</button>
         <button type="button" className="ad-secondary" disabled={disabled} onClick={() => setConfirming(applicant.userId)}>Reject</button>
       </span>
     );
@@ -86,7 +86,7 @@ export default function JobApplications() {
 
   return (
     <Panel title="Job applications">
-      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "ad-note" : "ad-alert"}>{message.text}</p>}
+      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "wasla-note" : "ad-alert"}>{message.text}</p>}
       {loading ? <SkeletonRows label="Loading applications" />
         : error ? <div className="ad-empty"><p role="alert">{error.message}</p><button type="button" className="ad-secondary" onClick={reload}>Retry</button></div>
         : <DataTable headers={["Applicant", "Position", "Email", "Phone", "Skills / experience", "Applied", "Decision"]}

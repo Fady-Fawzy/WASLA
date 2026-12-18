@@ -65,7 +65,7 @@ function PaymentSummary({ data }) {
   );
 }
 const Button = ({ onClick, children, secondary = false }) => (
-  <button type="button" className={secondary ? "ad-secondary" : "ad-primary"} onClick={onClick}>{children}</button>
+  <button type="button" className={secondary ? "ad-secondary" : "wasla-primary"} onClick={onClick}>{children}</button>
 );
 
 function ProjectCard({ project, open }) {
@@ -382,7 +382,7 @@ export function Records({ section, title, data, open }) {
             />
           </label>
           {section === "projects" ? (
-            <div className="ad-tabs cl-tabs" role="group" aria-label="Project groups">
+            <div className="wasla-tabs cl-tabs" role="group" aria-label="Project groups">
               {["Current", "Previous"].map((name) => (
                 <TabButton
                   key={name}
@@ -469,7 +469,7 @@ export function Messages({ data, open, apply }) {
           emptyText="You have no direct messages yet."
         />
         {thread && (
-          <section className="ad-panel ws-chat-panel" aria-label={thread.title}>
+          <section className="wasla-panel ws-chat-panel" aria-label={thread.title}>
             <Conversation thread={thread} key={thread.id} apply={apply} />
           </section>
         )}

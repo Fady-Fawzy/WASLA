@@ -7,7 +7,7 @@
   overflow-wrap: anywhere;
 }
 
-:is(.ad-app, .ws-app) .ad-dialog-head > .ad-icon {
+:is(.ad-app, .ws-app) .ad-dialog-head > .wasla-icon {
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
@@ -16,7 +16,7 @@
   background: var(--surface);
 }
 
-:is(.ad-app, .ws-app) .ad-dialog-head > .ad-icon:hover {
+:is(.ad-app, .ws-app) .ad-dialog-head > .wasla-icon:hover {
   background: var(--sand);
 }
 
@@ -33,7 +33,7 @@
 }
 
 /* Keep every project view discoverable inside narrow detail drawers. */
-:is(.ad-app, .ws-app) .ad-detail-body > .ad-tabs {
+:is(.ad-app, .ws-app) .ad-detail-body > .wasla-tabs {
   flex-wrap: wrap;
   gap: 4px 8px;
   overflow: visible;
@@ -143,18 +143,18 @@
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon {
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .wasla-icon {
   background: rgb(255 255 255 / 8%);
   border-color: rgb(255 255 255 / 18%);
   color: var(--nav-text);
   border-radius: var(--radius-sm);
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon:hover {
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .wasla-icon:hover {
   background: rgb(255 255 255 / 16%);
   border-color: var(--copper);
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .ad-icon:focus-visible {
+:is(.ad-app, .ws-app) dialog.ad-drawer:has(> .ad-detail-body) > .ad-dialog-head > .wasla-icon:focus-visible {
   outline-color: var(--nav-focus);
 }
 
@@ -241,7 +241,7 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs {
   width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -250,7 +250,7 @@
   gap: 4px;
   box-shadow: var(--shadow-panel);
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs button {
   flex: 1 1 auto;
   min-height: 36px;
   padding: 7px 12px;
@@ -260,11 +260,11 @@
   color: var(--muted);
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button:hover:not([aria-pressed="true"]) {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs button:hover:not([aria-pressed="true"]) {
   background: var(--surface-subtle);
   color: var(--ink);
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-tabs button[aria-pressed="true"] {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-tabs button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
@@ -315,7 +315,7 @@
   font-weight: 600;
   color: var(--muted);
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-link {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -332,7 +332,7 @@
   text-decoration: none;
   transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .ad-link:hover {
+:is(.ad-app, .ws-app) dialog.ad-drawer .ad-detail-body > .wasla-link:hover {
   border-color: var(--accent);
   background: var(--surface-subtle);
   box-shadow: var(--shadow-card-hover);

@@ -119,7 +119,7 @@ function Sidebar({ profile, current, done }) {
             >
               <button
                 type="button"
-                className="ad-group"
+                className="wasla-group"
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? sectionId : undefined}
                 onClick={() => setExpanded(isOpen ? null : group)}
@@ -316,7 +316,7 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
                 : "You’re all caught up on operational reviews."}
             </p>
             <Link
-              className="ad-primary ad-mobile-hero-cta"
+              className="wasla-primary ad-mobile-hero-cta"
               to={urgentCount ? "/admin?priority=high#decisions" : "/admin#decisions"}
               onClick={() => jump?.("decisions")}
             >
@@ -349,7 +349,7 @@ function MobileOverview({ db, profile, records, open, showBrief, jump }) {
       <ReviewQueue records={records} open={open} compact />
 
       {showBrief && can(profile, "Operations") && !visit && (
-        <section className="ad-panel ad-next-visit">
+        <section className="wasla-panel ad-next-visit">
           <header className="ad-panel-head">
             <h2><CalendarDays size={18} aria-hidden="true" /> Next site inspection</h2>
           </header>
@@ -510,7 +510,7 @@ function AdminWorkspace({ auth, live }) {
       <a className="ad-skip" href="#admin-content">
         Skip to main content
       </a>
-      <aside className="ad-sidebar">
+      <aside className="wasla-sidebar">
         <Sidebar key={profileKey} current={current} profile={profile} />
       </aside>
       {mobile && (
@@ -581,7 +581,7 @@ function AdminWorkspace({ auth, live }) {
               </button>
             )}
         </DashboardHeader>
-        <main id="admin-content" tabIndex={-1} className="ad-main">
+        <main id="admin-content" tabIndex={-1} className="wasla-main">
           {live?.reloadError && <ReloadErrorBanner message={live.reloadError.message} retry={live.reload} busy={live.reloading} />}
           {!overview && !accountSection && (
             <div className="ad-page-line">
@@ -603,7 +603,7 @@ function AdminWorkspace({ auth, live }) {
                 <h1>Operations overview</h1>
               )}
               <OverviewNavigation profile={profile} />
-              <div className="ad-stack">
+              <div className="wasla-stack">
                 <div className={"ad-daily-grid" + (can(profile, "Projects") ? " with-schedule" : "")}>
                   <ReviewQueue key={profileKey} records={records} open={open} />
                   {can(profile, "Projects") && <SiteSchedule db={db} open={open} />}
@@ -620,11 +620,11 @@ function AdminWorkspace({ auth, live }) {
           ) : legacyNotice ? (
             <>
               <h1>{legacyNotice.title}</h1>
-              <div className="ad-stack">
+              <div className="wasla-stack">
                 <Panel title="Section unavailable">
                   <div className="ad-detail-body">
                     <p className="ad-empty">{legacyNotice.message}</p>
-                    <Link className="ad-primary ws-nested-action" to={legacyNotice.targetPath}>{legacyNotice.targetLabel}</Link>
+                    <Link className="wasla-primary ws-nested-action" to={legacyNotice.targetPath}>{legacyNotice.targetLabel}</Link>
                   </div>
                 </Panel>
               </div>
@@ -634,7 +634,7 @@ function AdminWorkspace({ auth, live }) {
           ) : (
             <>
               <h1>{current}</h1>
-              <div className="ad-stack">
+              <div className="wasla-stack">
                 {permitted ? (
                   <Module
                     key={current + profileKey}
@@ -656,14 +656,14 @@ function AdminWorkspace({ auth, live }) {
                       <p className="ad-empty">
                         This section is unavailable for your current administrator permissions.
                       </p>
-                      <Link className="ad-primary ws-nested-action" to="/admin">Return to overview</Link>
+                      <Link className="wasla-primary ws-nested-action" to="/admin">Return to overview</Link>
                     </div>
                   </Panel>
                 )}
               </div>
             </>
           )}
-          <footer className="ad-footer">
+          <footer className="wasla-footer">
             WASLA Administration <span>© {new Date().getFullYear()} WASLA</span>
           </footer>
         </main>

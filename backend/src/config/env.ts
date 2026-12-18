@@ -35,6 +35,7 @@ function isValidPostgresUrl(url: string): boolean {
 const envSchema = z.object({
   NODE_ENV: z.enum(NODE_ENVS).default("development"),
   WASLA_CATALOG_DIR: z.string().trim().min(1).optional(),
+  WASLA_CATALOG_STORE: z.enum(["files", "postgres"]).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(5080),
   LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
   ALLOWED_ORIGINS: z

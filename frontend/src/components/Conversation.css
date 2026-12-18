@@ -428,7 +428,7 @@ html[data-theme="dark"] .ws-chat-stage {
   background: var(--danger-bg);
   color: var(--danger-text);
 }
-.ad-panel > :is(.cl-error, .cl-feedback) {
+.wasla-panel > :is(.cl-error, .cl-feedback) {
   margin: 0 16px 14px;
 }
 .cl-muted {
@@ -485,7 +485,7 @@ html[data-theme="dark"] .ws-chat-stage {
   .ws-compose-send {
     min-height: 44px;
   }
-  .ad-panel > :is(.cl-error, .cl-feedback) {
+  .wasla-panel > :is(.cl-error, .cl-feedback) {
     margin: 0 14px 14px;
   }
 }

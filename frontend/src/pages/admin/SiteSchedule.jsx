@@ -23,7 +23,7 @@ export default function SiteSchedule({ db, open }) {
   };
   const [period, setPeriod] = useState(periods.Overdue.length ? "Overdue" : "Next 7 days");
   return (
-    <section className="ad-panel ad-schedule" aria-labelledby="site-schedule-title">
+    <section className="wasla-panel ad-schedule" aria-labelledby="site-schedule-title">
       <header className="ad-panel-head">
         <h2 id="site-schedule-title">
           <CalendarDays size={19} aria-hidden="true" />

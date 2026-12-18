@@ -144,7 +144,7 @@ export default function OperationsBriefing({ db, profile, records, jump, open })
           ? pendingReviews.length + (pendingReviews.length === 1 ? " item is" : " items are") + " waiting for your decision."
           : "You’re up to date on reviews."}</p>
         <Link
-          className="ad-primary"
+          className="wasla-primary"
           to={urgent ? "/admin?priority=high#decisions" : "/admin#decisions"}
           onClick={() => jump("decisions")}
         >
