@@ -14,6 +14,7 @@ import { formatDate, formatDateTime, formatDueDate, toIsoDatePart } from "../../
 import { money } from "../admin/operations";
 import { day } from "../admin/demoData";
 import { clientPolicy } from "./clientState";
+import { deriveDisplayRef } from "../../services/api/mappers";
 
 const recordSections = {
   requests: { intro: "Submit work requests and follow each one until WASLA sends you a quotation.", key: "requests", action: "Submit new request", form: "requestForm" },
@@ -246,7 +247,7 @@ function RecordRows({ section, open, rows, data, empty }) {
     };
   }, [data.projects, data.requests, data.quotations]);
   const projectLabel = (id) => lookups.projectNames.get(id) ?? `Project #${id}`;
-  const requestLabel = (id) => lookups.requestRefs.get(id) ?? `WR-${id}`;
+  const requestLabel = (id) => lookups.requestRefs.get(id) ?? deriveDisplayRef("WR", id);
 
   const columns = {
     requests: [

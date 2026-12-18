@@ -2,6 +2,7 @@
 import { day } from "../admin/demoData.js";
 import { toIsoDatePart } from "../../utils/dateFormat.js";
 import {
+  deriveDisplayRef,
   groupMessagesIntoThreads,
   mapCompanyMaterialRequestDto,
   mapComplaintDto,
@@ -111,7 +112,7 @@ export function supplierView(state, supplierId, today = day()) {
       const cmr = cmrById[mapped.companyMaterialRequestId];
       return {
         ...mapped,
-        companyRequestRef: cmr?.displayRef ?? `CMR-${mapped.companyMaterialRequestId}`,
+        companyRequestRef: cmr?.displayRef ?? deriveDisplayRef("CMR", mapped.companyMaterialRequestId),
         warehouseName: cmr?.warehouseName ?? "—",
         items: mapped.items.map((line) => ({
           ...line,
@@ -132,8 +133,8 @@ export function supplierView(state, supplierId, today = day()) {
       return {
         ...mapped,
         id: mapped.payRef,
-        offerRef: offerById[mapped.supplierOfferId]?.displayRef ?? `SO-${mapped.supplierOfferId}`,
-        projectRef: mapped.projectId != null ? `PR-${mapped.projectId}` : null,
+        offerRef: offerById[mapped.supplierOfferId]?.displayRef ?? deriveDisplayRef("SO", mapped.supplierOfferId),
+        projectRef: mapped.projectId != null ? deriveDisplayRef("PR", mapped.projectId) : null,
         recorderName: directory.get(mapped.adminId)?.name ?? "WASLA Administration",
       };
     });

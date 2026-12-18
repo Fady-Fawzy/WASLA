@@ -11,8 +11,8 @@ import {
   complaint,
   material,
   message,
+  offerContainsMaterial,
   payment,
-  paymentProject,
   project,
   siteInspection,
   supplierOffer,
@@ -145,6 +145,19 @@ async function main(): Promise<void> {
       { Warehouse_id: central!.id, Material_code: "CM-042", Available_Quantity: "120.000" },
     ]);
 
+    // An earlier steel request that was awarded and delivered: supplier payments may only be
+    // recorded against an awarded offer (ADM-014), and every offer carries at least one line.
+    const [awardedCmr] = await tx
+      .insert(companyMaterialRequest)
+      .values({ CMRissue_date: isoDay(-30), CMRclosing_date: isoDay(-20), CMR_status: "Awarded", Admin_id: admin.id, Warehouse_id: central!.id })
+      .returning({ id: companyMaterialRequest.CMR_ID });
+    await tx.insert(companyRequestContainsMaterial).values({ Company_material_request_id: awardedCmr!.id, Material_code: "ST-016", Target_unit_price: "41000.00" });
+    const [awardedOffer] = await tx
+      .insert(supplierOffer)
+      .values({ SOsubmission_date: at(-25), SOstatus: "Delivered", SOvalidity_days: 7, Supplier_id: id("atlas"), Company_material_request_id: awardedCmr!.id })
+      .returning({ id: supplierOffer.SO_ID });
+    await tx.insert(offerContainsMaterial).values({ Supplier_offer_id: awardedOffer!.id, Material_code: "ST-016", Qty: "28.000", Unit_Price: "40500.00" });
+
     const [cmr] = await tx
       .insert(companyMaterialRequest)
       .values({ CMRissue_date: isoDay(-3), CMRclosing_date: isoDay(10), CMR_status: "Open", Admin_id: admin.id, Warehouse_id: central!.id })
@@ -155,13 +168,14 @@ async function main(): Promise<void> {
       .insert(supplierOffer)
       .values({ SOsubmission_date: at(-2), SOstatus: "Submitted", SOvalidity_days: 7, Supplier_id: id("atlas"), Company_material_request_id: cmr!.id })
       .returning({ id: supplierOffer.SO_ID });
+    await tx.insert(offerContainsMaterial).values({ Supplier_offer_id: offer!.id, Material_code: "ST-016", Qty: "20.000", Unit_Price: "41200.00" });
 
     // Supplier payments: Admin_id is the administrator who recorded them; the supplier verifies them.
+    // They belong to the awarded offer and, like ADM-014, are never linked to a project.
     await tx.insert(payment).values([
-      { PAY_ref: "PAY-SUP-084", PAYamount: "822000.00", PAYdate: at(-1), PAYstatus: "Pending", PAYvalidation_link: "https://files.wasla.example/receipts/PAY-SUP-084.pdf", Supplier_offer_id: offer!.id, Admin_id: admin.id, Verification_date: null },
-      { PAY_ref: "PAY-SUP-073", PAYamount: "310000.00", PAYdate: at(-15), PAYstatus: "Verified", PAYvalidation_link: null, Supplier_offer_id: offer!.id, Admin_id: admin.id, Verification_date: at(-14) },
+      { PAY_ref: "PAY-SUP-084", PAYamount: "822000.00", PAYdate: at(-1), PAYstatus: "Pending", PAYvalidation_link: "https://files.wasla.example/receipts/PAY-SUP-084.pdf", Supplier_offer_id: awardedOffer!.id, Admin_id: admin.id, Verification_date: null },
+      { PAY_ref: "PAY-SUP-073", PAYamount: "310000.00", PAYdate: at(-15), PAYstatus: "Verified", PAYvalidation_link: null, Supplier_offer_id: awardedOffer!.id, Admin_id: admin.id, Verification_date: at(-14) },
     ]);
-    await tx.insert(paymentProject).values({ PAY_ref: "PAY-SUP-084", Project_ID: pEast!.id });
 
     await tx.insert(complaint).values([
       { COMsubject: "Loading dock access delay", COMbody: "Deliveries waited 45 minutes at the Zone B4 gate.", COMsent_date: at(-2), COMstatus: "Open", Comp_User_ID: id("delta") },

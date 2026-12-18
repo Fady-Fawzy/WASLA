@@ -1,7 +1,7 @@
 // This file enforces schema-aligned 0..1 Worker task scope and direct supervisor messaging.
 import { day } from "../admin/demoData.js";
 import { toIsoDatePart } from "../../utils/dateFormat.js";
-import { groupMessagesIntoThreads, mapComplaintDto, mapProjectTaskDto } from "../../services/api/mappers.js";
+import { deriveDisplayRef, groupMessagesIntoThreads, mapComplaintDto, mapProjectTaskDto } from "../../services/api/mappers.js";
 import { requirePositiveId, validateComplaintInput, validateMessageInput } from "../../services/schema/waslaSchema.js";
 import { staffDirectory, workerAccounts } from "./demoData.js";
 
@@ -62,8 +62,8 @@ export function workerView(state, workerId, today = day()) {
         assignmentDate: worker.assignmentDate,
         supervisorName: supervisor?.name ?? "—",
         mainEngineerName: mainEngineer?.name ?? "—",
-        projectName: project?.name ?? `PR-${rawTask.projectId}`,
-        projectRef: project?.displayRef ?? `PR-${rawTask.projectId}`,
+        projectName: project?.name ?? deriveDisplayRef("PR", rawTask.projectId),
+        projectRef: project?.displayRef ?? deriveDisplayRef("PR", rawTask.projectId),
         projectLocation: project?.location ?? "—",
         projectStatus: project?.status ?? "—",
       }
@@ -72,7 +72,7 @@ export function workerView(state, workerId, today = day()) {
   const projectContext = project
     ? {
         id: project.id,
-        displayRef: project.displayRef ?? `PR-${project.id}`,
+        displayRef: project.displayRef ?? deriveDisplayRef("PR", project.id),
         name: project.name,
         location: project.location,
         status: project.status,

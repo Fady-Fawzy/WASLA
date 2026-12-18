@@ -16,6 +16,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_SUPPLIER_SWITCHER } from "../../services/demoConfig";
 import { PendingBackendError } from "../../services/api/apiClient";
+import { deriveDisplayRef } from "../../services/api/mappers";
 import {
   complaintService,
   fetchAllPages,
@@ -151,7 +152,7 @@ function SupplierApiShell({ auth }) {
       requests,
       offerPage.items.map((o) => ({
         ...o,
-        companyRequestRef: cmrById[o.companyMaterialRequestId]?.displayRef ?? `CMR-${o.companyMaterialRequestId}`,
+        companyRequestRef: cmrById[o.companyMaterialRequestId]?.displayRef ?? deriveDisplayRef("CMR", o.companyMaterialRequestId),
         warehouseName: cmrById[o.companyMaterialRequestId]?.warehouseName ?? "—",
         items: o.items.map(withMaterial),
       })),
@@ -171,8 +172,8 @@ function SupplierApiShell({ auth }) {
       payments: payPage.items.map((p) => ({
         ...p,
         id: p.payRef,
-        offerRef: offerById[p.supplierOfferId]?.displayRef ?? `SO-${p.supplierOfferId}`,
-        projectRef: p.projectId != null ? `PR-${p.projectId}` : null,
+        offerRef: offerById[p.supplierOfferId]?.displayRef ?? deriveDisplayRef("SO", p.supplierOfferId),
+        projectRef: p.projectId != null ? deriveDisplayRef("PR", p.projectId) : null,
         // The recording administrator; the supplier is the one who verifies.
         recorderName: p.adminName ?? "WASLA Administration",
       })),

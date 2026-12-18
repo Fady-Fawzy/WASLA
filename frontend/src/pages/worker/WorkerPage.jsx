@@ -16,6 +16,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { dateText } from "../admin/operations";
 import { ENABLE_DEMO_WORKER_SWITCHER } from "../../services/demoConfig";
 import { PendingBackendError } from "../../services/api/apiClient";
+import { deriveDisplayRef } from "../../services/api/mappers";
 import { complaintService, fetchAllPages, messageService, taskService } from "../../services/domains/index";
 import { createDemoWorkspace, executeDemoCommand, viewWorkerWorkspace } from "../../services/demoWorkspace";
 import { workerAccounts } from "./demoData";
@@ -111,8 +112,8 @@ function WorkerApiShell({ auth }) {
           assignmentDate: assignment.worker?.worker?.assignmentDate ?? null,
           supervisorName: assignment.supervisor?.name ?? "—",
           mainEngineerName: assignment.mainEngineer?.name ?? "—",
-          projectName: assignment.project?.name ?? `PR-${assignment.assignedTask.projectId}`,
-          projectRef: assignment.project?.displayRef ?? `PR-${assignment.assignedTask.projectId}`,
+          projectName: assignment.project?.name ?? deriveDisplayRef("PR", assignment.assignedTask.projectId),
+          projectRef: assignment.project?.displayRef ?? deriveDisplayRef("PR", assignment.assignedTask.projectId),
           projectLocation: assignment.project?.location ?? "—",
           projectStatus: assignment.project?.status ?? "—",
         }

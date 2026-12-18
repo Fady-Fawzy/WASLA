@@ -4,6 +4,7 @@ import { Badge, DataTable, DetailText, Dialog, dismissDialog, DrawerSummary, Fac
 import { FIELD_LIMITS } from "../../services/schema/waslaSchema";
 import { formatDate, formatDateTime, formatDueDate, localIsoDate, toIsoDatePart } from "../../utils/dateFormat";
 import { money } from "../admin/operations";
+import { deriveDisplayRef } from "../../services/api/mappers";
 import { Conversation } from "./ClientSections";
 import QuotationNextStep from "../../components/QuotationNextStep";
 import { bookableRequests, clientPolicy } from "./clientState";
@@ -491,7 +492,7 @@ function DetailContent({ kind, record, data, account, open, confirm, apply }) {
         <Facts
           values={{
             Reference: record.displayRef,
-            "Work request": `${nameOf(data.requests, record.workRequestId)} · WR-${record.workRequestId}`,
+            "Work request": `${nameOf(data.requests, record.workRequestId)} · ${deriveDisplayRef("WR", record.workRequestId)}`,
             "Issued on": dateOf(record.issueDate),
             "Valid until": dateOf(record.validUntilDate),
             "Proposed total": money(record.proposedTotalAmount),
@@ -564,7 +565,7 @@ export default function ClientDetails({ overlay, data, account, apply, open, clo
       <>
         <Dialog title="Compare quotations" close={close} drawer>
           <div className="ad-detail-body">
-            <p>Quotations for {nameOf(data.requests, id)} · WR-{id}</p>
+            <p>Quotations for {nameOf(data.requests, id)} · {deriveDisplayRef("WR", id)}</p>
             {feedback && <p className="cl-feedback" role="status">{feedback}</p>}
             {error && <p className="cl-error" role="alert">{error}</p>}
             {choices.length ? (
