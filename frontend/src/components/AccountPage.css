@@ -29,6 +29,13 @@
 .acct-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .acct-field { display: grid; align-content: start; gap: 6px; font-size: 13px; font-weight: 600; }
 .acct-field-address, .acct-field-skills { grid-column: 1 / -1; }
+.acct-page .acct-password-hint { margin: 8px 0 18px; color: var(--muted); font-size: 13px; }
+.acct-password-fields { display: grid; gap: 14px; max-width: 460px; }
+.acct-pw-shell { position: relative; display: flex; align-items: center; }
+.acct-page .acct-field .acct-pw-shell input { padding-inline-end: 44px; }
+.acct-pw-eye { position: absolute; inset-inline-end: 4px; display: inline-grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.acct-pw-eye:hover { color: var(--ink); }
+.acct-pw-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .acct-page .acct-field :is(input,textarea) { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 10px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-sm); font: inherit; font-weight: 400; transition: border-color var(--dur-fast) ease; }
 .acct-page .acct-field :is(input,textarea):hover:not(:disabled):not(:focus) { border-color: var(--ink); }
 .acct-field textarea { min-height: 80px; resize: vertical; }

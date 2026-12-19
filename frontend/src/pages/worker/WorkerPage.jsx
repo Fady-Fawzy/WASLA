@@ -220,8 +220,9 @@ function WorkerShellView({ reloadError, reloading, reload, account: sourceAccoun
   const { account, showHomeActivity } = model;
 
   const normalized = pathname.replace(/\/$/, "");
+  const isResetPassword = normalized === "/worker/reset-password";
   const destination = destinations.find(([, , suffix]) => "/worker" + suffix === normalized);
-  const [section, title] = destination ?? ["unknown", "Page not found"];
+  const [section, title] = isResetPassword ? ["reset-password", "Reset password"] : (destination ?? ["unknown", "Page not found"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Worker Portal";
@@ -275,7 +276,7 @@ function WorkerShellView({ reloadError, reloading, reload, account: sourceAccoun
               section === "tasks" ? <Tasks {...props} /> :
               section === "updates" ? <Updates {...props} /> :
               section === "messages" ? <Messages {...props} /> :
-              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
+              ["profile", "settings", "reset-password"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               <NestedNotFoundPanel homeTo="/worker" homeLabel="Return to Worker overview" />}
           </div>
           <footer className="ws-portal-footer">

@@ -7,7 +7,7 @@ import { createDatabase, type Database } from "../../src/config/database.js";
 import { parseEnv } from "../../src/config/env.js";
 import { hashPassword } from "../../src/modules/auth/password.js";
 import { SignInLimiter } from "../../src/modules/auth/rate-limit.js";
-import { createAccount } from "../../src/modules/users/account-repository.js";
+import { createAccount, updateOwnPassword } from "../../src/modules/users/account-repository.js";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const ORIGIN = "http://localhost:5173";
@@ -206,6 +206,57 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
       .send("email=admin@wasla.test&password=" + PASSWORD);
     expect(form.status).toBe(403);
     expect(form.body.code).toBe("CONTENT_TYPE_FORBIDDEN");
+  });
+
+  // Every sign-in and password check here is a real scrypt hash, so this needs more than the default 5 s.
+  it("changes the signed-in user's password, keeps this session and revokes the others", async () => {
+    const NEXT = "NextPassword5678";
+    expect((await request(app).patch("/api/v1/auth/me/password").set("Origin", ORIGIN).send({ currentPassword: PASSWORD, newPassword: NEXT })).status).toBe(401);
+
+    await seedAdmin();
+    await seedAdmin("other@wasla.test");
+    const agent = await signedIn("admin@wasla.test");
+    const otherDevice = await signedIn("admin@wasla.test");
+    const otherUser = await signedIn("other@wasla.test");
+    const change = (body: object) => agent.patch("/api/v1/auth/me/password").set("Origin", ORIGIN).send(body);
+
+    // A wrong current password is a 422, not a 401, so the browser stays signed in.
+    const wrong = await change({ currentPassword: "WrongPassword1", newPassword: NEXT });
+    expect(wrong.status).toBe(422);
+    expect(wrong.body).toMatchObject({ code: "INVALID_CURRENT_PASSWORD", errors: { currentPassword: ["Current password is incorrect."] } });
+    expect((await change({ currentPassword: PASSWORD, newPassword: "short" })).status).toBe(422);
+    expect((await change({ currentPassword: PASSWORD, newPassword: PASSWORD })).status).toBe(422);
+    expect((await change({ currentPassword: PASSWORD, newPassword: NEXT, userId: 2 })).status).toBe(422);
+    expect((await otherDevice.get("/api/v1/auth/me")).status).toBe(200);
+
+    const changed = await change({ currentPassword: PASSWORD, newPassword: NEXT });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toEqual({ updated: true });
+    expect((await agent.get("/api/v1/auth/me")).status).toBe(200);
+    expect((await otherDevice.get("/api/v1/auth/me")).status).toBe(401);
+    expect((await otherUser.get("/api/v1/auth/me")).status).toBe(200);
+
+    const signIn = (password: string) => request(app).post("/api/v1/auth/sign-in").set("Origin", ORIGIN).send({ email: "admin@wasla.test", password });
+    expect((await signIn(PASSWORD)).status).toBe(401);
+    expect((await signIn(NEXT)).status).toBe(200);
+  }, 20_000);
+
+  it("limits guesses at the current password without blocking sign-in", async () => {
+    await seedAdmin();
+    const agent = await signedIn("admin@wasla.test");
+    const change = (currentPassword: string) =>
+      agent.patch("/api/v1/auth/me/password").set("Origin", ORIGIN).send({ currentPassword, newPassword: "NextPassword5678" });
+    for (let i = 0; i < 3; i++) expect((await change("WrongPassword1")).status).toBe(422);
+    const limited = await change(PASSWORD);
+    expect(limited.status).toBe(429);
+    expect(limited.body.code).toBe("TOO_MANY_ATTEMPTS");
+    await signedIn("admin@wasla.test");
+  });
+
+  it("does not overwrite a password that changed after the current one was verified", async () => {
+    const userId = await seedAdmin();
+    await expect(updateOwnPassword(db, userId, "stale-hash", "next-hash")).rejects.toMatchObject({ status: 409, code: "PASSWORD_CHANGED" });
+    await signedIn("admin@wasla.test");
   });
 
   it("rejects a session whose password has changed", async () => {

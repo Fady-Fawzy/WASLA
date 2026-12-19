@@ -247,3 +247,42 @@ test("Forgot password and reset password validate inputs, call Backend contracts
     PendingBackendError,
   );
 });
+
+test("In-settings changeOwnPassword validates inputs and calls PATCH /api/v1/auth/me/password", async () => {
+  await assert.rejects(
+    () => authService.changeOwnPassword({ currentPassword: "", newPassword: "NewPassword123" }, { mode: "dev-preview", environment: DEV_ENV }),
+    /current password/i,
+  );
+  await assert.rejects(
+    () => authService.changeOwnPassword({ currentPassword: "SamePassword1", newPassword: "SamePassword1" }, { mode: "dev-preview", environment: DEV_ENV }),
+    /different/i,
+  );
+  const previewChange = await authService.changeOwnPassword(
+    { currentPassword: "OldPassword1", newPassword: "NewPassword2" },
+    { mode: "dev-preview", environment: DEV_ENV },
+  );
+  assert.equal(previewChange.updated, true);
+
+  const calls = [];
+  const okClient = createApiClient({
+    baseUrl: "http://localhost:5080",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        json: async () => ({ updated: true }),
+      };
+    },
+  });
+
+  const apiChange = await authService.changeOwnPassword(
+    { currentPassword: "OldPassword1", newPassword: "NewPassword2" },
+    { mode: "api", environment: PROD_ENV, client: okClient },
+  );
+  assert.equal(apiChange.updated, true);
+  assert.deepEqual(calls, [
+    { url: "http://localhost:5080/api/v1/auth/me/password", method: "PATCH", body: { currentPassword: "OldPassword1", newPassword: "NewPassword2" } },
+  ]);
+});

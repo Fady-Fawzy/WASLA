@@ -268,8 +268,9 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
   const { account, showHomeActivity } = model;
 
   const normalizedPath = pathname.replace(/\/$/, "");
+  const isResetPassword = normalizedPath === "/client/reset-password";
   const destination = destinations.find(([, , suffix]) => "/client" + suffix === normalizedPath);
-  const [section, title] = destination ?? ["unknown", "Page not found"];
+  const [section, title] = isResetPassword ? ["reset-password", "Reset password"] : (destination ?? ["unknown", "Page not found"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Client Portal";
@@ -330,7 +331,7 @@ function ClientShellView({ account: sourceAccount, data, apply, isDevPreview, cl
           <div key={String(account.userId) + section} className="cl-content">
             {section === "overview" ? <Overview {...props} /> :
               section === "messages" ? <Messages {...props} /> :
-              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
+              ["profile", "settings", "reset-password"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               section === "unknown" ? <NestedNotFoundPanel homeTo="/client" homeLabel="Return to Client overview" /> :
               <Records section={section} title={title} {...props} />}
           </div>

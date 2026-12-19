@@ -412,11 +412,13 @@ function AdminWorkspace({ auth, live }) {
     : db.users.find((user) => user.role === "Administrator" && user.title === profile.role);
   const model = useAccountProfile("Administrator", source);
   const normalizedPath = pathname.replace(/\/$/, "");
-  const accountSection = normalizedPath.match(/^\/admin\/(profile|settings)$/)?.[1];
+  const accountSection = normalizedPath.match(/^\/admin\/(profile|settings|reset-password)$/)?.[1];
   const legacyNotice = legacyUnsupportedPaths[normalizedPath];
   const matchedPage = groups.flatMap((g) => g[2]).find((l) => adminPath(l) === normalizedPath);
   const isUnknownPage = !matchedPage && !legacyNotice && !accountSection;
-  const current = accountSection ? (accountSection === "profile" ? "My profile" : "Settings") : matchedPage ?? (legacyNotice ? legacyNotice.title : "Page not found");
+  const current = accountSection
+    ? (accountSection === "profile" ? "My profile" : accountSection === "reset-password" ? "Reset password" : "Settings")
+    : matchedPage ?? (legacyNotice ? legacyNotice.title : "Page not found");
   const overview = current === "Overview";
   const permitted =
     overview ||

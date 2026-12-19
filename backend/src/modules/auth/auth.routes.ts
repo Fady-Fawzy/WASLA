@@ -4,12 +4,12 @@ import type { AppEnv } from "../../config/env.js";
 import type { Database } from "../../config/database.js";
 import { assertCanUseWorkspace, readCookie, requireAuth } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validate.js";
-import { UnauthorizedError } from "../../shared/errors/app-error.js";
-import { createAccount, findAccountByEmail, toAccountDto, updateOwnProfile, type NewSubtype } from "../users/account-repository.js";
-import { registerClientBody, registerEngineerBody, registerSupplierBody, registerWorkerBody, signInBody, updateProfileBody } from "./auth.schemas.js";
+import { NotFoundError, UnauthorizedError, ValidationError } from "../../shared/errors/app-error.js";
+import { createAccount, findAccountByEmail, findAccountById, toAccountDto, updateOwnPassword, updateOwnProfile, type NewSubtype } from "../users/account-repository.js";
+import { changePasswordBody, registerClientBody, registerEngineerBody, registerSupplierBody, registerWorkerBody, signInBody, updateProfileBody } from "./auth.schemas.js";
 import { credentialFingerprint, hashPassword, verifyAgainstDummy, verifyPassword } from "./password.js";
 import { SignInLimiter } from "./rate-limit.js";
-import { createSession, deleteSession, digestToken, isWellFormedToken, SESSION_COOKIE } from "./session-store.js";
+import { createSession, deleteSession, digestToken, isWellFormedToken, rotateSessionCredential, SESSION_COOKIE } from "./session-store.js";
 
 export interface AuthRouterDeps {
   env: AppEnv;
@@ -27,6 +27,9 @@ function cookieOptions(env: AppEnv): CookieOptions {
     path: "/",
   };
 }
+
+/** Limiter scope for confirming the current password; separate from sign-in, so it never locks anyone out of signing in. */
+const CHANGE_PASSWORD_SCOPE = "change-password";
 
 const invalidCredentials = () => new UnauthorizedError("Email or password is incorrect.", "INVALID_CREDENTIALS");
 
@@ -126,6 +129,38 @@ export function createAuthRouter({ env, getDb, limiter = new SignInLimiter() }: 
     try {
       const auth = res.locals.auth!;
       res.status(200).json(await updateOwnProfile(getDb(), auth.userId, auth.role, req.body as z.output<typeof updateProfileBody>));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Own password: verifies the current password, stores the new hash, keeps this session alive, and revokes other sessions.
+  router.patch("/me/password", requireAuth(getDb), validateRequest({ body: changePasswordBody }), async (req, res, next) => {
+    try {
+      const auth = res.locals.auth!;
+      const { currentPassword, newPassword } = req.body as z.output<typeof changePasswordBody>;
+      const { email } = auth.account;
+      // Without a limit, a stolen or unattended session could be used to guess the password.
+      limiter.assertAllowed(CHANGE_PASSWORD_SCOPE, email);
+
+      const db = getDb();
+      const row = await findAccountById(db, auth.userId);
+      if (!row) throw new NotFoundError("No account exists with that ID.", "ACCOUNT_NOT_FOUND");
+      const matches = await verifyPassword(currentPassword, row.Upassword);
+      if (!matches) {
+        limiter.recordFailure(CHANGE_PASSWORD_SCOPE, email);
+        throw new ValidationError(
+          { currentPassword: ["Current password is incorrect."] },
+          "Current password is incorrect.",
+          "INVALID_CURRENT_PASSWORD",
+        );
+      }
+      limiter.reset(CHANGE_PASSWORD_SCOPE, email);
+      const nextHash = await hashPassword(newPassword);
+      await updateOwnPassword(db, auth.userId, row.Upassword, nextHash, (tx) =>
+        rotateSessionCredential(tx, auth.userId, auth.sessionId, credentialFingerprint(nextHash)),
+      );
+      res.status(200).json({ updated: true });
     } catch (error) {
       next(error);
     }

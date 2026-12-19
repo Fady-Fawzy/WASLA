@@ -34,6 +34,16 @@ export const signInBody = z.object({
   rememberMe: z.boolean().default(false),
 });
 
+export const changePasswordBody = z
+  .strictObject({
+    currentPassword: z.string().min(1, "Enter your current password.").max(1024),
+    newPassword: newPasswordField,
+  })
+  .refine((body) => body.currentPassword !== body.newPassword, {
+    message: "New password must be different from your current password.",
+    path: ["newPassword"],
+  });
+
 // .strict() rejects unknown keys such as `type: "Applicant"` or `clientType` (unsupported in the schema).
 export const registerClientBody = z
   .object({

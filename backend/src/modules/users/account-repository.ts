@@ -327,3 +327,28 @@ export async function updateOwnProfile(db: Database, userId: number, role: UserR
     return toAccountDto(updated);
   });
 }
+
+/**
+ * Replaces a signed-in user's password hash and runs any session rotation in the same transaction.
+ * `verifiedHash` is the hash the current password was checked against: if another request changed the
+ * password since then, nothing is written and the caller gets a 409.
+ */
+export async function updateOwnPassword(
+  db: Database,
+  userId: number,
+  verifiedHash: string,
+  passwordHash: string,
+  onUpdated?: (tx: DbTx) => Promise<void>,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(userAccount)
+      .set({ Upassword: passwordHash })
+      .where(and(eq(userAccount.User_ID, userId), eq(userAccount.Upassword, verifiedHash)))
+      .returning({ id: userAccount.User_ID });
+    if (updated.length === 0) {
+      throw new ConflictError("Your password was just changed from another session. Sign in again with the new password.", "PASSWORD_CHANGED");
+    }
+    if (onUpdated) await onUpdated(tx);
+  });
+}

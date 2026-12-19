@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, lt, ne } from "drizzle-orm";
 import type { Database, DbTx } from "../../config/database.js";
 import { session } from "../../db/index.js";
 
@@ -68,4 +68,15 @@ export async function deleteSession(db: Database | DbTx, sessionId: string): Pro
 /** Revokes every session of a user (deactivation, password change). */
 export async function deleteUserSessions(db: Database | DbTx, userId: number): Promise<void> {
   await db.delete(session).where(eq(session.User_ID, userId));
+}
+
+/** Keeps the current browser signed in with the new credential fingerprint and revokes all other sessions. */
+export async function rotateSessionCredential(
+  db: Database | DbTx,
+  userId: number,
+  currentSessionId: string,
+  credentialFp: string,
+): Promise<void> {
+  await db.update(session).set({ Credential_fp: credentialFp }).where(eq(session.Session_ID, currentSessionId));
+  await db.delete(session).where(and(eq(session.User_ID, userId), ne(session.Session_ID, currentSessionId)));
 }

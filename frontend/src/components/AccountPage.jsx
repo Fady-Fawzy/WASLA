@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, useBlocker, useLocation } from "react-router";
-import { ArrowRight, BadgeCheck, Camera, Check, KeyRound, Moon, RotateCcw, Settings2, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Camera, Check, Eye, EyeOff, KeyRound, Moon, RotateCcw, Settings2, UserRound } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { FIELD_LIMITS as limits } from "../services/schema/waslaSchema";
 import { dateText, money } from "../pages/admin/operations";
 import { AccountExitContext } from "../hooks/useAccountExit";
@@ -162,7 +163,7 @@ function ProfileEditor({ model }) {
   </>;
 }
 
-function AccountSettings({ model, search }) {
+function AccountSettings({ model, base, search }) {
   const [feedback, setFeedback] = useState("");
   const theme = useSyncExternalStore(subscribeTheme, getTheme, getTheme);
   function change(home, message) {
@@ -193,10 +194,143 @@ function AccountSettings({ model, search }) {
       <span className="acct-status" role="status">{feedback}</span>
     </section>
     <section><KeyRound size={22} aria-hidden="true" /><h2>Password &amp; security</h2>
-      <p>Request a recovery link to choose a new password.</p>
-      <Link className="ad-secondary" to={"/auth/forgot-password" + search} state={{ recoveryEmail: model.account.email }}>Reset password <ArrowRight size={15} aria-hidden="true" /></Link>
+      <p>Update your password directly by confirming your current password.</p>
+      <Link className="ad-secondary" to={base + "/reset-password" + search}>Reset password <ArrowRight size={15} aria-hidden="true" /></Link>
     </section>
   </div>;
+}
+
+function PasswordResetForm({ model, base, search }) {
+  const auth = useAuth();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [show, setShow] = useState({ current: false, next: false, confirm: false });
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+  }, []);
+
+  function toggle(key) {
+    setShow((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (!currentPassword) {
+      setFeedback({ error: true, text: "Enter your current password." });
+      return;
+    }
+    if (newPassword.length < limits.UpasswordMin || newPassword.length > limits.UpasswordMax) {
+      setFeedback({ error: true, text: `Password must be between ${limits.UpasswordMin} and ${limits.UpasswordMax} characters.` });
+      return;
+    }
+    if (!/\p{L}/u.test(newPassword) || !/\p{Nd}/u.test(newPassword)) {
+      setFeedback({ error: true, text: "Password must include at least one letter and one number." });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setFeedback({ error: true, text: "New password must be different from your current password." });
+      return;
+    }
+    if (confirmPassword !== newPassword) {
+      setFeedback({ error: true, text: "Passwords do not match." });
+      return;
+    }
+
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await auth.changeMyPassword({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setFeedback({
+        text: res?.isPreview || model.isPreview
+          ? "Password validated in preview mode (no database connected)."
+          : "Password updated successfully.",
+      });
+    } catch (error) {
+      setFeedback({ error: true, text: error?.message || "Could not update your password." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canSubmit = Boolean(currentPassword && newPassword && confirmPassword) && !busy;
+
+  return <form className="acct-sheet acct-password-form" onSubmit={submit} noValidate>
+    <fieldset disabled={busy}>
+      <legend>Reset password</legend>
+      <p className="acct-password-hint">Enter your current password, then choose a new password (10–128 characters with at least one letter and one number).</p>
+      <div className="acct-password-fields">
+        <div className="acct-field">
+          <label htmlFor="acct-currentPassword">Current password</label>
+          <span className="acct-pw-shell">
+            <input
+              id="acct-currentPassword"
+              name="currentPassword"
+              type={show.current ? "text" : "password"}
+              autoComplete="current-password"
+              maxLength={1024}
+              value={currentPassword}
+              onChange={(e) => { setCurrentPassword(e.target.value); setFeedback(null); }}
+              required
+            />
+            <button type="button" className="acct-pw-eye" aria-label={show.current ? "Hide current password" : "Show current password"} onClick={() => toggle("current")}>
+              {show.current ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </span>
+        </div>
+        <div className="acct-field">
+          <label htmlFor="acct-newPassword">New password</label>
+          <span className="acct-pw-shell">
+            <input
+              id="acct-newPassword"
+              name="newPassword"
+              type={show.next ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={limits.UpasswordMax}
+              value={newPassword}
+              onChange={(e) => { setNewPassword(e.target.value); setFeedback(null); }}
+              required
+            />
+            <button type="button" className="acct-pw-eye" aria-label={show.next ? "Hide new password" : "Show new password"} onClick={() => toggle("next")}>
+              {show.next ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </span>
+        </div>
+        <div className="acct-field">
+          <label htmlFor="acct-confirmPassword">Confirm new password</label>
+          <span className="acct-pw-shell">
+            <input
+              id="acct-confirmPassword"
+              name="confirmPassword"
+              type={show.confirm ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={limits.UpasswordMax}
+              value={confirmPassword}
+              onChange={(e) => { setConfirmPassword(e.target.value); setFeedback(null); }}
+              required
+            />
+            <button type="button" className="acct-pw-eye" aria-label={show.confirm ? "Hide confirm new password" : "Show confirm new password"} onClick={() => toggle("confirm")}>
+              {show.confirm ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </span>
+        </div>
+      </div>
+    </fieldset>
+    <div className="acct-footer" data-dirty={canSubmit}>
+      <span role={feedback?.error ? "alert" : "status"}>{feedback?.text || ""}</span>
+      <Link className="ad-secondary" to={base + "/settings" + search}><ArrowLeft size={15} aria-hidden="true" /> Back to settings</Link>
+      <button className="wasla-primary" type="submit" disabled={!canSubmit}><Check size={16} aria-hidden="true" />{busy ? "Updating…" : "Update password"}</button>
+    </div>
+  </form>;
 }
 
 export default function AccountPage({ section, model, data = {} }) {
@@ -214,7 +348,7 @@ export default function AccountPage({ section, model, data = {} }) {
     ["Main engineer projects", role === "Engineer" && (data.assignedProjects?.map(p => p.displayRef + " (" + p.status + ")").join(", ") || "None")],
   ].filter(([,v]) => v);
   return <div className="acct-page">
-    <h1>{section === "settings" ? "Settings" : "My profile"}</h1>
+    <h1>{section === "settings" ? "Settings" : section === "reset-password" ? "Reset password" : "My profile"}</h1>
     <nav className="acct-tabs" aria-label="Account pages">
       <NavLink to={base + "/profile" + search}><UserRound size={16} aria-hidden="true" /> Profile</NavLink>
       <NavLink to={base + "/settings" + search}><Settings2 size={16} aria-hidden="true" /> Settings</NavLink>
@@ -226,7 +360,13 @@ export default function AccountPage({ section, model, data = {} }) {
         </div>
         <dl>{facts.map(([label,v]) => <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
       </aside>
-      {section === "settings" ? <AccountSettings model={model} search={search} /> : <ProfileEditor model={model} />}
+      {section === "settings" ? (
+        <AccountSettings model={model} base={base} search={search} />
+      ) : section === "reset-password" ? (
+        <PasswordResetForm model={model} base={base} search={search} />
+      ) : (
+        <ProfileEditor model={model} />
+      )}
     </div>
   </div>;
 }

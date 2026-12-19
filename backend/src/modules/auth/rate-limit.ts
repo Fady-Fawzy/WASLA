@@ -1,7 +1,8 @@
 import { AppError } from "../../shared/errors/app-error.js";
 
 /**
- * Fixed-window limiter for failed sign-in attempts, keyed by client IP + email.
+ * Fixed-window limiter for failed password attempts: sign-in is keyed by client IP + email, and
+ * confirming the current password (change password) by account, whatever the IP.
  * In-process memory: resets on restart and is per server instance, which is fine for a single
  * backend process. A multi-instance deployment would need a shared store.
  */
@@ -17,7 +18,7 @@ export class SignInLimiter {
     return `${ip}|${email.trim().toLowerCase()}`;
   }
 
-  /** Throws 429 if this ip+email has used up its failed attempts. */
+  /** Throws 429 if this ip+email has used up its failed attempts. `ip` may also be a fixed scope name. */
   assertAllowed(ip: string, email: string): void {
     const key = this.key(ip, email);
     const entry = this.failures.get(key);
@@ -32,7 +33,7 @@ export class SignInLimiter {
       throw new AppError({
         status: 429,
         title: "Too Many Attempts",
-        detail: `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        detail: `Too many failed password attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
         code: "TOO_MANY_ATTEMPTS",
       });
     }

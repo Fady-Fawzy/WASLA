@@ -299,8 +299,10 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
   const model = useAccountProfile("Supplier", sourceAccount);
   const { account, showHomeActivity } = model;
 
-  const destination = destinations.find(([, , suffix]) => "/supplier" + suffix === pathname.replace(/\/$/, ""));
-  const [section, title] = destination ?? ["unknown", "Page not found"];
+  const normalizedPath = pathname.replace(/\/$/, "");
+  const isResetPassword = normalizedPath === "/supplier/reset-password";
+  const destination = destinations.find(([, , suffix]) => "/supplier" + suffix === normalizedPath);
+  const [section, title] = isResetPassword ? ["reset-password", "Reset password"] : (destination ?? ["unknown", "Page not found"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Supplier Portal";
@@ -361,7 +363,7 @@ function SupplierShellView({ account: sourceAccount, data, apply, canSwitchAccou
               section === "payments" ? <Payments {...props} /> :
               section === "messages" ? <Messages {...props} /> :
               section === "complaints" ? <Complaints {...props} /> :
-              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
+              ["profile", "settings", "reset-password"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               <NestedNotFoundPanel homeTo="/supplier" homeLabel="Return to Supplier overview" />}
           </div>
           <footer className="ws-portal-footer">

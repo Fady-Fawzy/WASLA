@@ -111,6 +111,26 @@ export async function signOut(options = {}) {
   });
 }
 
+export async function changeOwnPassword({ currentPassword, newPassword } = {}, options = {}) {
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    throw Error("Enter your current password.");
+  }
+  const cleanNew = requirePassword(newPassword);
+  if (currentPassword === cleanNew) {
+    throw Error("New password must be different from your current password.");
+  }
+  return runDomainOperation({
+    ...options,
+    apiCall: (http) =>
+      http.request("/api/v1/auth/me/password", {
+        method: "PATCH",
+        body: { currentPassword, newPassword: cleanNew },
+        signal: options.signal,
+      }),
+    devCall: () => ({ updated: true, isPreview: true }),
+  });
+}
+
 export async function requestPasswordRecovery(email, options = {}) {
   const cleanEmail = requireEmail(email);
   return runDomainOperation({

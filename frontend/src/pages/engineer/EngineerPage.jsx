@@ -303,8 +303,10 @@ function EngineerShellView({ reloadError, reloading, reload, account: sourceAcco
   const model = useAccountProfile("Engineer", sourceAccount);
   const { account, showHomeActivity } = model;
 
-  const destination = destinations.find(([, , suffix]) => "/engineer" + suffix === pathname.replace(/\/$/, ""));
-  const [section, title] = destination ?? ["unknown", "Page not found"];
+  const normalizedPath = pathname.replace(/\/$/, "");
+  const isResetPassword = normalizedPath === "/engineer/reset-password";
+  const destination = destinations.find(([, , suffix]) => "/engineer" + suffix === normalizedPath);
+  const [section, title] = isResetPassword ? ["reset-password", "Reset password"] : (destination ?? ["unknown", "Page not found"]);
 
   useEffect(() => {
     document.title = title + " · WASLA Engineer Portal";
@@ -363,7 +365,7 @@ function EngineerShellView({ reloadError, reloading, reload, account: sourceAcco
               section === "materials" ? <Materials {...props} /> :
               section === "reports" ? <Reports {...props} /> :
               section === "messages" ? <Messages {...props} /> :
-              ["profile", "settings"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
+              ["profile", "settings", "reset-password"].includes(section) ? <AccountPage key={account.userId + section} section={section} model={model} data={data} /> :
               <NestedNotFoundPanel homeTo="/engineer" homeLabel="Return to Engineer overview" />}
           </div>
           <footer className="ws-portal-footer">
