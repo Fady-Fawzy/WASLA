@@ -112,13 +112,11 @@ export const supplier = dbo.table(
   {
     User_ID: integer("User_ID").notNull(),
     Stax_reg_no: varchar("Stax_reg_no", { length: 50 }).notNull(),
-    Srating: numeric("Srating", { precision: 3, scale: 2 }),
     Saddress: varchar("Saddress", { length: 500 }).notNull(),
   },
   (t) => [
     primaryKey({ name: "PK_Supplier", columns: [t.User_ID] }),
     fk("FK_Supplier_UserAccount", [t.User_ID], [userAccount.User_ID]),
-    check("CK_Supplier_Rating", sql`"Srating" IS NULL OR "Srating" BETWEEN 0 AND 5`),
   ],
 );
 

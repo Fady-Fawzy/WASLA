@@ -124,7 +124,7 @@ function buildSeries(db, profile, topic) {
   ];
 }
 
-export default function Reports({ db, profile = null }) {
+export default function Reports({ db, profile = null, title = "Management reports" }) {
   const tabGroupId = useId();
   const reduced = useReducedMotion();
   const [topic, setTopic] = useState("Projects & staff");
@@ -135,7 +135,7 @@ export default function Reports({ db, profile = null }) {
   // series cross every catalog item with every stock row, which is too much to redo on each render.
   const charts = useMemo(() => buildSeries(db, profile, activeTopic), [db, profile, activeTopic]);
   return (
-    <Panel title="Management reports" icon={BarChart3} id="reports">
+    <Panel title={title} icon={BarChart3} id="reports">
       <div className="wasla-tabs" role="group" aria-label="Report topics">
         {topics.map((label) => (
           <TabButton

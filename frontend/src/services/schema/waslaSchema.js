@@ -67,7 +67,7 @@ export const WASLA_TABLES = Object.freeze({
   Administrator: Object.freeze({ table: "dbo.Administrator", pk: ["User_ID"], fks: ["UserAccount(User_ID)"], checks: ["Asalary >= 0"] }),
   Engineer: Object.freeze({ table: "dbo.Engineer", pk: ["User_ID"], fks: ["UserAccount(User_ID)"], checks: ["ENGyear_of_exp >= 0", "ENGsalary >= 0"] }),
   Client: Object.freeze({ table: "dbo.Client", pk: ["User_ID"], fks: ["UserAccount(User_ID)"], checks: [] }),
-  Supplier: Object.freeze({ table: "dbo.Supplier", pk: ["User_ID"], fks: ["UserAccount(User_ID)"], checks: ["Srating IS NULL OR Srating BETWEEN 0 AND 5"] }),
+  Supplier: Object.freeze({ table: "dbo.Supplier", pk: ["User_ID"], fks: ["UserAccount(User_ID)"], checks: [] }),
   Worker: Object.freeze({ table: "dbo.Worker", pk: ["User_ID"], fks: ["UserAccount(User_ID)", "ProjectTask(PT_ID) NULL"], checks: ["Wsalary >= 0"] }),
   Warehouse: Object.freeze({ table: "dbo.Warehouse", pk: ["WAR_ID"], fks: [], checks: ["WARcapacity >= 0"] }),
   Material: Object.freeze({ table: "dbo.Material", pk: ["MAT_code"], fks: [], checks: [] }),

@@ -1,11 +1,12 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { adminTypeOf, type AuthState } from "../../middleware/authenticate.js";
-import { payment, paymentProject, project, supplierOffer, userAccount } from "../../db/index.js";
+import { payment, paymentProject, supplierOffer, userAccount } from "../../db/index.js";
 import { AWARDED_OFFER_STATUSES } from "../../shared/constants/domain.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/app-error.js";
 import { offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toIso, toNumber } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 import { clientProjectIds } from "../projects/projects.repository.js";
 
 /**
@@ -121,8 +122,8 @@ interface PaymentFields {
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-/** Inserts a Pending payment and its optional PaymentProject row (inside the caller's transaction). */
-async function insertPayment(tx: Tx, fields: PaymentFields, supplierOfferId: number | null, adminId: number | null, projectId: number | null) {
+/** Inserts a Pending supplier payment (inside the caller's transaction). */
+async function insertPayment(tx: Tx, fields: PaymentFields, supplierOfferId: number, adminId: number) {
   const [existing] = await tx.select({ ref: payment.PAY_ref }).from(payment).where(eq(payment.PAY_ref, fields.payRef));
   if (existing) throw new ConflictError("A payment with this reference already exists.", "PAYMENT_REF_TAKEN");
 
@@ -139,8 +140,7 @@ async function insertPayment(tx: Tx, fields: PaymentFields, supplierOfferId: num
       Verification_date: null,
     })
     .returning();
-  if (projectId != null) await tx.insert(paymentProject).values({ PAY_ref: fields.payRef, Project_ID: projectId });
-  return toPaymentDto(created!, projectId, await adminNameOf(tx, adminId));
+  return toPaymentDto(created!, null, await adminNameOf(tx, adminId));
 }
 
 export interface NewSupplierPayment extends PaymentFields {
@@ -156,7 +156,7 @@ export async function createSupplierPayment(db: Database, input: NewSupplierPaym
     if (!(AWARDED_OFFER_STATUSES as readonly string[]).includes(offer.status)) {
       throw new ConflictError(`Payments are recorded for awarded offers (${AWARDED_OFFER_STATUSES.join(", ")}) only; this one is ${offer.status}.`, "OFFER_NOT_ACCEPTED");
     }
-    return insertPayment(tx, input, input.supplierOfferId, input.adminId, null);
+    return insertPayment(tx, input, input.supplierOfferId, input.adminId);
   });
 }
 
@@ -171,15 +171,12 @@ export interface NewClientPayment extends PaymentFields {
  * missing one, so project IDs are not revealed.
  */
 export async function createClientPayment(db: Database, input: NewClientPayment) {
-  return db.transaction(async (tx) => {
-    const [found] = await tx
-      .select({ id: project.P_ID })
-      .from(project)
-      .where(and(eq(project.P_ID, input.projectId), inArray(project.P_ID, clientProjectIds(tx, input.clientId))))
-      .for("share");
-    if (!found) throw new NotFoundError("You have no project with that ID.", "PROJECT_NOT_FOUND");
-    return insertPayment(tx, input, null, null, input.projectId);
-  });
+  await callProcedure(
+    db,
+    sql`CALL dbo.sp_record_client_payment(${input.clientId}, ${input.projectId}, ${input.payRef}, ${input.amount.toFixed(2)}, ${input.date.toISOString()}, ${input.validationLink})`,
+  );
+  const [created] = await db.select().from(payment).where(eq(payment.PAY_ref, input.payRef));
+  return toPaymentDto(created!, input.projectId);
 }
 
 export const PAYMENT_DECISIONS = ["Verified", "Rejected"] as const;

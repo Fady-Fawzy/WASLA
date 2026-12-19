@@ -65,7 +65,6 @@ export function mapUserAccountDto(dto) {
     supplier: supplier
       ? {
           taxRegNo: pick(supplier, "Stax_reg_no", "taxRegNo") ?? "",
-          rating: pick(supplier, "Srating", "rating") ?? null,
           address: pick(supplier, "Saddress", "address") ?? "",
         }
       : null,

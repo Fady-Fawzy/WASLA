@@ -163,7 +163,6 @@ function SupplierApiShell({ auth }) {
         ...auth.user,
         id: auth.user.userId,
         taxRegNo: auth.user.supplier?.taxRegNo ?? "",
-        rating: auth.user.supplier?.rating ?? null,
         address: auth.user.supplier?.address ?? "",
         initials: auth.user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join(""),
       },

@@ -1,10 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { adminTypeOf, type AuthState } from "../../middleware/authenticate.js";
 import { complaint } from "../../db/index.js";
-import { NotFoundError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toIso } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 
 export const COMPLAINT_STATUSES = ["Open", "Resolved"] as const;
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
@@ -40,15 +40,15 @@ export async function listComplaints(db: Database, filter: PageFilter & { status
   return toPage(rows.map(toComplaintDto), total, filter);
 }
 
+const loadComplaint = async (db: Database, complaintId: number) => {
+  const [row] = await db.select().from(complaint).where(eq(complaint.COM_ID, complaintId));
+  return toComplaintDto(row!);
+};
+
 /** ADM-016: sets a complaint's status (Open or Resolved) and returns the updated ComplaintDto. */
 export async function updateComplaintStatus(db: Database, complaintId: number, status: ComplaintStatus) {
-  const [updated] = await db
-    .update(complaint)
-    .set({ COMstatus: status })
-    .where(eq(complaint.COM_ID, complaintId))
-    .returning();
-  if (!updated) throw new NotFoundError("No complaint exists with that ID.", "COMPLAINT_NOT_FOUND");
-  return toComplaintDto(updated);
+  await callProcedure(db, sql`CALL dbo.sp_set_complaint_status(${complaintId}, ${status})`);
+  return loadComplaint(db, complaintId);
 }
 
 export interface NewComplaint {
@@ -59,15 +59,6 @@ export interface NewComplaint {
 
 /** COMM-004: anyone but the Super Admin files a complaint to the Super Admin. It is sent now and starts as the first status (Open). */
 export async function createComplaint(db: Database, input: NewComplaint) {
-  const [created] = await db
-    .insert(complaint)
-    .values({
-      COMsubject: input.subject,
-      COMbody: input.body,
-      COMsent_date: new Date(),
-      COMstatus: COMPLAINT_STATUSES[0],
-      Comp_User_ID: input.compUserId,
-    })
-    .returning();
-  return toComplaintDto(created!);
+  const { p_com_id } = await callProcedure<{ p_com_id: number }>(db, sql`CALL dbo.sp_file_complaint(${input.compUserId}, ${input.subject}, ${input.body}, NULL)`);
+  return loadComplaint(db, p_com_id);
 }

@@ -141,7 +141,7 @@ describe.skipIf(!testDatabaseUrl)("auth & authorization (PostgreSQL integration)
     const list = await admin.get("/api/v1/accounts").query({ role: "Supplier" });
     expect(list.status).toBe(200);
     expect(list.body).toMatchObject({ total: 1, page: 1, pageSize: 20 });
-    expect(list.body.items[0]).toMatchObject({ role: "Supplier", supplier: { taxRegNo: "TAX-1", rating: null } });
+    expect(list.body.items[0]).toMatchObject({ role: "Supplier", supplier: { taxRegNo: "TAX-1" } });
 
     const self = await admin.patch("/api/v1/accounts/1/status").set("Origin", ORIGIN).send({ status: "Inactive" });
     expect(self.status).toBe(409);

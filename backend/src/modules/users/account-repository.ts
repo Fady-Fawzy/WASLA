@@ -44,8 +44,6 @@ export function resolveRole(row: AccountRow): UserRole | null {
   return roles.length === 1 ? roles[0]! : null;
 }
 
-const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
-
 /** Canonical UserAccountDto (API-DATA-CONTRACTS §0.5). Never includes the password hash. */
 export function toAccountDto(row: AccountRow) {
   return {
@@ -68,7 +66,7 @@ export function toAccountDto(row: AccountRow) {
       : null,
     client: row.client ? { address: row.client.Caddress } : null,
     supplier: row.supplier
-      ? { taxRegNo: row.supplier.Stax_reg_no, rating: toNumber(row.supplier.Srating), address: row.supplier.Saddress }
+      ? { taxRegNo: row.supplier.Stax_reg_no, address: row.supplier.Saddress }
       : null,
     worker: row.worker
       ? {
@@ -145,7 +143,7 @@ export async function createAccount(db: Database | DbTx, base: NewAccountBase, s
           await tx.insert(client).values({ User_ID: userId, Caddress: subtype.address });
           break;
         case "Supplier":
-          await tx.insert(supplier).values({ User_ID: userId, Stax_reg_no: subtype.taxRegNo, Saddress: subtype.address, Srating: null });
+          await tx.insert(supplier).values({ User_ID: userId, Stax_reg_no: subtype.taxRegNo, Saddress: subtype.address });
           break;
         case "Administrator":
           await tx.insert(administrator).values({

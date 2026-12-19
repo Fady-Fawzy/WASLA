@@ -505,7 +505,6 @@ export function Details({ selection, db, profile = null, onClose, commit, notice
       <Facts
         values={{
           "Tax registration": s.taxRegNo,
-          Rating: s.rating != null ? `${s.rating} / 5` : "Unrated",
           Address: s.address,
           Email: s.email,
           Phone: s.phone ?? "—",

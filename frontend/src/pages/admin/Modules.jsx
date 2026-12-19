@@ -9,7 +9,7 @@ import {
   Inventory,
 } from "./OverviewPanels";
 import { CompanyRequests, SupplierOffers, Complaints, MessageInbox } from "./FocusedModules";
-import Reports from "./Reports";
+import ManagementReports from "./ManagementReports";
 import JobApplications from "./JobApplications";
 import ProjectStock from "./ProjectStock";
 import Warehouses from "./Warehouses";
@@ -354,7 +354,7 @@ export function Module({ name, db, open, profile, command, live = false }) {
   if (name === "Supplier Offers") return <SupplierOffers db={db} open={open} />;
   if (name === "Complaints") return <Complaints db={db} open={open} profile={profile} command={command} />;
   if (name === "Messages") return <MessageInbox db={db} open={open} profile={profile} command={command} />;
-  if (name === "Reports") return <Reports db={db} profile={profile} />;
+  if (name === "Reports") return <ManagementReports db={db} profile={profile} />;
   if (name === "Project Stock") return <ProjectStock db={db} open={open} profile={profile} />;
   // Only the Super Admin adds warehouses (ADM-019); the server checks it too.
   if (name === "Warehouses") return <Warehouses db={db} open={open} command={live && profile?.type === "super" ? command : undefined} />;
@@ -392,11 +392,10 @@ export function Module({ name, db, open, profile, command, live = false }) {
         <>
           <Panel title="Supplier directory">
             <DataTable
-              headers={["Supplier", "Tax registration", "Rating", "Business address", "Status"]}
+              headers={["Supplier", "Tax registration", "Business address", "Status"]}
               rows={list.map((s) => [
                 <OpenLink onClick={() => open("supplier", s.name)}>{s.name}</OpenLink>,
                 s.taxRegNo,
-                s.rating != null ? `${s.rating} / 5` : "Unrated",
                 s.address,
                 <Badge>{s.accStatus ?? "Active"}</Badge>,
               ])}

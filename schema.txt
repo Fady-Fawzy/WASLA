@@ -84,15 +84,12 @@ CREATE TABLE dbo.Supplier
 (
     User_ID INT NOT NULL,
     Stax_reg_no NVARCHAR(50) NOT NULL,
-    Srating DECIMAL(3,2) NULL,
     Saddress NVARCHAR(500) NOT NULL,
 
     CONSTRAINT PK_Supplier PRIMARY KEY (User_ID),
     CONSTRAINT FK_Supplier_UserAccount
         FOREIGN KEY (User_ID)
-        REFERENCES dbo.UserAccount(User_ID),
-    CONSTRAINT CK_Supplier_Rating
-        CHECK (Srating IS NULL OR Srating BETWEEN 0 AND 5)
+        REFERENCES dbo.UserAccount(User_ID)
 );
 
 -- WORKER

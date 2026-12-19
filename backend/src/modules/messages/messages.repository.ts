@@ -1,12 +1,12 @@
-import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database, DbTx } from "../../config/database.js";
 import { administrator, clientQuotation, engineer, message, project, projectTask, userAccount, worker, workRequest } from "../../db/index.js";
 import type { AuthState } from "../../middleware/authenticate.js";
 import type { UserRole } from "../../shared/constants/domain.js";
-import { ConflictError, NotFoundError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toIso } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 import { clientProjectIds } from "../projects/projects.repository.js";
 
 /**
@@ -72,27 +72,11 @@ export interface NewMessage {
  * already checked that the sender may message them and is not messaging themself.
  */
 export async function sendMessage(db: Database, input: NewMessage) {
-  const [recipient] = await db
-    .select({ status: userAccount.Uacc_status })
-    .from(userAccount)
-    .where(eq(userAccount.User_ID, input.recipientId))
-    .limit(1);
-  if (!recipient) throw new NotFoundError("No account exists with that recipient ID.", "RECIPIENT_NOT_FOUND");
-  if (recipient.status !== "Active") {
-    throw new ConflictError("Messages can only be sent to Active accounts.", "RECIPIENT_NOT_ACTIVE");
-  }
-
-  const [created] = await db
-    .insert(message)
-    .values({
-      Msubject: input.subject,
-      Mbody: input.body,
-      Msent_time: new Date(),
-      Sender_ID: input.senderId,
-      Recipient_ID: input.recipientId,
-    })
-    .returning({ id: message.M_ID });
-  const [row] = await withNames(db).where(eq(message.M_ID, created!.id));
+  const { p_message_id } = await callProcedure<{ p_message_id: number }>(
+    db,
+    sql`CALL dbo.sp_send_message(${input.senderId}, ${input.recipientId}, ${input.subject}, ${input.body}, NULL)`,
+  );
+  const [row] = await withNames(db).where(eq(message.M_ID, p_message_id));
   return toMessageDto(row!.message, row!.senderName, row!.recipientName);
 }
 

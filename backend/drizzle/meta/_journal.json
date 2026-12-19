@@ -50,6 +50,13 @@
       "when": 1797360335986,
       "tag": "0006_drop_admin_department",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797690679155,
+      "tag": "0007_drop_supplier_rating",
+      "breakpoints": true
     }
   ]
 }

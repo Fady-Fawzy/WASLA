@@ -15,6 +15,7 @@ import { createMessagesRouter } from "../modules/messages/messages.routes.js";
 import { createPaymentsRouter } from "../modules/payments/payments.routes.js";
 import { createProjectsRouter } from "../modules/projects/projects.routes.js";
 import { createQuotationsRouter } from "../modules/quotations/quotations.routes.js";
+import { createReportsRouter } from "../modules/reports/reports.routes.js";
 import { createCompanyMaterialRequestsRouter } from "../modules/supplier-offers/company-material-requests.routes.js";
 import { createSupplierOffersRouter } from "../modules/supplier-offers/supplier-offers.routes.js";
 import { createSupplierCatalogRouter } from "../modules/suppliers/catalog.routes.js";
@@ -64,6 +65,7 @@ export function createRootRouter({ env, getDb, signInLimiter }: RootRouterDeps):
   api.use("/material-transfers", createMaterialTransfersRouter({ getDb }));
   api.use("/material-movements", createMaterialMovementsRouter({ getDb }));
   api.use("/workers", createWorkersRouter({ getDb }));
+  api.use("/reports", createReportsRouter({ getDb }));
   // Domain endpoints that aren't built yet answer 501, which the frontend renders as an honest
   // "not available yet" notice instead of a hard connection error (API-DATA-CONTRACTS §0.3).
   // Writes the routers above do not define also fall through to here.

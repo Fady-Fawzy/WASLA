@@ -493,13 +493,11 @@ Constraints:
 |---|---|---|---|---|
 | `User_ID` | INTEGER | NO | PK, FK → UserAccount.User_ID |  |
 | `Stax_reg_no` | VARCHAR(50) | NO |  |  |
-| `Srating` | NUMERIC(3, 2) | yes |  |  |
 | `Saddress` | VARCHAR(500) | NO |  |  |
 
 Constraints:
 - `PK_Supplier` PRIMARY KEY (User_ID)
 - `FK_Supplier_UserAccount` FOREIGN KEY (User_ID) → UserAccount(User_ID)
-- `CK_Supplier_Rating` CHECK ("Srating" IS NULL OR "Srating" BETWEEN 0 AND 5)
 
 ### 21. `dbo."SupplierOffer"`
 

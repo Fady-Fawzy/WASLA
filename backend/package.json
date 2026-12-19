@@ -18,9 +18,13 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
+    "db:procedures": "tsx scripts/apply-procedures.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:bulk": "tsx scripts/seed-bulk.ts",
     "db:counts": "tsx scripts/db-counts.ts",
+    "neon:check": "node scripts/neon.mjs check",
+    "neon:prepare": "node scripts/neon.mjs prepare",
+    "neon:finish": "node scripts/neon.mjs finish",
     "verify:schema": "tsx scripts/verify-schema.ts",
     "admin:create": "tsx scripts/create-admin.ts"
   },

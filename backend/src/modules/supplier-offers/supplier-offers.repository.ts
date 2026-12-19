@@ -7,6 +7,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../shared/erro
 import { localIsoDate } from "../../shared/utils/dates.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy, toIso, toNumber } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 import { createMessages } from "../messages/messages.repository.js";
 
 export interface SupplierOfferListFilter extends PageFilter {
@@ -85,38 +86,9 @@ export type OfferDecision = (typeof OFFER_DECISIONS)[number];
  * marks the request Awarded. The request row is locked, so two decisions on it run one at a time.
  */
 export async function decideSupplierOffer(db: Database, soId: number, decision: OfferDecision) {
-  return db.transaction(async (tx) => {
-    const [offer] = await tx.select().from(supplierOffer).where(eq(supplierOffer.SO_ID, soId)).limit(1);
-    if (!offer) throw new NotFoundError("No supplier offer exists with that ID.", "OFFER_NOT_FOUND");
-
-    const [request] = await tx
-      .select({ status: companyMaterialRequest.CMR_status, closingDate: companyMaterialRequest.CMRclosing_date })
-      .from(companyMaterialRequest)
-      .where(eq(companyMaterialRequest.CMR_ID, offer.Company_material_request_id))
-      .for("update");
-    // Read the offer again under the request lock: another decision may have changed it meanwhile.
-    const [current] = await tx.select({ status: supplierOffer.SOstatus }).from(supplierOffer).where(eq(supplierOffer.SO_ID, soId));
-    if (current!.status !== "Submitted") {
-      throw new ConflictError(`Only Submitted offers can be decided; this one is ${current!.status}.`, "OFFER_ALREADY_DECIDED");
-    }
-    if (request!.status !== "Open") {
-      throw new ConflictError(`The material request is ${request!.status}, so its offers can no longer be decided.`, "REQUEST_NOT_OPEN");
-    }
-
-    if (decision === "Accepted") {
-      if (request!.closingDate && localIsoDate() > request!.closingDate) {
-        throw new ConflictError("The material request closed on " + request!.closingDate + "; offers can no longer be accepted.", "REQUEST_CLOSED");
-      }
-      await tx
-        .update(supplierOffer)
-        .set({ SOstatus: "Rejected" })
-        .where(and(eq(supplierOffer.Company_material_request_id, offer.Company_material_request_id), eq(supplierOffer.SOstatus, "Submitted")));
-      await tx.update(companyMaterialRequest).set({ CMR_status: "Awarded" }).where(eq(companyMaterialRequest.CMR_ID, offer.Company_material_request_id));
-    }
-    const [updated] = await tx.update(supplierOffer).set({ SOstatus: decision }).where(eq(supplierOffer.SO_ID, soId)).returning();
-    const lines = await tx.select().from(offerContainsMaterial).where(eq(offerContainsMaterial.Supplier_offer_id, soId)).orderBy(offerContainsMaterial.Material_code);
-    return toOfferDto(updated!, lines);
-  });
+  await callProcedure(db, sql`CALL dbo.sp_decide_supplier_offer(${soId}, ${decision}, ${localIsoDate()})`);
+  const [updated] = await db.select().from(supplierOffer).where(eq(supplierOffer.SO_ID, soId));
+  return toOfferDto(updated!, await offerLines(db, soId));
 }
 
 export interface OfferLineInput {

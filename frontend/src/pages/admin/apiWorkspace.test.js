@@ -50,7 +50,7 @@ import {
 
 const me = mapUserAccountDto({ userId: 1, name: "Nour Hassan", email: "n@w.test", accStatus: "Active", role: "Administrator", administrator: { title: "Super Admin", salary: 1 } });
 const engineer = mapUserAccountDto({ userId: 2, name: "Omar Sami", email: "o@w.test", accStatus: "Active", role: "Engineer", engineer: { specialization: "Structural", yearsOfExp: 9, salary: 5 } });
-const supplier = mapUserAccountDto({ userId: 3, name: "Cairo Stoneworks", email: "s@w.test", accStatus: "Pending", createdAt: "2026-01-04T10:00:00.000Z", role: "Supplier", supplier: { taxRegNo: "TAX-9", rating: null, address: "Tora" } });
+const supplier = mapUserAccountDto({ userId: 3, name: "Cairo Stoneworks", email: "s@w.test", accStatus: "Pending", createdAt: "2026-01-04T10:00:00.000Z", role: "Supplier", supplier: { taxRegNo: "TAX-9", address: "Tora" } });
 
 function sampleData() {
   return {

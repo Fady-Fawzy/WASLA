@@ -341,7 +341,6 @@ export default function AccountPage({ section, model, data = {} }) {
     ["Account reference", account.displayRef], ["Member since", account.createdAt && dateText(account.createdAt)],
     ["Job title", account.title],
     ["Monthly salary", account.salary != null && money(account.salary)],
-    ["Supplier rating", role === "Supplier" && (account.rating == null ? "Not yet rated" : account.rating + " / 5")],
     ["Availability", role === "Worker" && ((account.accStatus ?? "Active") !== "Active" ? "Inactive" : account.availability ? "Available" : "Assigned")],
     ["Current task", role === "Worker" && (data.assignedTask?.name ?? "None")],
     ["Assigned on", account.assignmentDate && dateText(account.assignmentDate)],

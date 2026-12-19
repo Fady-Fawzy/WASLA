@@ -383,7 +383,6 @@ export function createSchemaDemoStore({ environment } = {}) {
         draft.suppliers.push({
           User_ID: createdUserId,
           Stax_reg_no: clean.taxRegNo,
-          Srating: null,
           Saddress: clean.address,
         });
         return draft;

@@ -1,9 +1,10 @@
 import { and, desc, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database, DbTx } from "../../config/database.js";
-import { material, materialTransfer, project, projectStock, transferredMaterials, transferringDetails, warehouse, warehouseMaterial } from "../../db/index.js";
+import { material, materialTransfer, project, transferredMaterials, transferringDetails, warehouse } from "../../db/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/app-error.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { groupBy } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 import { assertSourceCanGive, lockMaterialCodes, refreshProjectRequests } from "../material-movement/movement.service.js";
 import { lockProjectShared } from "../projects/projects.repository.js";
 import { TYPE_ENDS, insertTransfer, loadTransfer, toTransferDto, type NewTransfer } from "./transfer-records.js";
@@ -116,59 +117,6 @@ export type TransferStatusChange = (typeof TRANSFER_STATUS_CHANGES)[number];
 /** The status a transfer must have for each change (BD-03 default). */
 const FROM_STATUS: Record<TransferStatusChange, string> = { Approved: "Pending", Rejected: "Pending", Completed: "Approved" };
 
-/** Takes `quantity` out of the source; refuses when the source does not hold that much. */
-async function takeFromSource(tx: DbTx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
-  if (details.Source_project != null) {
-    // Allocated stock not yet consumed is what a project can give away.
-    const [taken] = await tx
-      .update(projectStock)
-      .set({ Allocated_Quantity: sql`${projectStock.Allocated_Quantity} - ${quantity}` })
-      .where(
-        and(
-          eq(projectStock.Project_ID, details.Source_project),
-          eq(projectStock.Material_code, code),
-          sql`${projectStock.Allocated_Quantity} - ${projectStock.Consumed_Quantity} >= ${quantity}`,
-        ),
-      )
-      .returning({ code: projectStock.Material_code });
-    if (!taken) throw new ConflictError(`The source project does not hold ${quantity} of ${code} unconsumed.`, "INSUFFICIENT_STOCK");
-  } else {
-    const [taken] = await tx
-      .update(warehouseMaterial)
-      .set({ Available_Quantity: sql`${warehouseMaterial.Available_Quantity} - ${quantity}` })
-      .where(
-        and(
-          eq(warehouseMaterial.Warehouse_id, details.Involved_warehouse_id!),
-          eq(warehouseMaterial.Material_code, code),
-          sql`${warehouseMaterial.Available_Quantity} >= ${quantity}`,
-        ),
-      )
-      .returning({ code: warehouseMaterial.Material_code });
-    if (!taken) throw new ConflictError(`The warehouse does not hold ${quantity} of ${code}.`, "INSUFFICIENT_STOCK");
-  }
-}
-
-/** Adds `quantity` to the destination, creating its stock row when it has none. */
-async function addToDestination(tx: DbTx, details: typeof transferringDetails.$inferSelect, code: string, quantity: string) {
-  if (details.Destination_project != null) {
-    await tx
-      .insert(projectStock)
-      .values({ Project_ID: details.Destination_project, Material_code: code, Allocated_Quantity: quantity, Consumed_Quantity: "0" })
-      .onConflictDoUpdate({
-        target: [projectStock.Project_ID, projectStock.Material_code],
-        set: { Allocated_Quantity: sql`${projectStock.Allocated_Quantity} + ${quantity}` },
-      });
-  } else {
-    await tx
-      .insert(warehouseMaterial)
-      .values({ Warehouse_id: details.Involved_warehouse_id!, Material_code: code, Available_Quantity: quantity })
-      .onConflictDoUpdate({
-        target: [warehouseMaterial.Warehouse_id, warehouseMaterial.Material_code],
-        set: { Available_Quantity: sql`${warehouseMaterial.Available_Quantity} + ${quantity}` },
-      });
-  }
-}
-
 /**
  * ADM-011 (BD-03 default): Pending → Approved or Rejected, then Approved → Completed. Completing
  * moves every line from the source to the destination in the same transaction, so the stock moves
@@ -192,15 +140,8 @@ export async function changeTransferStatus(db: Database, mtId: number, status: T
         throw new ConflictError(`The destination project is ${found.Pstatus}; only an In progress project can receive material.`, "TRANSFER_DESTINATION_INACTIVE");
       }
     }
-    if (status === "Completed") {
-      if (!details) throw new ConflictError("This transfer has no source or destination recorded.", "TRANSFER_INCOMPLETE");
-      const lines = await tx.select().from(transferredMaterials).where(eq(transferredMaterials.Material_transfer_ID, mtId));
-      for (const line of lines) {
-        await takeFromSource(tx, details, line.Material_code, line.Quantity);
-        await addToDestination(tx, details, line.Material_code, line.Quantity);
-      }
-    }
-    await tx.update(materialTransfer).set({ MTstatus: status }).where(eq(materialTransfer.MT_ID, mtId));
+    if (status === "Completed") await callProcedure(tx, sql`CALL dbo.sp_complete_transfer(${mtId})`);
+    else await tx.update(materialTransfer).set({ MTstatus: status }).where(eq(materialTransfer.MT_ID, mtId));
     if (status !== "Rejected" && destination !== null) await refreshProjectRequests(tx, [destination]);
     return loadTransfer(tx, mtId);
   });

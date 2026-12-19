@@ -1,7 +1,9 @@
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "../../config/database.js";
 import { material, warehouse } from "../../db/index.js";
 import { countRows, offsetOf, toPage, type PageFilter } from "../../shared/http/pagination.js";
 import { toNumber } from "../../shared/utils/dto.js";
+import { callProcedure } from "../../shared/utils/procedures.js";
 
 /** MaterialDto list (ADM-008), ordered by code. */
 export async function listMaterials(db: Database, filter: PageFilter) {
@@ -43,9 +45,10 @@ export interface NewWarehouse {
 
 /** ADM-019: the Super Admin adds a warehouse. It starts with no stock. */
 export async function createWarehouse(db: Database, input: NewWarehouse) {
-  const [created] = await db
-    .insert(warehouse)
-    .values({ WARname: input.name, WARaddress: input.address, WARcapacity: input.capacity.toFixed(3), WARphone: input.phone })
-    .returning();
+  const { p_warehouse_id } = await callProcedure<{ p_warehouse_id: number }>(
+    db,
+    sql`CALL dbo.sp_add_warehouse(${input.name}, ${input.address}, ${input.capacity.toFixed(3)}, ${input.phone}, NULL)`,
+  );
+  const [created] = await db.select().from(warehouse).where(eq(warehouse.WAR_ID, p_warehouse_id));
   return toWarehouseDto(created!);
 }

@@ -22,7 +22,6 @@ export const supplierAccounts = [
     accStatus: "Active",
     createdAt: day(-140),
     taxRegNo: "TAX-204-881-01",
-    rating: 4.8,
     address: "Industrial Zone 3, Helwan, Cairo",
     initials: initialsOf("Atlas Steel"),
   },
@@ -37,7 +36,6 @@ export const supplierAccounts = [
     accStatus: "Active",
     createdAt: day(-130),
     taxRegNo: "TAX-309-112-04",
-    rating: 4.5,
     address: "KM 28 Cairo-Alexandria Desert Rd",
     initials: initialsOf("Nile Metals"),
   },
@@ -54,7 +52,6 @@ export const pendingSupplierAccount = {
   accStatus: "Pending",
   createdAt: day(-3),
   taxRegNo: "TAX-415-770-09",
-  rating: null,
   address: "Shaq El-Thoaban, Tora, Cairo",
   initials: initialsOf("Cairo Stoneworks"),
 };

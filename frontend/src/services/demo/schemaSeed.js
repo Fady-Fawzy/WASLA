@@ -46,9 +46,9 @@ export function createSchemaSeed({ environment } = {}) {
       { User_ID: 7, Caddress: "22 El-Nasr St, Maadi, Cairo" },
     ],
     suppliers: [
-      { User_ID: 8, Stax_reg_no: "TAX-204-881-01", Srating: 4.8, Saddress: "Industrial Zone 3, Helwan, Cairo" },
-      { User_ID: 9, Stax_reg_no: "TAX-309-112-04", Srating: 4.5, Saddress: "KM 28 Cairo-Alexandria Desert Rd" },
-      { User_ID: 10, Stax_reg_no: "TAX-415-770-09", Srating: null, Saddress: "Shaq El-Thoaban, Tora, Cairo" },
+      { User_ID: 8, Stax_reg_no: "TAX-204-881-01", Saddress: "Industrial Zone 3, Helwan, Cairo" },
+      { User_ID: 9, Stax_reg_no: "TAX-309-112-04", Saddress: "KM 28 Cairo-Alexandria Desert Rd" },
+      { User_ID: 10, Stax_reg_no: "TAX-415-770-09", Saddress: "Shaq El-Thoaban, Tora, Cairo" },
     ],
     workers: [
       { User_ID: 11, Wsalary: 9500, Wskills: "Formwork, Reinforcement ties", Wavailability: false, Task_ID: 101, Assignment_date: isoDay(-10) },

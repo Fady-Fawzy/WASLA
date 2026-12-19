@@ -1,5 +1,6 @@
 // Shared setup for the admin integration suites: a clean test database with one row family per
 // admin list, and a helper that signs in through the real auth endpoint.
+import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import pino from "pino";
 import request from "supertest";
@@ -42,11 +43,14 @@ export function openTestDatabase(): Database {
   return createDatabase(testDatabaseUrl!);
 }
 
+const PROCEDURES = readFileSync(new URL("../../../database/stored-procedures.sql", import.meta.url), "utf8");
+
 /** Empties every table, builds a fresh app and seeds the fixtures. */
 export async function resetDatabase(db: Database): Promise<{ app: TestApp; ids: Fixtures }> {
   // CASCADE from these roots empties every dbo table.
   await db.execute(sql`TRUNCATE auth."Session", dbo."UserAccount", dbo."Material", dbo."Warehouse"
     RESTART IDENTITY CASCADE`);
+  await db.execute(sql.raw(PROCEDURES));
   const env = parseEnv({ NODE_ENV: "test", ALLOWED_ORIGINS: ORIGIN, SESSION_ABSOLUTE_SECONDS: "3600" });
   const app = createApp({ env, logger: pino({ level: "silent" }), getDb: () => db });
   return { app, ids: await seedFixtures(db) };

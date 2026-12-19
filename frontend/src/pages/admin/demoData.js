@@ -130,7 +130,6 @@ export const suppliers = [
     email: "sales@atlas.example",
     phone: "+201003330008",
     taxRegNo: "TAX-204-881-01",
-    rating: 4.8,
     address: "Industrial Zone 3, Helwan, Cairo",
     accStatus: "Active",
   },
@@ -141,7 +140,6 @@ export const suppliers = [
     email: "bids@nile.example",
     phone: "+201003330009",
     taxRegNo: "TAX-309-112-04",
-    rating: 4.5,
     address: "KM 28 Cairo-Alexandria Desert Rd",
     accStatus: "Active",
   },
@@ -152,7 +150,6 @@ export const suppliers = [
     email: "office@stoneworks.example",
     phone: "+201003330010",
     taxRegNo: "TAX-415-770-09",
-    rating: null,
     address: "Shaq El-Thoaban, Tora, Cairo",
     accStatus: "Pending",
   },
@@ -374,7 +371,7 @@ function initialUsers() {
     })),
     { userId: 14, displayRef: "WRK-14", name: "Hany Samir", email: "hany.samir@wasla.example", phone: null, role: "Worker", accStatus: "Inactive", specialty: "Scaffolding", salary: 8500, available: false, taskId: null, assignmentDate: null, createdAt: day(-200) },
     ...clients.map((c) => ({ userId: c.userId, displayRef: c.id, name: c.name, email: c.email, phone: c.phone, role: "Client", accStatus: c.accStatus, address: c.address, createdAt: day(-80) })),
-    ...suppliers.map((s) => ({ userId: s.userId, displayRef: s.id, name: s.name, email: s.email, phone: s.phone, role: "Supplier", accStatus: s.accStatus, taxRegNo: s.taxRegNo, rating: s.rating, address: s.address, createdAt: day(-120) })),
+    ...suppliers.map((s) => ({ userId: s.userId, displayRef: s.id, name: s.name, email: s.email, phone: s.phone, role: "Supplier", accStatus: s.accStatus, taxRegNo: s.taxRegNo, address: s.address, createdAt: day(-120) })),
   ];
 }
 
